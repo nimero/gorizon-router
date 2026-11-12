@@ -146,6 +146,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/status", s.handleAdminStatus)
 	mux.Get("/admin/logs", s.handleAdminLogs)
 	mux.Get("/admin/providers", s.handleAdminProviders)
+	mux.Get("/admin/quotas", s.handleAdminQuotas)
 	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
 	mux.Get("/admin/combos", s.handleAdminCombos)
 	mux.Get("/admin/proxies", s.handleAdminProxies)

@@ -59,8 +59,9 @@ gorizon-router/
 | Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
 | Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
 | Currency sync | Воркер `currency.Syncer` раз в сутки забирает `{"base","rates"}` с настроенного URL и сохраняет в `settings["currency"]`; ручные курсы работают без воркера. |
-| Admin UI | `/admin/` — встроенная через `embed` админка по ui.md: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage. Разделы: вход, overview-телеметрия, live-логи по SSE, история с фильтрами, providers & keys, smart combos, client keys, proxy pools, settings. Все разделы читают реальные данные; запись появится отдельным срезом. |
+| Admin UI | `/admin/` — встроенная через `embed` админка по ui.md: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage. Разделы: вход, overview с runtime-квотами, live-логи по SSE, история с фильтрами, providers & keys, smart combos, client keys, proxy pools, settings. Все разделы читают реальные данные; запись появится отдельным срезом. |
 | Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`: только с admin-сессией. Ключи отдаются маской, proxy URL без credentials, секреты settings как `[redacted]`. |
+| Admin quotas | `GET /admin/quotas`: runtime-окна по каждому provider key (requests/tokens, reset) и последнее upstream-наблюдение (balance, remaining, reset). Данные из памяти `quota.Registry`, без SQLite на горячем пути. |
 | Log history | `GET /admin/logs?limit=&client_key_id=&provider_key_id=&model=&status=&cache=1`: до 500 последних строк `request_logs`, новые сверху; фильтры и лимит проверяются на сервере. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
@@ -84,7 +85,7 @@ gorizon-router/
 - Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
 - У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
 - Web UI: вход, overview, live-логи, история и read-only разделы providers/combos/client keys/proxies/settings работают на реальных данных; создание и редактирование конфигурации появятся вместе с write API.
-- Панель квот и виджеты подписок ждут персистентности runtime-состояния ключей и квот; сейчас overview показывает только телеметрию процесса и `[SOON]` для квот.
+- Панель квот показывает runtime-состояние: локальное rolling window и последнее upstream-наблюдение. После рестарта окна и балансы обнуляются, пока runtime-состояние ключей/квот не пишется в SQLite.
 - Синхронизатор курсов сохраняет новые ставки в `settings`; уже запущенный конвертер подхватит их при следующей загрузке конфигурации.
 - TPM учитывает токены разобранных non-stream JSON-ответов и кэша; для SSE-стримов подсчёт токенов появится вместе с парсером usage-чанков.
 - Conditional-роутинг оценивает контекст как `bytes/4`, пока нет токенизатора.

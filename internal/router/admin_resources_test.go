@@ -2,6 +2,7 @@ package router_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"gorizon-router/internal/db"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/proxy"
+	"gorizon-router/internal/quota"
 )
 
 func adminResourceFixture(t *testing.T) (*fixture, *httptest.Server) {
@@ -44,9 +46,11 @@ func adminResourceFixture(t *testing.T) (*fixture, *httptest.Server) {
 	}
 
 	hash, _ := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	primary := key(10, 1, "sk-very-secret-key-1234")
+	primary.Quota = domain.QuotaRule{Requests: 10, Tokens: 1000, Window: time.Hour}
 	f := newFixture(fixtureOpts{
 		providers: []domain.Provider{provider(1, "openai", "https://unused")},
-		keys:      []domain.ProviderKey{key(10, 1, "sk-very-secret-key-1234")},
+		keys:      []domain.ProviderKey{primary},
 		combos: []domain.Combo{{
 			ID: 1, Name: "smart", Strategy: domain.ComboFallback,
 			Targets: []domain.ComboTarget{{Model: "chat-model", Weight: 1}},
@@ -78,7 +82,7 @@ func adminGet(t *testing.T, srv *httptest.Server, path string) (int, string) {
 
 func TestAdminResourceEndpointsRequireSession(t *testing.T) {
 	_, srv := adminResourceFixture(t)
-	for _, path := range []string{"/admin/providers", "/admin/client-keys", "/admin/combos", "/admin/proxies", "/admin/settings"} {
+	for _, path := range []string{"/admin/providers", "/admin/quotas", "/admin/client-keys", "/admin/combos", "/admin/proxies", "/admin/settings"} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
 			t.Fatalf("anonymous %s: %v", path, err)
@@ -112,6 +116,57 @@ func TestAdminProvidersUseLiveKeyStatusAndHideSecrets(t *testing.T) {
 	}
 	if strings.Contains(body, "0001-01-01") {
 		t.Errorf("providers response emitted a zero timestamp instead of null: %s", body)
+	}
+}
+
+func TestAdminQuotasReportRuntimeWindowsAndUpstreamBalance(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	f.quotas.Record(10, 250)
+	balance := 14.2
+	remaining := int64(7)
+	f.quotas.Observe(10, quota.Observation{
+		Balance:           &balance,
+		Currency:          "USD",
+		RemainingRequests: &remaining,
+		At:                time.Now(),
+	})
+
+	status, body := adminGet(t, srv, "/admin/quotas")
+	if status != http.StatusOK {
+		t.Fatalf("quotas status = %d", status)
+	}
+	var payload struct {
+		Data []struct {
+			KeyName          string   `json:"key_name"`
+			RuleRequests     int64    `json:"rule_requests"`
+			RuleTokens       int64    `json:"rule_tokens"`
+			RequestsInWindow int64    `json:"requests_in_window"`
+			TokensInWindow   int64    `json:"tokens_in_window"`
+			Balance          *float64 `json:"balance"`
+			Currency         string   `json:"currency"`
+			Remaining        *int64   `json:"remaining_requests"`
+			WindowResetsAt   string   `json:"window_resets_at"`
+			ObservedAt       string   `json:"observed_at"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(payload.Data) != 1 {
+		t.Fatalf("rows = %d, want 1", len(payload.Data))
+	}
+	row := payload.Data[0]
+	if row.KeyName != "primary" || row.RuleRequests != 10 || row.RuleTokens != 1000 {
+		t.Errorf("rule = %+v", row)
+	}
+	if row.RequestsInWindow != 1 || row.TokensInWindow != 250 {
+		t.Errorf("window = %d requests / %d tokens", row.RequestsInWindow, row.TokensInWindow)
+	}
+	if row.Balance == nil || *row.Balance != 14.2 || row.Currency != "USD" || row.Remaining == nil || *row.Remaining != 7 {
+		t.Errorf("upstream = %+v", row)
+	}
+	if row.WindowResetsAt == "" || row.ObservedAt == "" {
+		t.Errorf("timestamps missing: %+v", row)
 	}
 }
 

@@ -120,7 +120,9 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .section-head h1 { margin: 0; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+@media (min-width: 1100px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
 
 .card, .panel {
   background: var(--bg-surface);
@@ -148,6 +150,13 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .metric { font-size: 24px; font-weight: 700; margin: 0 0 6px; }
 .note { color: var(--text-muted); font-size: 12px; margin: 0; }
 .stack { display: grid; gap: 16px; }
+
+.quota-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 16px; }
+.quota-body { display: grid; gap: 10px; padding: 12px 14px; }
+.quota-row { display: grid; gap: 4px; }
+.quota-row-head { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--text-muted); }
+.quota-line { margin: 0; font-size: 11px; color: var(--text-muted); }
+.quota-upstream { display: flex; flex-direction: column; gap: 3px; padding-top: 8px; border-top: 1.5px dashed var(--border-color); font-size: 11px; }
 
 .table-wrap {
   background: var(--bg-surface);

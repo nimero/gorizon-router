@@ -19,6 +19,7 @@
   let statusTimer = null
 
   const sectionBoxes = {
+    quotas: { panel: 'quotas-list', rows: 'quotas-list' },
     providers: { panel: 'providers-list', rows: 'providers-list' },
     combos: { panel: 'combos-list', rows: 'combos-list' },
     'client-keys': { panel: 'client-keys-table', rows: 'client-keys-rows' },
@@ -100,6 +101,7 @@
     if (result.data.authenticated) {
       showApp()
       refreshStatus()
+      loadQuotas()
       return
     }
     showLogin()
@@ -288,6 +290,7 @@
   }
 
   const loadProviders = () => loadSection('providers', '/admin/providers', renderProvider)
+  const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderQuota)
   const loadCombos = () => loadSection('combos', '/admin/combos', renderCombo)
   const loadClientKeys = () => loadSection('client-keys', '/admin/client-keys', renderClientKey)
   const loadProxies = () => loadSection('proxies', '/admin/proxies', renderPool)
@@ -383,6 +386,77 @@
     wrap.append(table)
     details.append(wrap)
     return details
+  }
+
+  function renderQuota(quota) {
+    const card = el('article', 'panel quota-card')
+    const head = el('header', 'panel-head')
+    const titleBlock = el('div')
+    const title = el('h2', 'provider-name')
+    title.append(el('span', '', quota.key_name), keyStatus(quota.key_status))
+    const meta = quota.provider_type && quota.provider_type !== quota.provider_name
+      ? quota.provider_name + ' // ' + quota.provider_type
+      : quota.provider_name
+    titleBlock.append(title, el('p', 'note mono', meta))
+
+    const chips = el('div', 'chips mono')
+    chips.append(chip('RUNTIME'))
+    head.append(titleBlock, chips)
+    card.append(head)
+
+    const body = el('div', 'quota-body')
+    if (quota.rule_requests || quota.rule_tokens) {
+      if (quota.rule_requests) body.append(quotaRow('REQUESTS', quota.requests_in_window, quota.rule_requests))
+      if (quota.rule_tokens) body.append(quotaRow('TOKENS', quota.tokens_in_window, quota.rule_tokens))
+      body.append(el('p', 'note mono', quota.window_resets_at ? 'WINDOW RESETS IN ' + remaining(quota.window_resets_at) : 'WINDOW EMPTY'))
+    } else {
+      body.append(el('p', 'quota-line mono', 'NO LOCAL WINDOW RULE'))
+    }
+
+    const upstream = el('div', 'quota-upstream mono')
+    if (quota.balance !== null && quota.balance !== undefined) {
+      upstream.append(el('span', '', 'BALANCE ' + quota.balance.toFixed(2) + ' ' + (quota.currency || '')))
+    }
+    if (quota.remaining_requests !== null && quota.remaining_requests !== undefined) {
+      upstream.append(el('span', '', 'REQUESTS LEFT ' + formatNumber(quota.remaining_requests) + (quota.limit_requests ? ' / ' + formatNumber(quota.limit_requests) : '')))
+    }
+    if (quota.remaining_tokens !== null && quota.remaining_tokens !== undefined) {
+      upstream.append(el('span', '', 'TOKENS LEFT ' + formatNumber(quota.remaining_tokens) + (quota.limit_tokens ? ' / ' + formatNumber(quota.limit_tokens) : '')))
+    }
+    if (quota.resets_at) upstream.append(el('span', '', 'UPSTREAM RESET IN ' + remaining(quota.resets_at)))
+    if (!upstream.children.length) {
+      upstream.append(el('span', 'note', 'NO UPSTREAM READING'))
+    } else if (quota.observed_at) {
+      upstream.append(el('span', 'note', 'OBSERVED ' + formatDateTime(quota.observed_at)))
+    }
+    body.append(upstream)
+    card.append(body)
+    return card
+  }
+
+  function quotaRow(label, used, limit) {
+    const percent = Math.min(100, Math.round((used / limit) * 100))
+    const box = el('div', 'quota-row')
+    const head = el('div', 'quota-row-head mono')
+    head.append(
+      el('span', '', label),
+      el('span', '', formatNumber(used) + ' / ' + formatNumber(limit) + ' (' + percent + '%)'),
+    )
+    const bar = el('div', 'bar')
+    bar.setAttribute('role', 'progressbar')
+    bar.setAttribute('aria-label', label + ' used')
+    bar.setAttribute('aria-valuemin', '0')
+    bar.setAttribute('aria-valuemax', String(limit))
+    bar.setAttribute('aria-valuenow', String(used))
+    const fill = el('span', percent >= 95 ? 'bad' : percent >= 75 ? 'warn' : '')
+    fill.style.width = percent + '%'
+    bar.append(fill)
+    box.append(head, bar)
+    return box
+  }
+
+  function formatNumber(value) {
+    return Number(value).toLocaleString('en-US')
   }
 
   function renderCombo(combo) {
@@ -617,6 +691,7 @@
 
   $('tab-live').addEventListener('click', () => showLogsView('live'))
   $('tab-history').addEventListener('click', () => showLogsView('history'))
+  $('quotas-refresh').addEventListener('click', loadQuotas)
   $('history-filters').addEventListener('submit', (event) => {
     event.preventDefault()
     loadHistory()
@@ -668,7 +743,10 @@
       document.querySelectorAll('.section').forEach((section) => {
         section.hidden = section.id !== button.dataset.section
       })
-      if (button.dataset.section === 'overview') refreshStatus()
+      if (button.dataset.section === 'overview') {
+        refreshStatus()
+        loadQuotas()
+      }
       if (button.dataset.section === 'logs' && !$('history-view').hidden) loadHistory()
       const loader = loaders[button.dataset.section]
       if (loader) loader()

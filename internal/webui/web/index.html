@@ -56,10 +56,15 @@
             <article class="card"><h2>ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p><p class="note">Live TCP health checks, not configured rows.</p></article>
             <article class="card"><h2>PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note">Go process memory, live.</p></article>
           </div>
-          <div class="notice mono">
-            <span class="notice-tag">[SOON]</span>
-            <span>Quota cards and subscription widgets need persisted runtime state. Provider quotas currently live in memory only.</span>
+          <div class="section-head">
+            <h2>RUNTIME QUOTAS</h2>
+            <span class="note">Rolling windows and upstream readings from memory. Values reset on restart.</span>
+            <button id="quotas-refresh" class="btn" type="button">REFRESH</button>
           </div>
+          <p id="quotas-loading" class="empty" hidden>Loading runtime quotas...</p>
+          <p id="quotas-error" class="empty error-state" hidden>Could not load runtime quotas. Check the router logs and refresh again.</p>
+          <p id="quotas-empty" class="empty" hidden>No provider keys configured. Add a key to see its quota window here.</p>
+          <div id="quotas-list" class="quota-grid" hidden></div>
           <p id="overview-error" class="empty error-state" hidden>Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.</p>
         </section>
 
