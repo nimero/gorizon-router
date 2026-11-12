@@ -142,16 +142,31 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		req.ContentLength = shape.Size
 	}
 	copyHeaders(req.Header, r.Header)
-	req.Header.Del("Authorization")
-	req.Header.Del("x-api-key")
 	req.Header.Del("Host")
-	if provider.Type == "anthropic" {
-		req.Header.Set("x-api-key", key.APIKey.Reveal())
-	} else {
-		req.Header.Set("Authorization", "Bearer "+key.APIKey.Reveal())
-	}
+	setProviderAuth(req.Header, provider.Type, key.APIKey.Reveal())
 
 	return s.client.Do(req)
+}
+
+func routeFor(provider domain.Provider, key domain.ProviderKey) proxy.Route {
+	route := proxy.Route{ProviderID: provider.ID}
+	if provider.ProxyPoolID != nil {
+		route.PoolID = *provider.ProxyPoolID
+	}
+	if key.StickyProxyID != nil {
+		route.StickyProxyID = *key.StickyProxyID
+	}
+	return route
+}
+
+func setProviderAuth(h http.Header, providerType, secret string) {
+	h.Del("Authorization")
+	h.Del("x-api-key")
+	if providerType == "anthropic" {
+		h.Set("x-api-key", secret)
+		return
+	}
+	h.Set("Authorization", "Bearer "+secret)
 }
 
 // readFirstByte waits for the first body byte under the TTFT budget. With a

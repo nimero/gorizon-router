@@ -25,6 +25,7 @@ import (
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/router"
+	"gorizon-router/internal/videotask"
 )
 
 const testClientKey = "sk-grzn-test"
@@ -46,6 +47,7 @@ type fixtureOpts struct {
 	limits    *ratelimit.Registry
 	logs      *requestlog.Writer
 	money     *currency.Converter
+	video     *videotask.Store
 }
 
 type fixture struct {
@@ -84,6 +86,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Limits:           o.limits,
 			Logs:             o.logs,
 			Money:            o.money,
+			Video:            o.video,
 		}),
 		keys:   keys,
 		quotas: quotas,

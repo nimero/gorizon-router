@@ -24,6 +24,7 @@ import (
 	"gorizon-router/internal/ratelimit"
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
+	"gorizon-router/internal/videotask"
 )
 
 const defaultFirstByteTimeout = 3 * time.Second
@@ -41,6 +42,7 @@ type Deps struct {
 	Limits           *ratelimit.Registry
 	Logs             *requestlog.Writer
 	Money            *currency.Converter
+	Video            *videotask.Store
 }
 
 // Server serves the /v1 API.
@@ -55,6 +57,7 @@ type Server struct {
 	limits    *ratelimit.Registry
 	logs      *requestlog.Writer
 	money     *currency.Converter
+	video     *videotask.Store
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -74,7 +77,6 @@ var proxyPaths = []string{
 	"/v1/audio/translations",
 	"/v1/images/generations",
 	"/v1/images/edits",
-	"/v1/video/generations",
 }
 
 // New builds the HTTP handler.
@@ -90,6 +92,7 @@ func New(d Deps) http.Handler {
 		limits:      d.Limits,
 		logs:        d.Logs,
 		money:       d.Money,
+		video:       d.Video,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -108,6 +111,8 @@ func New(d Deps) http.Handler {
 	for _, path := range proxyPaths {
 		mux.Post(path, s.withClientKey(s.handleProxy))
 	}
+	mux.Post("/v1/video/generations", s.withClientKey(s.handleVideoCreate))
+	mux.Get("/v1/video/generations/{taskID}", s.withClientKey(s.handleVideoStatus))
 	return mux
 }
 
