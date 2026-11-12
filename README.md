@@ -10,6 +10,7 @@ Gorizon — легковесный мультимодальный AI-прокс�
 gorizon-router/
 ├── cmd/gorizon/          # точка входа (появится вместе с HTTP-сервером)
 ├── internal/
+│   ├── adminauth/        # bcrypt + JWT HttpOnly cookie, brute-force guard
 │   ├── domain/           # чистый домен: типы, делающие невалидные состояния невозможными
 │   ├── cache/            # ГРАНИЦА 1: горячий путь — immutable snapshot за atomic pointer
 │   ├── compress/         # сжатие контекста: tool truncation + sliding window
@@ -54,7 +55,9 @@ gorizon-router/
 | Video task | `POST /v1/video/generations` возвращает id и сохраняет маппинг id -> provider + provider key (миграция `0004`). `GET` поллит только владелец ключа ровно тем ключом, который создал задачу. |
 | Custom route | Префикс из `settings["custom_routes"]` (`{"routes":[{"prefix":"/custom/x","provider_id":1}]}`) проксируется как есть: тот же метод, тело, query; auth, лимиты и прокси-пулы применяет Gorizon. |
 | Compression | `compression_config_json` ключа: обрезка tool-выводов в середине и скользящее окно (system-промпт и последние N сообщений). Оценка токенов — `bytes/4`. |
-| Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin bearer-токен из конфигурации. |
+| Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
+| Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
+| Currency sync | Воркер `currency.Syncer` раз в сутки забирает `{"base","rates"}` с настроенного URL и сохраняет в `settings["currency"]`; ручные курсы работают без воркера. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
 | Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` удаляется тем же проходом. |
@@ -76,8 +79,8 @@ gorizon-router/
 - Runtime-состояние ключей (cooldown, dead) живёт в памяти `keypool`. До записи в `provider_keys` (воркер фазы 4) рестарт процесса вернёт ключи в `active`.
 - Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
 - У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
-- Live Tail работает по SSE с admin bearer-токеном; полноценный вход в админку (bcrypt/JWT, HttpOnly cookie, brute-force защита) ещё не сделан.
-- Web UI, автосинхронизация курсов и персистентность runtime-состояния остаются на потом.
+- Web UI, `embed` статики и персистентность runtime-состояния ключей/квот остаются на потом.
+- Синхронизатор курсов сохраняет новые ставки в `settings`; уже запущенный конвертер подхватит их при следующей загрузке конфигурации.
 - TPM учитывает токены разобранных non-stream JSON-ответов и кэша; для SSE-стримов подсчёт токенов появится вместе с парсером usage-чанков.
 - Conditional-роутинг оценивает контекст как `bytes/4`, пока нет токенизатора.
 - Custom passthrough не делает retry: тело запроса не буферизуется и передаётся один раз.
