@@ -87,9 +87,9 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 	}
 
 	want := []string{
-		"client_keys", "combos", "models", "provider_keys", "providers",
-		"proxies", "proxy_pools", "request_logs", "response_cache",
-		"schema_migrations", "settings",
+		"client_keys", "combos", "daily_stats", "models", "provider_keys",
+		"providers", "proxies", "proxy_pools", "request_logs",
+		"response_cache", "schema_migrations", "settings",
 	}
 	slices.Sort(names)
 	if !slices.Equal(names, want) {
@@ -113,8 +113,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		`SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatalf("count migrations: %v", err)
 	}
-	if applied != 1 {
-		t.Errorf("applied migrations = %d, want 1", applied)
+	if applied != 2 {
+		t.Errorf("applied migrations = %d, want 2", applied)
 	}
 }
 

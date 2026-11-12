@@ -20,6 +20,7 @@ type migration struct {
 // lands as the next numbered file in migrations/.
 var migrations = []migration{
 	{version: 1, name: "0001_init.sql"},
+	{version: 2, name: "0002_daily_stats.sql"},
 }
 
 // Migrate applies every pending migration inside its own transaction and
