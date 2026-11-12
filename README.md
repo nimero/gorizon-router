@@ -17,6 +17,7 @@ gorizon-router/
 │   ├── db/               # ГРАНИЦА 3: SQLite (WAL), прагмы, миграции (embed SQL)
 │   │   └── migrations/
 │   ├── keypool/          # ротация ключей провайдера, Cooldown (429), Dead (401/402), Registry
+│   ├── quota/            # квоты: парсинг заголовков, скользящее окно, поллер балансов
 │   ├── proxy/            # ГРАНИЦА 2: RoundTripper, прокси-пулы, sticky, health-check, Kill Switch
 │   ├── writer/           # асинхронный writer логов/квот в SQLite (фаза 4)
 │   └── router/           # HTTP-маршруты /v1/* (фаза 3)
@@ -34,6 +35,9 @@ gorizon-router/
 | Cooldown | Авто-заморозка ключа до `cooldown_until` после 429/исчерпания окна подписки. Окно берётся из `Retry-After` или `x-ratelimit-reset*` (побеждает самое длинное), по умолчанию 60 с, потолок 30 мин. |
 | Dead key | Ключ, который апстрим отклонил (401/402). Статус `exhausted`; 429 его не воскрешает. |
 | Rotation | Стратегия выбора ключа внутри провайдера: `round_robin` (взвешенный, smooth), `least_used`, `failover` (первый по id — основной). |
+| Passive sniffing | Чтение остатков из заголовков ответа провайдера (`x-ratelimit-*`, `anthropic-ratelimit-*`) на лету, без задержки стрима. |
+| Rolling window | Локальный счётчик запросов/токенов за окно (`quota_config_json`: `{"requests":45,"window":"5h"}`) для подписок без точных заголовков. |
+| Quota poller | Фоновый опрос балансовых эндпоинтов: OpenRouter `/api/v1/auth/key`, DeepSeek `/user/balance`. Ошибка одного провайдера не останавливает остальные. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
 | Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` удаляется тем же проходом. |
@@ -53,6 +57,8 @@ gorizon-router/
 ## Известные ограничения
 
 - Runtime-состояние ключей (cooldown, dead) живёт в памяти `keypool`. До записи в `provider_keys` (воркер фазы 4) рестарт процесса вернёт ключи в `active`.
+- Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
+- У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
 
 ## Сборка и тесты
 
