@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GORIZON — ADMIN</title>
+  <title>GORIZON ADMIN</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -26,6 +26,7 @@
       <div class="brand"><span class="brand-mark"></span> GORIZON <span class="ver">v0.1</span></div>
       <div class="telemetry mono">
         <span>STREAM: <span id="stream-state" class="state off">OFFLINE</span></span>
+        <span>PROXIES: <span id="proxies">0/0</span></span>
         <span>MODELS: <span id="models">0</span></span>
         <span>UPTIME: <span id="uptime">0s</span></span>
       </div>
@@ -38,72 +39,168 @@
     <div class="shell">
       <nav class="sidebar mono" aria-label="Sections">
         <button class="nav active" data-section="overview" type="button">01. OVERVIEW &amp; QUOTAS</button>
-        <button class="nav" data-section="logs" type="button">02. LIVE LOGS</button>
-        <button class="nav" data-section="history" type="button">03. LOG HISTORY</button>
-        <span class="nav disabled">04. PROVIDERS &amp; KEYS [SOON]</span>
-        <span class="nav disabled">05. SMART COMBOS [SOON]</span>
-        <span class="nav disabled">06. CLIENT KEYS [SOON]</span>
-        <span class="nav disabled">07. PROXY POOLS [SOON]</span>
-        <span class="nav disabled">08. SETTINGS [SOON]</span>
+        <button class="nav" data-section="logs" type="button">02. LIVE LOGS &amp; HISTORY</button>
+        <button class="nav" data-section="providers" type="button">03. PROVIDERS &amp; KEYS</button>
+        <button class="nav" data-section="combos" type="button">04. SMART COMBOS</button>
+        <button class="nav" data-section="client-keys" type="button">05. CLIENT KEYS</button>
+        <button class="nav" data-section="proxies" type="button">06. PROXY POOLS</button>
+        <button class="nav" data-section="settings" type="button">07. SETTINGS</button>
       </nav>
 
       <main class="content">
         <section id="overview" class="section">
-          <h1>OVERVIEW</h1>
+          <h1>OVERVIEW &amp; QUOTAS</h1>
           <div class="cards">
             <article class="card"><h2>MODELS CACHE</h2><p id="card-models" class="metric mono">0</p><p class="note">Loaded from the in-memory snapshot.</p></article>
             <article class="card"><h2>COMBOS</h2><p id="card-combos" class="metric mono">0</p><p class="note">Virtual models routed across providers.</p></article>
+            <article class="card"><h2>ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p><p class="note">Live TCP health checks, not configured rows.</p></article>
             <article class="card"><h2>PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note">Go process memory, live.</p></article>
-            <article class="card"><h2>UPTIME</h2><p id="card-uptime" class="metric mono">0s</p><p class="note">Since the router started.</p></article>
           </div>
-          <p class="note">Quota cards appear here once provider key quotas are persisted; runtime state currently lives in memory.</p>
+          <div class="notice mono">
+            <span class="notice-tag">[SOON]</span>
+            <span>Quota cards and subscription widgets need persisted runtime state. Provider quotas currently live in memory only.</span>
+          </div>
+          <p id="overview-error" class="empty error-state" hidden>Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.</p>
         </section>
 
         <section id="logs" class="section" hidden>
-          <h1>LIVE LOGS</h1>
-          <div class="table-wrap">
-            <table class="grid mono">
-              <thead>
-                <tr>
-                  <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
-                  <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT</th><th>DURATION</th>
-                  <th>TOKENS</th><th>COST</th>
-                </tr>
-              </thead>
-              <tbody id="rows"></tbody>
-            </table>
+          <h1>LIVE LOGS &amp; HISTORY</h1>
+          <div class="toolbar">
+            <div class="tabs" role="group" aria-label="Log views">
+              <button id="tab-live" class="btn tab active" type="button" aria-pressed="true">LIVE</button>
+              <button id="tab-history" class="btn tab" type="button" aria-pressed="false">HISTORY</button>
+            </div>
+            <span id="live-note" class="note">Newest first. The stream keeps the last 200 rows in this view.</span>
+            <span id="history-note" class="note" hidden>Newest first from request_logs. Retention: 7 days.</span>
           </div>
-          <p id="empty" class="empty">No requests yet. Send a request through the router to see it here.</p>
+
+          <div id="live-view">
+            <div class="table-wrap">
+              <table class="grid mono logs">
+                <thead>
+                  <tr>
+                    <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
+                    <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT / TOTAL</th>
+                    <th>TOKENS</th><th>COST</th>
+                  </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+            <p id="empty" class="empty">No requests yet. Send a request through the router to see it here.</p>
+          </div>
+
+          <div id="history-view" hidden>
+            <form id="history-filters" class="filters">
+              <label>MODEL<input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label>STATUS<input id="filter-status" type="number" inputmode="numeric" min="100" max="599" placeholder="200"></label>
+              <label>CLIENT KEY ID<input id="filter-client-key" type="number" inputmode="numeric" min="1" placeholder="1"></label>
+              <label>PROVIDER KEY ID<input id="filter-provider-key" type="number" inputmode="numeric" min="1" placeholder="10"></label>
+              <label class="check"><input id="filter-cache" type="checkbox"> CACHE HIT ONLY</label>
+              <label>LIMIT<select id="filter-limit">
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="200" selected>200</option>
+                <option value="500">500</option>
+              </select></label>
+              <button type="submit" class="btn accent">APPLY</button>
+              <button id="history-reset" type="reset" class="btn">RESET</button>
+            </form>
+            <p id="history-loading" class="empty" hidden>Loading request history...</p>
+            <p id="history-error" class="empty error-state" hidden>Could not load request history. Check the router logs and apply again.</p>
+            <div id="history-table" class="table-wrap">
+              <table class="grid mono logs">
+                <thead>
+                  <tr>
+                    <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
+                    <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT / TOTAL</th>
+                    <th>TOKENS</th><th>COST</th>
+                  </tr>
+                </thead>
+                <tbody id="history-rows"></tbody>
+              </table>
+            </div>
+            <p id="history-empty" class="empty">No logs yet. Requests appear here after the writer flushes them.</p>
+          </div>
         </section>
 
-        <section id="history" class="section" hidden>
-          <h1>LOG HISTORY</h1>
-          <div class="toolbar">
-            <button id="history-refresh" class="btn" type="button">REFRESH</button>
-            <span class="note">Newest first, up to 200 rows. Retention: 7 days.</span>
+        <section id="providers" class="section" hidden>
+          <div class="section-head">
+            <h1>PROVIDERS &amp; KEYS</h1>
+            <span class="note">Read-only configuration view. Write endpoints come next.</span>
           </div>
-          <div class="table-wrap">
+          <p id="providers-loading" class="empty" hidden>Loading providers and key pools...</p>
+          <p id="providers-error" class="empty error-state" hidden>Could not load providers. Check the router logs and open the section again.</p>
+          <p id="providers-empty" class="empty" hidden>No providers configured. Add rows to the providers table to see them here.</p>
+          <div id="providers-list" class="stack" hidden></div>
+        </section>
+
+        <section id="combos" class="section" hidden>
+          <div class="section-head">
+            <h1>SMART COMBOS</h1>
+            <span class="note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
+          </div>
+          <p id="combos-loading" class="empty" hidden>Loading combo pipelines...</p>
+          <p id="combos-error" class="empty error-state" hidden>Could not load combos. Check the router logs and open the section again.</p>
+          <p id="combos-empty" class="empty" hidden>No combos configured. Create a combo row to route one model across providers.</p>
+          <div id="combos-list" class="stack" hidden></div>
+        </section>
+
+        <section id="client-keys" class="section" hidden>
+          <div class="section-head">
+            <h1>CLIENT KEYS</h1>
+            <span class="note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
+          </div>
+          <p id="client-keys-loading" class="empty" hidden>Loading client keys...</p>
+          <p id="client-keys-error" class="empty error-state" hidden>Could not load client keys. Check the router logs and open the section again.</p>
+          <p id="client-keys-empty" class="empty" hidden>No client keys configured. Create one to let a client call the router.</p>
+          <div id="client-keys-table" class="table-wrap" hidden>
             <table class="grid mono">
               <thead>
                 <tr>
-                  <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
-                  <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT</th><th>DURATION</th>
-                  <th>TOKENS</th><th>COST</th>
+                  <th>CLIENT</th><th>RPM / TPM</th><th>BUDGET</th>
+                  <th>RESET</th><th>MODELS</th><th>FLAGS</th>
                 </tr>
               </thead>
-              <tbody id="history-rows"></tbody>
+              <tbody id="client-keys-rows"></tbody>
             </table>
           </div>
-          <p id="history-empty" class="empty">No logs yet. Requests appear here after the writer flushes them.</p>
+        </section>
+
+        <section id="proxies" class="section" hidden>
+          <div class="section-head">
+            <h1>PROXY POOLS</h1>
+            <span class="note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
+          </div>
+          <p id="proxies-loading" class="empty" hidden>Loading proxy pools...</p>
+          <p id="proxies-error" class="empty error-state" hidden>Could not load proxy pools. Check the router logs and open the section again.</p>
+          <p id="proxies-empty" class="empty" hidden>No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.</p>
+          <div id="proxies-list" class="stack" hidden></div>
+        </section>
+
+        <section id="settings" class="section" hidden>
+          <div class="section-head">
+            <h1>SETTINGS</h1>
+            <span class="note">Secrets are redacted on the server before they reach this page.</span>
+          </div>
+          <p id="settings-loading" class="empty" hidden>Loading settings...</p>
+          <p id="settings-error" class="empty error-state" hidden>Could not load settings. Check the router logs and open the section again.</p>
+          <p id="settings-empty" class="empty" hidden>No settings rows yet. Admin login and currency stay disabled until configured.</p>
+          <div id="settings-table" class="table-wrap" hidden>
+            <table class="grid mono">
+              <thead><tr><th>KEY</th><th>VALUE</th></tr></thead>
+              <tbody id="settings-rows"></tbody>
+            </table>
+          </div>
         </section>
       </main>
     </div>
 
     <footer class="footer mono">
-      <span>RSS: <span id="foot-rss">–</span></span>
+      <span>RSS: <span id="foot-rss">-</span></span>
       <span>SQLITE: WAL</span>
       <span>STREAM: <span id="foot-stream">OFFLINE</span></span>
-      <span>UPTIME: <span id="foot-uptime">–</span></span>
+      <span>UPTIME: <span id="foot-uptime">-</span></span>
     </footer>
   </div>
 

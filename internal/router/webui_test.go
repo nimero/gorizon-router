@@ -51,8 +51,25 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "GORIZON") {
+	page := string(body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "GORIZON") {
 		t.Fatalf("index status = %d, body missing the brand", resp.StatusCode)
+	}
+	for _, label := range []string{
+		"01. OVERVIEW &amp; QUOTAS",
+		"02. LIVE LOGS &amp; HISTORY",
+		"03. PROVIDERS &amp; KEYS",
+		"04. SMART COMBOS",
+		"05. CLIENT KEYS",
+		"06. PROXY POOLS",
+		"07. SETTINGS",
+	} {
+		if !strings.Contains(page, label) {
+			t.Errorf("index missing nav item %q", label)
+		}
+	}
+	if strings.Contains(page, "\u2014") {
+		t.Errorf("index contains an em dash, which the design rules forbid")
 	}
 
 	asset, err := http.Get(srv.URL + "/admin/app.css")
@@ -65,6 +82,25 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	}
 	if ct := asset.Header.Get("Content-Type"); !strings.Contains(ct, "text/css") {
 		t.Errorf("asset content type = %q, want text/css", ct)
+	}
+
+	script, err := http.Get(srv.URL + "/admin/app.js")
+	if err != nil {
+		t.Fatalf("script: %v", err)
+	}
+	defer script.Body.Close()
+	js, _ := io.ReadAll(script.Body)
+	code := string(js)
+	if script.StatusCode != http.StatusOK {
+		t.Errorf("script status = %d, want 200", script.StatusCode)
+	}
+	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings"} {
+		if !strings.Contains(code, path) {
+			t.Errorf("script does not call %s", path)
+		}
+	}
+	if strings.Contains(code, "\u2014") {
+		t.Errorf("script contains an em dash, which the design rules forbid")
 	}
 }
 
@@ -92,11 +128,13 @@ func TestAdminStatusRequiresSessionAndReportsTelemetry(t *testing.T) {
 	}
 
 	var status struct {
-		Version string `json:"version"`
-		Models  int    `json:"models"`
-		Combos  int    `json:"combos"`
-		RSS     int64  `json:"rss_bytes"`
-		Uptime  int64  `json:"uptime_seconds"`
+		Version      string `json:"version"`
+		Models       int    `json:"models"`
+		Combos       int    `json:"combos"`
+		RSS          int64  `json:"rss_bytes"`
+		Uptime       int64  `json:"uptime_seconds"`
+		ProxiesAlive int    `json:"proxies_alive"`
+		ProxiesTotal int    `json:"proxies_total"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
 		t.Fatalf("decode: %v", err)

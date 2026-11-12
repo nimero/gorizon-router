@@ -16,6 +16,32 @@ import (
 	"gorizon-router/internal/livetail"
 )
 
+func TestAdminSessionReportsAuthenticationWithoutA401(t *testing.T) {
+	_, srv := adminFixture(t)
+
+	anonymous, err := http.Get(srv.URL + "/admin/session")
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	body := readBody(t, anonymous)
+	anonymous.Body.Close()
+	if anonymous.StatusCode != http.StatusOK || !strings.Contains(body, `"authenticated":false`) || !strings.Contains(body, `"login_enabled":true`) {
+		t.Errorf("anonymous session = %d %s", anonymous.StatusCode, body)
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/admin/session", nil)
+	req.AddCookie(loginCookie(t, srv))
+	authorized, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("authorized session: %v", err)
+	}
+	defer authorized.Body.Close()
+	body = readBody(t, authorized)
+	if authorized.StatusCode != http.StatusOK || !strings.Contains(body, `"authenticated":true`) {
+		t.Errorf("authorized session = %d %s", authorized.StatusCode, body)
+	}
+}
+
 func TestAdminLoginSetsCookieAndUnlocksLiveTail(t *testing.T) {
 	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
 	if err != nil {

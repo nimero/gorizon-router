@@ -72,3 +72,12 @@ func (r *Registry) Key(providerID, keyID int64) (domain.ProviderKey, bool) {
 	}
 	return pool.Key(keyID)
 }
+
+// State returns one key's state with an expired cooldown already thawed.
+func (r *Registry) State(providerID, keyID int64) (domain.ProviderKey, bool) {
+	pool := r.pool(providerID)
+	if pool == nil {
+		return domain.ProviderKey{}, false
+	}
+	return pool.State(keyID)
+}

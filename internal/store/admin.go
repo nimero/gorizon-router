@@ -1,0 +1,371 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// ProviderAdmin is one provider row with its keys and models for the admin UI.
+type ProviderAdmin struct {
+	ID             int64
+	Name           string
+	Type           string
+	BaseURL        string
+	ProxyPoolID    *int64
+	KillSwitch     bool
+	KeyRotation    string
+	AutoSyncModels bool
+	Enabled        bool
+	ModelCount     int
+	Keys           []ProviderKeyAdmin
+	Models         []ModelAdmin
+}
+
+// ProviderKeyAdmin carries the safe display form of a key, never its secret.
+type ProviderKeyAdmin struct {
+	ID            int64
+	Name          string
+	KeyHint       string
+	Weight        int
+	Status        string
+	CooldownUntil *time.Time
+	StickyProxyID *int64
+	LastUsedAt    *time.Time
+}
+
+// ModelAdmin is one model row as configured.
+type ModelAdmin struct {
+	ID            int64
+	ModelID       string
+	Alias         string
+	Modality      string
+	InputPrice    float64
+	OutputPrice   float64
+	Currency      string
+	ContextLength int
+	Enabled       bool
+}
+
+// ClientKeyAdmin is one client key without its hash.
+type ClientKeyAdmin struct {
+	ID            int64
+	Name          string
+	KeyPrefix     string
+	AllowedModels []string
+	RPMLimit      int64
+	TPMLimit      int64
+	BudgetLimit   float64
+	BudgetUsed    float64
+	ResetPeriod   string
+	CacheEnabled  bool
+	Active        bool
+}
+
+// ProxyPoolAdmin is one pool with its proxies.
+type ProxyPoolAdmin struct {
+	ID               int64
+	Name             string
+	Strategy         string
+	HealthCheckURL   string
+	CheckIntervalSec int
+	Proxies          []ProxyAdmin
+}
+
+// ProxyAdmin is one proxy row as configured.
+type ProxyAdmin struct {
+	ID            int64
+	URL           string
+	Protocol      string
+	Alive         bool
+	LatencyMs     int64
+	LastCheckedAt *time.Time
+}
+
+// Setting is one settings row.
+type Setting struct {
+	Key   string
+	Value string
+}
+
+// ListProviders returns every provider, enabled or not, with its keys and models.
+func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, name, type, base_url, proxy_pool_id, kill_switch,
+		       key_rotation_strategy, auto_sync_models, is_enabled,
+		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
+		FROM providers
+		ORDER BY name
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query providers for admin: %w", err)
+	}
+	defer rows.Close()
+
+	var providers []ProviderAdmin
+	byID := map[int64]int{}
+	for rows.Next() {
+		var (
+			p       ProviderAdmin
+			poolID  sql.NullInt64
+			kill    int
+			auto    int
+			enabled int
+		)
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &kill,
+			&p.KeyRotation, &auto, &enabled, &p.ModelCount); err != nil {
+			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
+		}
+		p.KillSwitch = kill == 1
+		p.AutoSyncModels = auto == 1
+		p.Enabled = enabled == 1
+		if poolID.Valid {
+			id := poolID.Int64
+			p.ProxyPoolID = &id
+		}
+		byID[p.ID] = len(providers)
+		providers = append(providers, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate providers for admin: %w", err)
+	}
+
+	if err := attachProviderKeys(ctx, conn, providers, byID); err != nil {
+		return nil, err
+	}
+	if err := attachProviderModels(ctx, conn, providers, byID); err != nil {
+		return nil, err
+	}
+	return providers, nil
+}
+
+func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, provider_id, name, api_key_or_token, weight, status,
+		       cooldown_until, sticky_proxy_id, last_used_at
+		FROM provider_keys
+		ORDER BY provider_id, id
+	`)
+	if err != nil {
+		return fmt.Errorf("store: query provider keys for admin: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			k        ProviderKeyAdmin
+			provider int64
+			raw      string
+			cooldown sql.NullInt64
+			sticky   sql.NullInt64
+			lastUsed sql.NullInt64
+		)
+		if err := rows.Scan(&k.ID, &provider, &k.Name, &raw, &k.Weight, &k.Status,
+			&cooldown, &sticky, &lastUsed); err != nil {
+			return fmt.Errorf("store: scan provider key for admin: %w", err)
+		}
+		k.KeyHint = hintSecret(raw)
+		if cooldown.Valid {
+			at := time.Unix(cooldown.Int64, 0).UTC()
+			k.CooldownUntil = &at
+		}
+		if sticky.Valid {
+			id := sticky.Int64
+			k.StickyProxyID = &id
+		}
+		if lastUsed.Valid {
+			at := time.Unix(lastUsed.Int64, 0).UTC()
+			k.LastUsedAt = &at
+		}
+		if i, ok := byID[provider]; ok {
+			providers[i].Keys = append(providers[i].Keys, k)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: iterate provider keys for admin: %w", err)
+	}
+	return nil
+}
+
+func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, provider_id, model_id, alias, modality, input_price,
+		       output_price, currency, context_length, is_enabled
+		FROM models
+		ORDER BY provider_id, model_id
+	`)
+	if err != nil {
+		return fmt.Errorf("store: query models for admin: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			m        ModelAdmin
+			provider int64
+			alias    sql.NullString
+			context  sql.NullInt64
+			enabled  int
+		)
+		if err := rows.Scan(&m.ID, &provider, &m.ModelID, &alias, &m.Modality,
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled); err != nil {
+			return fmt.Errorf("store: scan model for admin: %w", err)
+		}
+		m.Alias = alias.String
+		m.ContextLength = int(context.Int64)
+		m.Enabled = enabled == 1
+		if i, ok := byID[provider]; ok {
+			providers[i].Models = append(providers[i].Models, m)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: iterate models for admin: %w", err)
+	}
+	return nil
+}
+
+// ListClientKeys returns active and inactive client keys, without their hashes.
+func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, name, key_prefix, allowed_models_json, rpm_limit, tpm_limit,
+		       budget_limit, budget_used, reset_period, cache_enabled, is_active
+		FROM client_keys
+		ORDER BY name
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query client keys for admin: %w", err)
+	}
+	defer rows.Close()
+
+	var keys []ClientKeyAdmin
+	for rows.Next() {
+		var (
+			k       ClientKeyAdmin
+			allowed sql.NullString
+			cache   int
+			active  int
+		)
+		if err := rows.Scan(&k.ID, &k.Name, &k.KeyPrefix, &allowed, &k.RPMLimit,
+			&k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &k.ResetPeriod, &cache, &active); err != nil {
+			return nil, fmt.Errorf("store: scan client key for admin: %w", err)
+		}
+		if allowed.Valid {
+			models, err := parseAllowedModels(allowed.String)
+			if err != nil {
+				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+			}
+			k.AllowedModels = models
+		}
+		k.CacheEnabled = cache == 1
+		k.Active = active == 1
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate client keys for admin: %w", err)
+	}
+	return keys, nil
+}
+
+// ListProxyPools returns pools and their configured proxies.
+func ListProxyPools(ctx context.Context, conn *sql.DB) ([]ProxyPoolAdmin, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, name, strategy, health_check_url, check_interval_sec
+		FROM proxy_pools
+		ORDER BY name
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query proxy pools: %w", err)
+	}
+	defer rows.Close()
+
+	var pools []ProxyPoolAdmin
+	byID := map[int64]int{}
+	for rows.Next() {
+		var (
+			p      ProxyPoolAdmin
+			health sql.NullString
+		)
+		if err := rows.Scan(&p.ID, &p.Name, &p.Strategy, &health, &p.CheckIntervalSec); err != nil {
+			return nil, fmt.Errorf("store: scan proxy pool: %w", err)
+		}
+		p.HealthCheckURL = health.String
+		byID[p.ID] = len(pools)
+		pools = append(pools, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate proxy pools: %w", err)
+	}
+
+	proxyRows, err := conn.QueryContext(ctx, `
+		SELECT id, pool_id, url, protocol, is_alive, latency_ms, last_checked_at
+		FROM proxies
+		ORDER BY pool_id, id
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query proxies: %w", err)
+	}
+	defer proxyRows.Close()
+
+	for proxyRows.Next() {
+		var (
+			p         ProxyAdmin
+			pool      int64
+			alive     int
+			latency   sql.NullInt64
+			checkedAt sql.NullInt64
+		)
+		if err := proxyRows.Scan(&p.ID, &pool, &p.URL, &p.Protocol, &alive,
+			&latency, &checkedAt); err != nil {
+			return nil, fmt.Errorf("store: scan proxy: %w", err)
+		}
+		p.Alive = alive == 1
+		if latency.Valid {
+			p.LatencyMs = latency.Int64
+		}
+		if checkedAt.Valid {
+			at := time.Unix(checkedAt.Int64, 0).UTC()
+			p.LastCheckedAt = &at
+		}
+		if i, ok := byID[pool]; ok {
+			pools[i].Proxies = append(pools[i].Proxies, p)
+		}
+	}
+	if err := proxyRows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate proxies: %w", err)
+	}
+	return pools, nil
+}
+
+// ListSettings returns every setting, sorted by key.
+func ListSettings(ctx context.Context, conn *sql.DB) ([]Setting, error) {
+	rows, err := conn.QueryContext(ctx, `SELECT key, value FROM settings ORDER BY key`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query settings: %w", err)
+	}
+	defer rows.Close()
+
+	var settings []Setting
+	for rows.Next() {
+		var s Setting
+		if err := rows.Scan(&s.Key, &s.Value); err != nil {
+			return nil, fmt.Errorf("store: scan setting: %w", err)
+		}
+		settings = append(settings, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate settings: %w", err)
+	}
+	return settings, nil
+}
+
+// hintSecret keeps enough of a credential for an admin to recognize it.
+func hintSecret(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if len(raw) <= 8 {
+		return "[set]"
+	}
+	return raw[:3] + "..." + raw[len(raw)-4:]
+}

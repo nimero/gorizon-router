@@ -62,6 +62,7 @@ type Server struct {
 	cache     *cache.Cache
 	keys      *keypool.Registry
 	quotas    *quota.Registry
+	proxies   *proxy.State
 	client    *http.Client
 	now       func() time.Time
 	firstByte time.Duration
@@ -103,6 +104,7 @@ func New(d Deps) http.Handler {
 		cache:       d.Cache,
 		keys:        d.Keys,
 		quotas:      d.Quotas,
+		proxies:     d.Proxies,
 		client:      d.Client,
 		now:         d.Now,
 		firstByte:   d.FirstByteTimeout,
@@ -140,8 +142,14 @@ func New(d Deps) http.Handler {
 	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
 	mux.Post("/admin/login", s.handleAdminLogin)
+	mux.Get("/admin/session", s.handleAdminSession)
 	mux.Get("/admin/status", s.handleAdminStatus)
 	mux.Get("/admin/logs", s.handleAdminLogs)
+	mux.Get("/admin/providers", s.handleAdminProviders)
+	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
+	mux.Get("/admin/combos", s.handleAdminCombos)
+	mux.Get("/admin/proxies", s.handleAdminProxies)
+	mux.Get("/admin/settings", s.handleAdminSettings)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})

@@ -144,6 +144,18 @@ func (p *Pool) Key(keyID int64) (domain.ProviderKey, bool) {
 	return s.key, true
 }
 
+// State returns a snapshot with an expired cooldown already thawed.
+func (p *Pool) State(keyID int64) (domain.ProviderKey, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.find(keyID)
+	if s == nil {
+		return domain.ProviderKey{}, false
+	}
+	s.key.Thaw(p.now())
+	return s.key, true
+}
+
 // inherit carries runtime state from the previous pool into this one, so a
 // config reload keeps cooldowns, kills and use counts. Config wins when the
 // key was disabled in either place: a disable is an admin action.

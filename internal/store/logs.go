@@ -11,11 +11,12 @@ import (
 
 // LogFilter narrows the request log history.
 type LogFilter struct {
-	Limit       int
-	ClientKeyID int64
-	Model       string
-	Status      int
-	CacheOnly   bool
+	Limit         int
+	ClientKeyID   int64
+	ProviderKeyID int64
+	Model         string
+	Status        int
+	CacheOnly     bool
 }
 
 // QueryLogs returns recent logs, newest first.
@@ -33,6 +34,10 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 	if filter.ClientKeyID != 0 {
 		query += ` AND client_key_id = ?`
 		args = append(args, filter.ClientKeyID)
+	}
+	if filter.ProviderKeyID != 0 {
+		query += ` AND provider_key_id = ?`
+		args = append(args, filter.ProviderKeyID)
 	}
 	if filter.Model != "" {
 		query += ` AND model_requested = ?`

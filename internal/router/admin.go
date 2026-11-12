@@ -12,20 +12,33 @@ import (
 	"gorizon-router/internal/adminauth"
 )
 
-// requireAdmin accepts a valid session cookie or the legacy static bearer
-// token. Both paths use constant-time comparisons where applicable.
-func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+// isAdmin reports a valid session cookie or the legacy static bearer token.
+func (s *Server) isAdmin(r *http.Request) bool {
 	if s.adminAuth != nil {
 		if cookie, err := r.Cookie(adminauth.CookieName); err == nil && s.adminAuth.Verify(cookie.Value) {
 			return true
 		}
 	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if s.admin != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.admin)) == 1 {
+	return s.admin != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.admin)) == 1
+}
+
+// requireAdmin accepts a valid session cookie or the legacy static bearer
+// token. Both paths use constant-time comparisons where applicable.
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if s.isAdmin(r) {
 		return true
 	}
 	writeError(w, http.StatusUnauthorized, "invalid_admin_token", "admin session required")
 	return false
+}
+
+// handleAdminSession tells the UI whether a session exists without a 401.
+func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authenticated": s.isAdmin(r),
+		"login_enabled": s.adminAuth != nil || s.admin != "",
+	})
 }
 
 // handleAdminLogin verifies the password and sets the HttpOnly session cookie.

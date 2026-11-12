@@ -34,6 +34,32 @@ func seedLog(t *testing.T, conn *sql.DB, createdAt int64, keyID int64, model str
 	}
 }
 
+func TestQueryLogsFiltersByProviderKey(t *testing.T) {
+	conn := logDB(t)
+	if _, err := conn.Exec(`
+		INSERT INTO request_logs (created_at, provider_key_id, model_requested, model_used,
+			modality, status_code, duration_ms)
+		VALUES (100, 42, 'a', 'a', 'chat', 200, 5)
+	`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO request_logs (created_at, provider_key_id, model_requested, model_used,
+			modality, status_code, duration_ms)
+		VALUES (101, 43, 'b', 'b', 'chat', 200, 5)
+	`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	rows, err := store.QueryLogs(context.Background(), conn, store.LogFilter{ProviderKeyID: 42})
+	if err != nil {
+		t.Fatalf("QueryLogs: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ProviderKeyID != 42 {
+		t.Errorf("rows = %+v, want only provider key 42", rows)
+	}
+}
+
 func TestQueryLogsNewestFirstWithFilters(t *testing.T) {
 	conn := logDB(t)
 	ctx := context.Background()

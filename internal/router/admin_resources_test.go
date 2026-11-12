@@ -1,0 +1,149 @@
+package router_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/db"
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/proxy"
+)
+
+func adminResourceFixture(t *testing.T) (*fixture, *httptest.Server) {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "admin.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	seed := []string{
+		`INSERT INTO proxy_pools (id, name, strategy) VALUES (1, 'main', 'round_robin')`,
+		`INSERT INTO proxies (id, pool_id, url, protocol, is_alive) VALUES (1, 1, 'http://user:pass@10.0.0.1:8080', 'http', 1)`,
+		`INSERT INTO providers (id, name, type, base_url, proxy_pool_id, kill_switch) VALUES (1, 'openai', 'openai', 'https://api.openai.com', 1, 1)`,
+		`INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, weight, status) VALUES (10, 1, 'primary', 'sk-very-secret-key-1234', 1, 'active')`,
+		`INSERT INTO client_keys (id, name, key_hash, key_prefix, budget_limit, budget_used) VALUES (1, 'app', 'hash-1', 'sk-grzn-ab', 25, 7.5)`,
+		`INSERT INTO combos (id, name, strategy, targets_json) VALUES (1, 'smart', 'fallback', '[{"Model":"chat-model","Weight":1}]')`,
+		`INSERT INTO settings (key, value) VALUES ('currency', '{"base":"USD","rates":{}}')`,
+		`INSERT INTO settings (key, value) VALUES ('admin_password_hash', '$2a$hash')`,
+	}
+	for _, query := range seed {
+		if _, err := conn.Exec(query); err != nil {
+			t.Fatalf("seed %q: %v", query, err)
+		}
+	}
+
+	hash, _ := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", "https://unused")},
+		keys:      []domain.ProviderKey{key(10, 1, "sk-very-secret-key-1234")},
+		combos: []domain.Combo{{
+			ID: 1, Name: "smart", Strategy: domain.ComboFallback,
+			Targets: []domain.ComboTarget{{Model: "chat-model", Weight: 1}},
+		}},
+		proxies: proxy.NewState([]proxy.Config{{
+			ID: 1, PoolID: 1, URL: "http://user:pass@10.0.0.1:8080",
+			Protocol: proxy.ProtocolHTTP, Strategy: "round_robin",
+		}}),
+		admin: adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+		db:    conn,
+	})
+	return f, f.server(t)
+}
+
+func adminGet(t *testing.T, srv *httptest.Server, path string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.AddCookie(loginCookie(t, srv))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("get %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode, readBody(t, resp)
+}
+
+func TestAdminResourceEndpointsRequireSession(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	for _, path := range []string{"/admin/providers", "/admin/client-keys", "/admin/combos", "/admin/proxies", "/admin/settings"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("anonymous %s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("anonymous %s = %d, want 401", path, resp.StatusCode)
+		}
+	}
+}
+
+func TestAdminProvidersUseLiveKeyStatusAndHideSecrets(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	f.keys.Report(1, 10, http.StatusTooManyRequests, http.Header{"Retry-After": []string{"60"}})
+
+	status, body := adminGet(t, srv, "/admin/providers")
+	if status != http.StatusOK {
+		t.Fatalf("providers status = %d", status)
+	}
+	if strings.Contains(body, "sk-very-secret-key-1234") {
+		t.Errorf("providers response leaked the raw key")
+	}
+	if !strings.Contains(body, "sk-...1234") {
+		t.Errorf("providers response lost the key hint: %s", body)
+	}
+	if !strings.Contains(body, `"Status":"cooldown"`) {
+		t.Errorf("providers response did not use the keypool status: %s", body)
+	}
+	if !strings.Contains(body, `"KillSwitch":true`) || !strings.Contains(body, `"ModelCount":0`) {
+		t.Errorf("providers response missing config: %s", body)
+	}
+	if strings.Contains(body, "0001-01-01") {
+		t.Errorf("providers response emitted a zero timestamp instead of null: %s", body)
+	}
+}
+
+func TestAdminResourceReadsReturnRealRowsSafely(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+
+	status, body := adminGet(t, srv, "/admin/client-keys")
+	if status != http.StatusOK || !strings.Contains(body, "sk-grzn-ab") || !strings.Contains(body, `"BudgetLimit":25`) {
+		t.Errorf("client keys = %d %s", status, body)
+	}
+
+	status, body = adminGet(t, srv, "/admin/combos")
+	if status != http.StatusOK || !strings.Contains(body, "smart") || !strings.Contains(body, "chat-model") {
+		t.Errorf("combos = %d %s", status, body)
+	}
+
+	status, body = adminGet(t, srv, "/admin/proxies")
+	if status != http.StatusOK || !strings.Contains(body, "10.0.0.1:8080") {
+		t.Errorf("proxies = %d %s", status, body)
+	}
+	if strings.Contains(body, "user:pass") {
+		t.Errorf("proxies response leaked proxy credentials: %s", body)
+	}
+	if !strings.Contains(body, `"Alive":false`) || !strings.Contains(body, `"LatencyMs":0`) {
+		t.Errorf("proxies response did not use the live health state: %s", body)
+	}
+
+	status, body = adminGet(t, srv, "/admin/settings")
+	if status != http.StatusOK || !strings.Contains(body, "USD") {
+		t.Errorf("settings = %d %s", status, body)
+	}
+	if strings.Contains(body, "$2a$hash") || !strings.Contains(body, "[redacted]") {
+		t.Errorf("settings response did not redact the admin secret: %s", body)
+	}
+}

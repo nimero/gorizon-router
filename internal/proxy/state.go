@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/net/proxy"
 )
@@ -219,4 +220,33 @@ func (s *State) ProxyAlive(id int64) (bool, bool) {
 		return false, false
 	}
 	return e.alive.Load(), true
+}
+
+// Stats counts configured proxies and live ones across all pools.
+func (s *State) Stats() (alive, total int) {
+	for _, e := range s.idx.Load().byID {
+		total++
+		if e.alive.Load() {
+			alive++
+		}
+	}
+	return alive, total
+}
+
+// ProxyHealth is the live health view of one proxy.
+type ProxyHealth struct {
+	Alive   bool
+	Latency time.Duration
+}
+
+// ProxyStatus reports the live health of one proxy: (status, exists).
+func (s *State) ProxyStatus(id int64) (ProxyHealth, bool) {
+	e := s.idx.Load().byID[id]
+	if e == nil {
+		return ProxyHealth{}, false
+	}
+	return ProxyHealth{
+		Alive:   e.alive.Load(),
+		Latency: time.Duration(e.latency.Load()) * time.Millisecond,
+	}, true
 }

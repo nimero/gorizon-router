@@ -31,6 +31,9 @@ func (s *Server) handleAdminLogs(w http.ResponseWriter, r *http.Request) {
 	if keyID, err := strconv.ParseInt(query.Get("client_key_id"), 10, 64); err == nil {
 		filter.ClientKeyID = keyID
 	}
+	if keyID, err := strconv.ParseInt(query.Get("provider_key_id"), 10, 64); err == nil {
+		filter.ProviderKeyID = keyID
+	}
 
 	events, err := store.QueryLogs(r.Context(), s.db, filter)
 	if err != nil {

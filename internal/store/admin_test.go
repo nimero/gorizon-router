@@ -1,0 +1,121 @@
+package store_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"gorizon-router/internal/store"
+)
+
+func TestListProvidersGroupsKeysAndModels(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO proxy_pools (id, name, strategy) VALUES (1, 'main', 'round_robin')`)
+	exec(t, conn, `INSERT INTO proxies (id, pool_id, url, protocol, is_alive) VALUES (1, 1, 'http://10.0.0.1:8080', 'http', 1)`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, proxy_pool_id, kill_switch, key_rotation_strategy, is_enabled)
+		VALUES (1, 'openai', 'openai', 'https://api.openai.com', 1, 1, 'failover', 1)`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled)
+		VALUES (2, 'retired', 'custom', 'https://retired.example', 0)`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, weight, status, last_used_at)
+		VALUES (10, 1, 'primary', 'sk-very-secret-key-1234', 3, 'active', ?)`, time.Now().Unix())
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, weight, status)
+		VALUES (11, 1, 'backup', 'sk-second-secret-5678', 1, 'cooldown')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (100, 1, 'gpt-4o', 'chat')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (101, 1, 'gpt-4o-mini', 'chat')`)
+
+	providers, err := store.ListProviders(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListProviders: %v", err)
+	}
+	if len(providers) != 2 {
+		t.Fatalf("providers = %d, want 2 (disabled rows are visible to the admin)", len(providers))
+	}
+
+	var openai store.ProviderAdmin
+	for _, p := range providers {
+		if p.ID == 1 {
+			openai = p
+		}
+	}
+	if openai.Name != "openai" || openai.ProxyPoolID == nil || *openai.ProxyPoolID != 1 || !openai.KillSwitch {
+		t.Errorf("provider = %+v", openai)
+	}
+	if openai.ModelCount != 2 || len(openai.Models) != 2 {
+		t.Errorf("models = %d/%d, want 2", openai.ModelCount, len(openai.Models))
+	}
+	if len(openai.Keys) != 2 {
+		t.Fatalf("keys = %d, want 2", len(openai.Keys))
+	}
+	for _, k := range openai.Keys {
+		if k.KeyHint == "sk-very-secret-key-1234" || k.KeyHint == "sk-second-secret-5678" {
+			t.Errorf("key hint leaked the raw credential: %q", k.KeyHint)
+		}
+	}
+	if openai.Keys[0].Weight != 3 || openai.Keys[1].Status != "cooldown" {
+		t.Errorf("keys = %+v", openai.Keys)
+	}
+}
+
+func TestListClientKeysIncludesInactiveAndLimits(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO client_keys (id, name, key_hash, key_prefix, allowed_models_json,
+		rpm_limit, tpm_limit, budget_limit, budget_used, reset_period, cache_enabled, is_active)
+		VALUES (1, 'app', 'hash-1', 'sk-grzn-ab', '["gpt-4o"]', 60, 100000, 25, 7.5, 'monthly', 1, 1)`)
+	exec(t, conn, `INSERT INTO client_keys (id, name, key_hash, key_prefix, is_active)
+		VALUES (2, 'old', 'hash-2', 'sk-grzn-cd', 0)`)
+
+	keys, err := store.ListClientKeys(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListClientKeys: %v", err)
+	}
+	if len(keys) != 2 {
+		t.Fatalf("keys = %d, want 2", len(keys))
+	}
+	if keys[0].KeyPrefix != "sk-grzn-ab" || keys[0].RPMLimit != 60 || keys[0].BudgetLimit != 25 || !keys[0].CacheEnabled {
+		t.Errorf("active key = %+v", keys[0])
+	}
+	if len(keys[0].AllowedModels) != 1 || keys[0].AllowedModels[0] != "gpt-4o" {
+		t.Errorf("allowed models = %v", keys[0].AllowedModels)
+	}
+	if keys[1].Active {
+		t.Errorf("inactive key reported active: %+v", keys[1])
+	}
+}
+
+func TestListProxyPoolsJoinsLiveDBState(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO proxy_pools (id, name, strategy, health_check_url, check_interval_sec)
+		VALUES (1, 'main', 'sticky', 'https://example.com', 30)`)
+	exec(t, conn, `INSERT INTO proxies (id, pool_id, url, protocol, is_alive, latency_ms, last_checked_at)
+		VALUES (1, 1, 'http://user:pass@10.0.0.1:8080', 'http', 1, 42, ?)`, time.Now().Unix())
+	exec(t, conn, `INSERT INTO proxies (id, pool_id, url, protocol, is_alive)
+		VALUES (2, 1, 'socks5://10.0.0.2:1080', 'socks5', 0)`)
+
+	pools, err := store.ListProxyPools(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListProxyPools: %v", err)
+	}
+	if len(pools) != 1 || pools[0].Strategy != "sticky" || pools[0].CheckIntervalSec != 30 {
+		t.Fatalf("pools = %+v", pools)
+	}
+	if len(pools[0].Proxies) != 2 {
+		t.Fatalf("proxies = %d, want 2", len(pools[0].Proxies))
+	}
+	if pools[0].Proxies[0].LatencyMs != 42 || !pools[0].Proxies[0].Alive {
+		t.Errorf("proxy = %+v", pools[0].Proxies[0])
+	}
+}
+
+func TestListSettingsReturnsRowsInKeyOrder(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('currency', '{"base":"USD"}')`)
+	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('admin_password_hash', '$2a$hash')`)
+
+	settings, err := store.ListSettings(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListSettings: %v", err)
+	}
+	if len(settings) != 2 || settings[0].Key != "admin_password_hash" || settings[1].Key != "currency" {
+		t.Errorf("settings = %+v", settings)
+	}
+}
