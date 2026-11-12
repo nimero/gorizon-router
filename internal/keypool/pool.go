@@ -156,6 +156,19 @@ func (p *Pool) State(keyID int64) (domain.ProviderKey, bool) {
 	return s.key, true
 }
 
+// SetStatus replaces one key's lifecycle state for an admin action.
+func (p *Pool) SetStatus(keyID int64, status domain.KeyStatus, cooldownUntil time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.find(keyID)
+	if s == nil {
+		return false
+	}
+	s.key.Status = status
+	s.key.CooldownUntil = cooldownUntil
+	return true
+}
+
 // inherit carries runtime state from the previous pool into this one, so a
 // config reload keeps cooldowns, kills and use counts. Config wins when the
 // key was disabled in either place: a disable is an admin action.

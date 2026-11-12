@@ -81,3 +81,12 @@ func (r *Registry) State(providerID, keyID int64) (domain.ProviderKey, bool) {
 	}
 	return pool.State(keyID)
 }
+
+// SetStatus applies an admin status change to the live pool.
+func (r *Registry) SetStatus(providerID, keyID int64, status domain.KeyStatus, cooldownUntil time.Time) bool {
+	pool := r.pool(providerID)
+	if pool == nil {
+		return false
+	}
+	return pool.SetStatus(keyID, status, cooldownUntil)
+}

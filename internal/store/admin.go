@@ -337,6 +337,24 @@ func ListProxyPools(ctx context.Context, conn *sql.DB) ([]ProxyPoolAdmin, error)
 	return pools, nil
 }
 
+// ResetProviderKey clears cooldown or dead state for one key of a provider.
+// It reports false when the key does not belong to that provider.
+func ResetProviderKey(ctx context.Context, conn *sql.DB, providerID, keyID int64) (bool, error) {
+	result, err := conn.ExecContext(ctx, `
+		UPDATE provider_keys
+		SET status = 'active', cooldown_until = NULL
+		WHERE id = ? AND provider_id = ?
+	`, keyID, providerID)
+	if err != nil {
+		return false, fmt.Errorf("store: reset provider key: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: reset provider key rows: %w", err)
+	}
+	return affected > 0, nil
+}
+
 // ListSettings returns every setting, sorted by key.
 func ListSettings(ctx context.Context, conn *sql.DB) ([]Setting, error) {
 	rows, err := conn.QueryContext(ctx, `SELECT key, value FROM settings ORDER BY key`)

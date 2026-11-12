@@ -151,6 +151,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/combos", s.handleAdminCombos)
 	mux.Get("/admin/proxies", s.handleAdminProxies)
 	mux.Get("/admin/settings", s.handleAdminSettings)
+	mux.Post("/admin/providers/{providerID}/keys/{keyID}/reset", s.handleAdminKeyReset)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})

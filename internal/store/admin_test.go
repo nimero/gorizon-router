@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -103,6 +104,32 @@ func TestListProxyPoolsJoinsLiveDBState(t *testing.T) {
 	}
 	if pools[0].Proxies[0].LatencyMs != 42 || !pools[0].Proxies[0].Alive {
 		t.Errorf("proxy = %+v", pools[0].Proxies[0])
+	}
+}
+
+func TestResetProviderKeyScopesByProvider(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://a')`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (2, 'other', 'custom', 'https://b')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status, cooldown_until)
+		VALUES (10, 1, 'primary', 'sk-x', 'exhausted', 123)`)
+
+	updated, err := store.ResetProviderKey(context.Background(), conn, 1, 10)
+	if err != nil || !updated {
+		t.Fatalf("reset = %v, %v", updated, err)
+	}
+	var status string
+	var cooldown sql.NullInt64
+	if err := conn.QueryRow(`SELECT status, cooldown_until FROM provider_keys WHERE id = 10`).Scan(&status, &cooldown); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if status != "active" || cooldown.Valid {
+		t.Errorf("key = %s / %v, want active and no cooldown", status, cooldown)
+	}
+
+	foreign, err := store.ResetProviderKey(context.Background(), conn, 2, 10)
+	if err != nil || foreign {
+		t.Errorf("foreign reset = %v, %v, want false", foreign, err)
 	}
 }
 

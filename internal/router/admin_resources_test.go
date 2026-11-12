@@ -170,6 +170,48 @@ func TestAdminQuotasReportRuntimeWindowsAndUpstreamBalance(t *testing.T) {
 	}
 }
 
+func TestAdminKeyResetRestoresThePool(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	f.keys.Report(1, 10, http.StatusUnauthorized, nil)
+	if _, err := f.keys.Acquire(1); err == nil {
+		t.Fatal("killed key was still acquirable")
+	}
+
+	anonymous, err := http.Post(srv.URL+"/admin/providers/1/keys/10/reset", "application/json", nil)
+	if err != nil {
+		t.Fatalf("anonymous reset: %v", err)
+	}
+	anonymous.Body.Close()
+	if anonymous.StatusCode != http.StatusUnauthorized {
+		t.Errorf("anonymous reset = %d, want 401", anonymous.StatusCode)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/admin/providers/1/keys/10/reset", nil)
+	req.AddCookie(loginCookie(t, srv))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reset status = %d", resp.StatusCode)
+	}
+	if _, err := f.keys.Acquire(1); err != nil {
+		t.Errorf("key is still unavailable after reset: %v", err)
+	}
+
+	foreign, _ := http.NewRequest(http.MethodPost, srv.URL+"/admin/providers/2/keys/10/reset", nil)
+	foreign.AddCookie(loginCookie(t, srv))
+	foreignResp, err := http.DefaultClient.Do(foreign)
+	if err != nil {
+		t.Fatalf("foreign reset: %v", err)
+	}
+	defer foreignResp.Body.Close()
+	if foreignResp.StatusCode != http.StatusNotFound {
+		t.Errorf("foreign reset = %d, want 404", foreignResp.StatusCode)
+	}
+}
+
 func TestAdminResourceReadsReturnRealRowsSafely(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 

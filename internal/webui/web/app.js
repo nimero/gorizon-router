@@ -314,7 +314,7 @@
     card.append(head)
 
     if (provider.Keys && provider.Keys.length) {
-      card.append(renderProviderKeys(provider.Keys))
+      card.append(renderProviderKeys(provider.Keys, provider.ID))
     } else {
       card.append(el('p', 'empty', 'No keys configured for this provider.'))
     }
@@ -322,9 +322,10 @@
     return card
   }
 
-  function renderProviderKeys(keys) {
+  function renderProviderKeys(keys, providerID) {
     const wrap = el('div', 'table-wrap')
-    const table = grid(['KEY', 'HINT', 'WEIGHT', 'STATUS', 'COOLDOWN', 'STICKY PROXY', 'LAST USED'])
+    const table = grid(['KEY', 'HINT', 'WEIGHT', 'STATUS', 'COOLDOWN', 'STICKY PROXY', 'LAST USED', 'ACTIONS'])
+    table.classList.add('compact')
     const body = el('tbody')
     for (const key of keys) {
       const row = el('tr')
@@ -336,12 +337,49 @@
         cell(key.Status === 'cooldown' ? remaining(key.CooldownUntil) : '-'),
         cell(key.StickyProxyID ? key.StickyProxyID : '-'),
         cell(formatDateTime(key.LastUsedAt)),
+        actionsCell(key, providerID),
       )
       body.append(row)
     }
     table.append(body)
     wrap.append(table)
     return wrap
+  }
+
+  function actionsCell(key, providerID) {
+    const td = el('td')
+    if (key.Status === 'active') {
+      td.textContent = '-'
+      return td
+    }
+    const button = el('button', 'btn', 'RESET')
+    button.type = 'button'
+    button.addEventListener('click', async () => {
+      button.disabled = true
+      let response
+      try {
+        response = await fetch('/admin/providers/' + providerID + '/keys/' + key.ID + '/reset', {
+          method: 'POST',
+          credentials: 'same-origin',
+        })
+      } catch {
+        button.disabled = false
+        button.textContent = 'RETRY'
+        return
+      }
+      if (response.status === 401) {
+        showLogin()
+        return
+      }
+      if (!response.ok) {
+        button.disabled = false
+        button.textContent = 'RETRY'
+        return
+      }
+      loadProviders()
+    })
+    td.append(button)
+    return td
   }
 
   function keyStatus(status) {
