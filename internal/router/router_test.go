@@ -3,6 +3,7 @@ package router_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -55,6 +56,7 @@ type fixtureOpts struct {
 	live       *livetail.Hub
 	adminToken string
 	admin      *adminauth.Auth
+	db         *sql.DB
 }
 
 type fixture struct {
@@ -98,6 +100,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Live:             o.live,
 			AdminToken:       o.adminToken,
 			Admin:            o.admin,
+			DB:               o.db,
 		}),
 		keys:   keys,
 		quotas: quotas,

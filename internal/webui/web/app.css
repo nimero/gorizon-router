@@ -123,6 +123,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .note { color: var(--text-muted); font-size: 12px; margin: 0; }
 
 .table-wrap { background: var(--bg-surface); border: 1.5px solid var(--border-color); box-shadow: 4px 4px 0 var(--shadow-color); overflow: auto; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 
 table.grid { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
 table.grid thead th {

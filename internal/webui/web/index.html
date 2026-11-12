@@ -39,11 +39,12 @@
       <nav class="sidebar mono" aria-label="Sections">
         <button class="nav active" data-section="overview" type="button">01. OVERVIEW &amp; QUOTAS</button>
         <button class="nav" data-section="logs" type="button">02. LIVE LOGS</button>
-        <span class="nav disabled">03. PROVIDERS &amp; KEYS [SOON]</span>
-        <span class="nav disabled">04. SMART COMBOS [SOON]</span>
-        <span class="nav disabled">05. CLIENT KEYS [SOON]</span>
-        <span class="nav disabled">06. PROXY POOLS [SOON]</span>
-        <span class="nav disabled">07. SETTINGS [SOON]</span>
+        <button class="nav" data-section="history" type="button">03. LOG HISTORY</button>
+        <span class="nav disabled">04. PROVIDERS &amp; KEYS [SOON]</span>
+        <span class="nav disabled">05. SMART COMBOS [SOON]</span>
+        <span class="nav disabled">06. CLIENT KEYS [SOON]</span>
+        <span class="nav disabled">07. PROXY POOLS [SOON]</span>
+        <span class="nav disabled">08. SETTINGS [SOON]</span>
       </nav>
 
       <main class="content">
@@ -73,6 +74,27 @@
             </table>
           </div>
           <p id="empty" class="empty">No requests yet. Send a request through the router to see it here.</p>
+        </section>
+
+        <section id="history" class="section" hidden>
+          <h1>LOG HISTORY</h1>
+          <div class="toolbar">
+            <button id="history-refresh" class="btn" type="button">REFRESH</button>
+            <span class="note">Newest first, up to 200 rows. Retention: 7 days.</span>
+          </div>
+          <div class="table-wrap">
+            <table class="grid mono">
+              <thead>
+                <tr>
+                  <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
+                  <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT</th><th>DURATION</th>
+                  <th>TOKENS</th><th>COST</th>
+                </tr>
+              </thead>
+              <tbody id="history-rows"></tbody>
+            </table>
+          </div>
+          <p id="history-empty" class="empty">No logs yet. Requests appear here after the writer flushes them.</p>
         </section>
       </main>
     </div>

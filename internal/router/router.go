@@ -5,6 +5,7 @@ package router
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,7 @@ type Deps struct {
 	Live             *livetail.Hub
 	AdminToken       string
 	Admin            *adminauth.Auth
+	DB               *sql.DB
 }
 
 // Server serves the /v1 API.
@@ -72,6 +74,7 @@ type Server struct {
 	live      *livetail.Hub
 	admin     string
 	adminAuth *adminauth.Auth
+	db        *sql.DB
 	started   time.Time
 
 	comboMu     sync.Mutex
@@ -112,6 +115,7 @@ func New(d Deps) http.Handler {
 		live:        d.Live,
 		admin:       d.AdminToken,
 		adminAuth:   d.Admin,
+		db:          d.DB,
 		started:     time.Now(),
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
@@ -137,6 +141,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
 	mux.Post("/admin/login", s.handleAdminLogin)
 	mux.Get("/admin/status", s.handleAdminStatus)
+	mux.Get("/admin/logs", s.handleAdminLogs)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})

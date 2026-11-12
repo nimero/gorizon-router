@@ -100,6 +100,12 @@
 
   function addRow(entry) {
     const rows = $('rows')
+    rows.prepend(renderRow(entry))
+    while (rows.children.length > 200) rows.lastChild.remove()
+    $('empty').hidden = rows.children.length > 0
+  }
+
+  function renderRow(entry) {
     const row = document.createElement('tr')
 
     const created = entry.CreatedAt ? new Date(entry.CreatedAt) : new Date()
@@ -122,11 +128,29 @@
       row.children[1].append(badge('CACHE HIT', 'cache'))
     }
     if (entry.ErrorMessage) row.title = entry.ErrorMessage
-
-    rows.prepend(row)
-    while (rows.children.length > 200) rows.lastChild.remove()
-    $('empty').hidden = rows.children.length > 0
+    return row
   }
+
+  async function loadHistory() {
+    let response
+    try {
+      response = await fetch('/admin/logs?limit=200', { credentials: 'same-origin' })
+    } catch {
+      return
+    }
+    if (response.status === 401) {
+      showLogin()
+      return
+    }
+    if (!response.ok) return
+    const payload = await response.json()
+    const rows = $('history-rows')
+    rows.textContent = ''
+    for (const entry of payload.data || []) rows.append(renderRow(entry))
+    $('history-empty').hidden = rows.children.length > 0
+  }
+
+  $('history-refresh').addEventListener('click', loadHistory)
 
   function cell(value, className) {
     const td = document.createElement('td')
@@ -196,6 +220,7 @@
       document.querySelectorAll('.section').forEach((section) => {
         section.hidden = section.id !== button.dataset.section
       })
+      if (button.dataset.section === 'history') loadHistory()
     })
   })
 
