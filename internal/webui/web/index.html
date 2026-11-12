@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GORIZON — ADMIN</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-panel">
+      <div class="brand"><span class="brand-mark"></span> GORIZON <span class="ver">ADMIN</span></div>
+      <label for="password">ADMIN PASSWORD</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn accent">SIGN IN</button>
+      <p id="login-error" class="error" role="alert" hidden>INVALID PASSWORD</p>
+      <p class="hint">Credentials live in settings: admin_password_hash, admin_jwt_secret.</p>
+    </form>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"></span> GORIZON <span class="ver">v0.1</span></div>
+      <div class="telemetry mono">
+        <span>STREAM: <span id="stream-state" class="state off">OFFLINE</span></span>
+        <span>MODELS: <span id="models">0</span></span>
+        <span>UPTIME: <span id="uptime">0s</span></span>
+      </div>
+      <div class="top-actions">
+        <button id="theme" class="btn" type="button">LIGHT</button>
+        <button id="logout" class="btn" type="button">EXIT</button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="sidebar mono" aria-label="Sections">
+        <button class="nav active" data-section="overview" type="button">01. OVERVIEW &amp; QUOTAS</button>
+        <button class="nav" data-section="logs" type="button">02. LIVE LOGS</button>
+        <span class="nav disabled">03. PROVIDERS &amp; KEYS [SOON]</span>
+        <span class="nav disabled">04. SMART COMBOS [SOON]</span>
+        <span class="nav disabled">05. CLIENT KEYS [SOON]</span>
+        <span class="nav disabled">06. PROXY POOLS [SOON]</span>
+        <span class="nav disabled">07. SETTINGS [SOON]</span>
+      </nav>
+
+      <main class="content">
+        <section id="overview" class="section">
+          <h1>OVERVIEW</h1>
+          <div class="cards">
+            <article class="card"><h2>MODELS CACHE</h2><p id="card-models" class="metric mono">0</p><p class="note">Loaded from the in-memory snapshot.</p></article>
+            <article class="card"><h2>COMBOS</h2><p id="card-combos" class="metric mono">0</p><p class="note">Virtual models routed across providers.</p></article>
+            <article class="card"><h2>PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note">Go process memory, live.</p></article>
+            <article class="card"><h2>UPTIME</h2><p id="card-uptime" class="metric mono">0s</p><p class="note">Since the router started.</p></article>
+          </div>
+          <p class="note">Quota cards appear here once provider key quotas are persisted; runtime state currently lives in memory.</p>
+        </section>
+
+        <section id="logs" class="section" hidden>
+          <h1>LIVE LOGS</h1>
+          <div class="table-wrap">
+            <table class="grid mono">
+              <thead>
+                <tr>
+                  <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
+                  <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT</th><th>DURATION</th>
+                  <th>TOKENS</th><th>COST</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p id="empty" class="empty">No requests yet. Send a request through the router to see it here.</p>
+        </section>
+      </main>
+    </div>
+
+    <footer class="footer mono">
+      <span>RSS: <span id="foot-rss">–</span></span>
+      <span>SQLITE: WAL</span>
+      <span>STREAM: <span id="foot-stream">OFFLINE</span></span>
+      <span>UPTIME: <span id="foot-uptime">–</span></span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

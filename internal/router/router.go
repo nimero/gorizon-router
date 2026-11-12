@@ -30,6 +30,7 @@ import (
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/videotask"
+	"gorizon-router/internal/webui"
 )
 
 const defaultFirstByteTimeout = 3 * time.Second
@@ -71,6 +72,7 @@ type Server struct {
 	live      *livetail.Hub
 	admin     string
 	adminAuth *adminauth.Auth
+	started   time.Time
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -110,6 +112,7 @@ func New(d Deps) http.Handler {
 		live:        d.Live,
 		admin:       d.AdminToken,
 		adminAuth:   d.Admin,
+		started:     time.Now(),
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -133,6 +136,11 @@ func New(d Deps) http.Handler {
 	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
 	mux.Post("/admin/login", s.handleAdminLogin)
+	mux.Get("/admin/status", s.handleAdminStatus)
+	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/admin/", http.StatusFound)
+	})
+	mux.Handle("/admin/*", http.StripPrefix("/admin/", webui.Handler()))
 	return mux
 }
 

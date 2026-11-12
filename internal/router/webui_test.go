@@ -1,0 +1,107 @@
+package router_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/domain"
+)
+
+func adminFixture(t *testing.T) (*fixture, *httptest.Server) {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", "https://unused")},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		admin:     adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+	})
+	return f, f.server(t)
+}
+
+func loginCookie(t *testing.T, srv *httptest.Server) *http.Cookie {
+	t.Helper()
+	resp, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login status = %d", resp.StatusCode)
+	}
+	return resp.Cookies()[0]
+}
+
+func TestAdminUIIsServedFromTheBinary(t *testing.T) {
+	_, srv := adminFixture(t)
+
+	resp, err := http.Get(srv.URL + "/admin/")
+	if err != nil {
+		t.Fatalf("index: %v", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "GORIZON") {
+		t.Fatalf("index status = %d, body missing the brand", resp.StatusCode)
+	}
+
+	asset, err := http.Get(srv.URL + "/admin/app.css")
+	if err != nil {
+		t.Fatalf("asset: %v", err)
+	}
+	defer asset.Body.Close()
+	if asset.StatusCode != http.StatusOK {
+		t.Errorf("asset status = %d, want 200", asset.StatusCode)
+	}
+	if ct := asset.Header.Get("Content-Type"); !strings.Contains(ct, "text/css") {
+		t.Errorf("asset content type = %q, want text/css", ct)
+	}
+}
+
+func TestAdminStatusRequiresSessionAndReportsTelemetry(t *testing.T) {
+	_, srv := adminFixture(t)
+
+	unauthorized, err := http.Get(srv.URL + "/admin/status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	unauthorized.Body.Close()
+	if unauthorized.StatusCode != http.StatusUnauthorized {
+		t.Errorf("anonymous status = %d, want 401", unauthorized.StatusCode)
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/admin/status", nil)
+	req.AddCookie(loginCookie(t, srv))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("authorized status: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("authorized status = %d", resp.StatusCode)
+	}
+
+	var status struct {
+		Version string `json:"version"`
+		Models  int    `json:"models"`
+		Combos  int    `json:"combos"`
+		RSS     int64  `json:"rss_bytes"`
+		Uptime  int64  `json:"uptime_seconds"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if status.Models != 1 || status.Version == "" || status.RSS <= 0 {
+		t.Errorf("status = %+v", status)
+	}
+}
