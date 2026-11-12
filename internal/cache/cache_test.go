@@ -60,7 +60,6 @@ func TestListModelsSortedByPublicID(t *testing.T) {
 	if len(models) != 3 {
 		t.Fatalf("len = %d, want 3", len(models))
 	}
-	// Sorted by public ID: cheap-chat, gpt-4o, text-embed-3.
 	if models[0].PublicID() != "cheap-chat" || models[1].PublicID() != "gpt-4o" || models[2].PublicID() != "text-embed-3" {
 		t.Errorf("order = %q, %q, %q", models[0].PublicID(), models[1].PublicID(), models[2].PublicID())
 	}
@@ -138,8 +137,7 @@ func TestReplaceSwapsState(t *testing.T) {
 	}
 }
 
-// The hot-path contract: readers run concurrently with publisher replaces
-// and never observe a torn state. Run with -race to prove it.
+// Readers run alongside Replace and must never see a torn state; -race checks it.
 func TestConcurrentReadsDuringReplace(t *testing.T) {
 	c := cache.New()
 	c.Replace(populated())

@@ -8,9 +8,7 @@ import (
 	"gorizon-router/internal/proxy"
 )
 
-// LoadProxyState reads the proxy topology: every proxy joined with its
-// pool's strategy. Health is not stored here; it lives in the proxy.State
-// and is maintained by the health checker.
+// LoadProxyState reads every proxy joined with its pool strategy. Health is not stored here.
 func LoadProxyState(ctx context.Context, conn *sql.DB) ([]proxy.Config, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT p.id, p.pool_id, p.url, p.protocol, pl.strategy

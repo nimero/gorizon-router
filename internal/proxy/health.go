@@ -6,14 +6,11 @@ import (
 	"time"
 )
 
-// DefaultHealthInterval is the proxy pool ping cadence (TZ: "каждые X
-// секунд", schema default 60).
+// DefaultHealthInterval is the proxy ping cadence.
 const DefaultHealthInterval = 60 * time.Second
 
-// HealthChecker pings every proxy with a TCP dial and publishes the result
-// into the per-proxy alive flag and latency. A TCP dial measures
-// reachability and RTT; the pool health_check_url column remains available
-// for a later full-tunnel check.
+// HealthChecker dials each proxy over TCP and records alive state and RTT.
+// The pool health_check_url is not used yet: a dial checks reachability only.
 type HealthChecker struct {
 	state   *State
 	timeout time.Duration

@@ -96,17 +96,15 @@ func count(t *testing.T, conn *sql.DB, table string) int64 {
 	return n
 }
 
-// The retention contract: everything older than seven days is folded into
-// daily_stats exactly once and deleted; younger rows survive untouched;
-// expired cache rows disappear.
+// Logs past seven days fold into daily_stats once and are deleted; expired cache rows go.
 func TestCleanArchivesOldLogsAndPurgesCache(t *testing.T) {
 	conn := migrate(t)
 
-	insertLog(t, conn, fixedNow.Add(-8*24*time.Hour), int64(1), 100, 50, 10, 0.25)        // 2026-11-04
-	insertLog(t, conn, fixedNow.Add(-7*24*time.Hour-time.Hour), int64(1), 20, 5, 0, 0.05) // 2026-11-05 11:00
-	insertLog(t, conn, fixedNow.Add(-9*24*time.Hour), nil, 1, 2, 3, 0.01)                 // no client key
-	insertLog(t, conn, fixedNow.Add(-time.Hour), int64(1), 7, 8, 9, 0.10)                 // recent
-	insertLog(t, conn, fixedNow.Add(-7*24*time.Hour+time.Hour), int64(1), 30, 40, 0, 1.0) // 2026-11-05 13:00, just inside TTL
+	insertLog(t, conn, fixedNow.Add(-8*24*time.Hour), int64(1), 100, 50, 10, 0.25)
+	insertLog(t, conn, fixedNow.Add(-7*24*time.Hour-time.Hour), int64(1), 20, 5, 0, 0.05)
+	insertLog(t, conn, fixedNow.Add(-9*24*time.Hour), nil, 1, 2, 3, 0.01) // no client key
+	insertLog(t, conn, fixedNow.Add(-time.Hour), int64(1), 7, 8, 9, 0.10)
+	insertLog(t, conn, fixedNow.Add(-7*24*time.Hour+time.Hour), int64(1), 30, 40, 0, 1.0) // just inside the TTL
 
 	insertCache(t, conn, "expired", fixedNow.Add(-time.Minute))
 	insertCache(t, conn, "live", fixedNow.Add(time.Hour))
@@ -145,8 +143,7 @@ func TestCleanArchivesOldLogsAndPurgesCache(t *testing.T) {
 	}
 }
 
-// A second pass at the same instant must not double count; a later pass
-// picks up the rest of the split day and adds it to the same row.
+// A repeated pass changes nothing; a later pass adds the rest of a split day.
 func TestCleanIsIdempotentAndAccumulatesSplitDays(t *testing.T) {
 	conn := migrate(t)
 

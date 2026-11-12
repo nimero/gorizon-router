@@ -62,8 +62,7 @@ func TestOpenSetsPragmas(t *testing.T) {
 	}
 }
 
-// The ten specification tables plus the migrations ledger are exactly what
-// must exist after phase 1 step 1 — no hidden extra tables.
+// The spec tables, daily_stats and the migration ledger, and nothing else.
 func TestMigrateCreatesAllTables(t *testing.T) {
 	conn := testConn(t)
 
@@ -118,8 +117,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 }
 
-// The database must be the last line of defense: even if application code
-// has a bug, an illegal enum value cannot reach storage.
+// The database rejects illegal values even when application code has a bug.
 func TestChecksRejectIllegalValues(t *testing.T) {
 	conn := testConn(t)
 	ctx := context.Background()
@@ -169,8 +167,7 @@ func TestChecksRejectIllegalValues(t *testing.T) {
 	}
 }
 
-// Proxies and keys must not dangle: deleting a provider removes its keys,
-// and a key pointing at a nonexistent provider cannot be inserted.
+// Deleting a provider cascades to its keys; orphan keys are rejected.
 func TestForeignKeysEnforced(t *testing.T) {
 	conn := testConn(t)
 	ctx := context.Background()

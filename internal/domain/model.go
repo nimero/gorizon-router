@@ -15,8 +15,7 @@ type Model struct {
 	ContextLength int
 }
 
-// PublicID returns the name clients see. One decision lives in one place:
-// when an alias exists it wins, otherwise the upstream model ID is public.
+// PublicID returns the alias when set, otherwise the upstream model ID.
 func (m Model) PublicID() string {
 	if m.Alias != "" {
 		return m.Alias

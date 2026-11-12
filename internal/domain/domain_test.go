@@ -92,9 +92,7 @@ func TestClientKeyBudgetExhausted(t *testing.T) {
 	}
 }
 
-// Provider key availability is the cooldown contract the router will rely
-// on in phase 3: active always serves, cooldown serves once its window has
-// passed, exhausted and disabled never serve.
+// Cooldown keys serve once their window passes; exhausted and disabled never serve.
 func TestProviderKeyAvailable(t *testing.T) {
 	until := time.Unix(1000, 0).UTC()
 

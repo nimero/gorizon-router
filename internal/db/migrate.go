@@ -23,10 +23,8 @@ var migrations = []migration{
 	{version: 2, name: "0002_daily_stats.sql"},
 }
 
-// Migrate applies every pending migration inside its own transaction and
-// records the applied version. It is idempotent: versions already recorded
-// in schema_migrations are skipped, so calling Migrate again (after a crash
-// halfway through, or on every startup) ends in the same state.
+// Migrate applies pending migrations, each in its own transaction. Applied
+// versions are skipped, so running it again is safe after a crash.
 func Migrate(ctx context.Context, conn *sql.DB) error {
 	if _, err := conn.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (

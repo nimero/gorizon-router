@@ -10,9 +10,7 @@ import (
 // DefaultInterval is the hourly cleanup cadence from the specification.
 const DefaultInterval = time.Hour
 
-// Worker runs Clean immediately and then on a ticker until its context is
-// cancelled. It is the only writer of daily_stats and cache expiry, so it
-// needs no extra coordination.
+// Worker runs Clean at start and then on a ticker until its context is cancelled.
 type Worker struct {
 	conn     *sql.DB
 	interval time.Duration

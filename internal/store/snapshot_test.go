@@ -33,9 +33,7 @@ func exec(t *testing.T, conn *sql.DB, query string, args ...any) {
 	}
 }
 
-// The snapshot loader turns seeded rows into exactly the hot state the
-// router needs: enabled models of enabled providers, every provider key
-// with its lifecycle state, active client keys only.
+// Only enabled models, every provider key and active client keys reach the snapshot.
 func TestLoadSnapshot(t *testing.T) {
 	conn := migrate(t)
 	ctx := context.Background()

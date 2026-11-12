@@ -23,8 +23,7 @@ func TestParseProtocol(t *testing.T) {
 	}
 }
 
-// A route without a pool goes direct: no proxy involved, the origin is
-// reachable, and the response comes back untouched.
+// A route without a pool dials the origin directly.
 func TestDirectRouteReachesOrigin(t *testing.T) {
 	via := make(chan string, 4)
 	origin := startOrigin(t, via)
@@ -74,8 +73,7 @@ func TestHTTPProxyCarriesRequest(t *testing.T) {
 	}
 }
 
-// The kill switch: with a pool assigned and every proxy down, the request
-// is blocked before dialing even though a direct route to the origin works.
+// Kill switch: an assigned pool with every proxy down blocks before dialing.
 func TestKillSwitchBlocksWhenPoolDown(t *testing.T) {
 	via := make(chan string, 4)
 	origin := startOrigin(t, via)
@@ -96,8 +94,7 @@ func TestKillSwitchBlocksWhenPoolDown(t *testing.T) {
 	}
 }
 
-// Sticky binding: the key's proxy is used even when rotation would pick the
-// other one.
+// A sticky route uses its bound proxy even when rotation would pick another.
 func TestStickyProxySelected(t *testing.T) {
 	via := make(chan string, 8)
 	origin := startOrigin(t, via)
@@ -129,8 +126,7 @@ func TestStickyProxySelected(t *testing.T) {
 	}
 }
 
-// A dead sticky proxy blocks the request: rotation to another proxy is
-// forbidden because a changed IP can ban a subscription account.
+// A dead sticky proxy blocks; rotating would change the IP and risk a ban.
 func TestDeadStickyProxyBlocksInsteadOfRotating(t *testing.T) {
 	via := make(chan string, 4)
 	origin := startOrigin(t, via)

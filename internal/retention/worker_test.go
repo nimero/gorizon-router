@@ -8,8 +8,6 @@ import (
 	"gorizon-router/internal/retention"
 )
 
-// The worker must clean immediately on start, keep ticking, and stop
-// promptly when its context is cancelled.
 func TestWorkerCleansOnStartAndStopsOnCancel(t *testing.T) {
 	conn := migrate(t)
 	insertCache(t, conn, "expired", time.Now().Add(-time.Minute))

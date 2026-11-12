@@ -9,9 +9,7 @@ import (
 	"gorizon-router/internal/store"
 )
 
-// The proxy topology and provider routing facts load together: pools join
-// their strategy onto every proxy, providers carry their pool pointer, and
-// provider keys carry their sticky binding.
+// Proxy topology and provider routing facts load from the same rows.
 func TestLoadProxyStateAndProviderRouting(t *testing.T) {
 	conn := migrate(t)
 	ctx := context.Background()

@@ -8,8 +8,7 @@ import (
 	"gorizon-router/internal/proxy"
 )
 
-// Readers keep dialing while the topology is replaced and rechecked; -race
-// proves the atomic index and per-entry flags never tear.
+// Readers dial while the topology is replaced; -race checks the shared state.
 func TestConcurrentRoundTripDuringReplace(t *testing.T) {
 	origin := startOrigin(t, nil)
 	p1 := startForwardProxy(t, "p1")

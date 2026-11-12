@@ -1,7 +1,4 @@
-// Package store is the only bridge between SQLite and the hot path. It
-// reads configuration state (models, provider keys, client keys) and turns
-// it into a cache snapshot. Startup and background sync workers call
-// LoadSnapshot and publish the result with cache.Replace.
+// Package store is the only bridge between SQLite and the cache snapshot.
 package store
 
 import (
@@ -15,9 +12,7 @@ import (
 	"gorizon-router/internal/domain"
 )
 
-// LoadSnapshot reads the enabled providers' models, every provider key,
-// every enabled provider and every active client key, and returns them as
-// an immutable snapshot.
+// LoadSnapshot reads models, provider keys, providers and active client keys into a snapshot.
 func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 	models, err := loadModels(ctx, conn)
 	if err != nil {

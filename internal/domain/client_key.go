@@ -17,8 +17,7 @@ type ClientKey struct {
 	CacheEnabled  bool
 }
 
-// AllowsModel reports whether the key may call a model or combo by its
-// public ID.
+// AllowsModel reports whether the key may call the model or combo publicID.
 func (k ClientKey) AllowsModel(publicID string) bool {
 	if len(k.AllowedModels) == 0 {
 		return true
@@ -31,8 +30,7 @@ func (k ClientKey) AllowsModel(publicID string) bool {
 	return false
 }
 
-// BudgetExhausted reports whether the key has spent its budget. A key with
-// BudgetLimit 0 has no budget and is never exhausted.
+// BudgetExhausted reports whether spending reached BudgetLimit. BudgetLimit 0 means no budget.
 func (k ClientKey) BudgetExhausted() bool {
 	return k.BudgetLimit > 0 && k.BudgetUsed >= k.BudgetLimit
 }

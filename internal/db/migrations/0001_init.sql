@@ -1,10 +1,5 @@
--- 0001_init.sql creates all ten tables from the Gorizon specification in one
--- transaction. Every table is STRICT so a wrong column type fails the insert
--- instead of silently coercing, and enum-like columns carry CHECK constraints
--- so an illegal status or modality cannot be written at all.
---
--- Timestamps are unix seconds (INTEGER): comparisons stay correct across
--- writers, and indexes on them are compact. NULL means "not set".
+-- Timestamps are unix seconds (INTEGER); NULL means not set.
+-- Tables are STRICT, and enum-like columns carry CHECK constraints.
 
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,

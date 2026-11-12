@@ -9,8 +9,6 @@ import (
 	"gorizon-router/internal/proxy"
 )
 
-// The health checker flips a proxy to alive while its port accepts
-// connections and back to dead after the port closes.
 func TestHealthCheckerFlipsAliveFlag(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

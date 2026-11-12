@@ -1,7 +1,5 @@
-// Package domain holds the Gorizon core types. The package is pure: no SQL,
-// no network, no time side effects beyond comparing values it is given.
-// Enum-like values are parsed once where data enters (SQLite rows, HTTP
-// payloads), after that the compiler guarantees validity.
+// Package domain holds pure Gorizon core types. Enum-like values are parsed
+// once where data enters, so the rest of the code can trust them.
 package domain
 
 import "fmt"

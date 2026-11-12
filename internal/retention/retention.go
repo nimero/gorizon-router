@@ -1,6 +1,4 @@
-// Package retention enforces Gorizon's storage TTLs: request logs older
-// than seven days are folded into daily_stats (TZ module 9) and expired
-// response cache rows are dropped.
+// Package retention enforces storage TTLs: old logs fold into daily_stats and expired cache rows are dropped.
 package retention
 
 import (
@@ -19,10 +17,8 @@ type Result struct {
 	CachePurged  int64 // response_cache rows deleted
 }
 
-// Clean runs one retention pass at the given instant. Folding and deleting
-// share a transaction, so a crash between them replays the whole unit
-// instead of double counting; running Clean twice at the same instant
-// leaves daily_stats unchanged.
+// Clean runs one pass at the given instant in a single transaction, so a
+// crash replays the whole pass instead of double counting.
 func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -59,9 +55,7 @@ func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 	return Result{ArchivedLogs: archived, CachePurged: cachePurged}, nil
 }
 
-// foldLogsSQL adds the totals of soon-to-be-deleted logs into today's
-// compact rows. ON CONFLICT accumulates, so a day split by the rolling
-// cutoff still converges to exact totals across passes.
+// foldLogsSQL adds expiring log totals into daily_stats. ON CONFLICT accumulates across passes.
 const foldLogsSQL = `
 INSERT INTO daily_stats (
     day, client_key_id, requests, prompt_tokens, completion_tokens,

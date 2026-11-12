@@ -1,7 +1,5 @@
--- daily_stats compactly preserves per-day, per-client-key totals before the
--- retention worker deletes request_logs older than 7 days (TZ module 9).
--- client_key_id is 0 for requests made without a client key, so the primary
--- key stays NOT NULL and repeated upserts add into exactly one row.
+-- Per-day, per-client-key totals that survive request_logs purging.
+-- client_key_id 0 means the request had no client key.
 
 CREATE TABLE IF NOT EXISTS daily_stats (
     day                   TEXT    NOT NULL, -- UTC date, YYYY-MM-DD

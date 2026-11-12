@@ -1,16 +1,8 @@
-// Package proxy implements the phase 2 network boundary: proxy pools,
-// selection strategies, sticky bindings, health state and the kill switch.
+// Package proxy is the network boundary: pools, sticky bindings, kill switch.
 //
-// The topology is an immutable index behind an atomic pointer (the same
-// discipline as the hot cache): the transport reads one pointer per request,
-// the health checker mutates per-proxy atomic flags, nothing else changes
-// after publication.
-//
-// Kill switch semantics (TZ module 6): whenever a route has a pool assigned
-// and no healthy proxy is available at request time, the request is blocked
-// with ErrKillSwitchTriggered - it never falls back to a direct dial from
-// the server's real IP. A sticky proxy that is dead blocks the same way
-// instead of rotating, because a changed IP can ban a subscription account.
+// Kill switch: a route with a pool never falls back to a direct dial. With no
+// healthy proxy the request fails with ErrKillSwitchTriggered before dialing.
+// A dead sticky proxy blocks too, because a changed IP can ban an account.
 package proxy
 
 import (
@@ -26,9 +18,7 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-// ErrKillSwitchTriggered reports that a route with an assigned pool could
-// not obtain a healthy proxy, and the request was blocked before dialing.
-// Handlers map it to 503 Service Unavailable.
+// ErrKillSwitchTriggered means a route's pool has no healthy proxy. Nothing was dialed; map it to 503.
 var ErrKillSwitchTriggered = errors.New("proxy: kill switch triggered: no healthy proxy in pool")
 
 // ErrNoRoute reports a request that reached the transport without routing
@@ -85,9 +75,7 @@ func RouteFrom(ctx context.Context) (Route, bool) {
 	return route, ok
 }
 
-// entry is one proxy with live health state. alive starts false: until a
-// health check confirms reachability the proxy is excluded from rotation,
-// which fails closed under the kill switch.
+// entry is one proxy. alive starts false, so an unchecked proxy is never used.
 type entry struct {
 	id      int64
 	poolID  int64
@@ -128,9 +116,7 @@ type State struct {
 	direct *http.Transport
 }
 
-// NewState returns a State with the given topology. Configs with an
-// unparsable URL or an unusable socks5 dialer are skipped and logged; the
-// rest of the pool keeps working.
+// NewState builds the topology. Invalid configs are logged and skipped.
 func NewState(configs []Config) *State {
 	s := &State{direct: &http.Transport{}}
 	s.Replace(configs)
@@ -175,9 +161,7 @@ func socksAuth(u *url.URL) *proxy.Auth {
 	return &proxy.Auth{User: u.User.Username(), Password: password}
 }
 
-// RoundTrip dials the request through the route in its context. Without a
-// route it refuses to proceed; with an assigned pool and no healthy proxy
-// it returns ErrKillSwitchTriggered before any dial.
+// RoundTrip dials through the route in the request context.
 func (s *State) RoundTrip(req *http.Request) (*http.Response, error) {
 	route, ok := RouteFrom(req.Context())
 	if !ok {

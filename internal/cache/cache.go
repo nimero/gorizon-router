@@ -1,10 +1,5 @@
-// Package cache is the Gorizon hot path: /v1/models and client key
-// validation read exclusively from here and never fall through to SQLite.
-//
-// The state is an immutable Snapshot behind an atomic pointer. A reader
-// loads one pointer and then works on a copy-free view; a writer builds a
-// fresh snapshot and swaps it in. With that single-writer discipline the
-// hot path is race-free by construction, which -race verifies.
+// Package cache is the hot path: /v1/models and key validation never touch
+// SQLite. State is an immutable Snapshot behind an atomic pointer.
 package cache
 
 import (
@@ -86,9 +81,7 @@ func New() *Cache {
 	return c
 }
 
-// Replace atomically swaps the hot state. It is safe to call from any
-// goroutine; the intended pattern is a single publisher (startup load,
-// sync worker) calling it repeatedly.
+// Replace atomically publishes a snapshot. Expect a single publisher.
 func (c *Cache) Replace(s *Snapshot) {
 	c.snap.Store(s)
 }

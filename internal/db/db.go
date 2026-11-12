@@ -12,18 +12,9 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 )
 
-// Open opens (creating if needed) a SQLite database configured for the
-// Gorizon write pattern:
-//
-//   - WAL journaling, so readers never block the single writer;
-//   - NORMAL synchronous mode, durable enough against process crashes
-//     without paying a full fsync per commit;
-//   - a 5 second busy timeout against SQLITE_BUSY under concurrent writers;
-//   - foreign keys enforced on every pooled connection.
-//
-// The pragmas travel in the DSN, so every connection taken from the pool
-// receives them, not just the first one. journal_mode is persistent, the
-// rest is per connection, which is exactly what the DSN approach provides.
+// Open opens a SQLite database with WAL, a 5 s busy timeout, NORMAL
+// synchronous and foreign keys. The pragmas sit in the DSN, so every pooled
+// connection gets them.
 func Open(path string) (*sql.DB, error) {
 	if path == "" {
 		return nil, fmt.Errorf("db: empty database path")

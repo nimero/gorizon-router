@@ -13,9 +13,7 @@ import (
 	"gorizon-router/internal/proxy"
 )
 
-// startOrigin runs a target server. Requests forwarded through a mini proxy
-// arrive with the X-Gorizon-Via header the proxy added; the handler sends
-// that header's value into via (buffered, non-blocking).
+// startOrigin serves 200 and reports each request's X-Gorizon-Via value into via.
 func startOrigin(t *testing.T, via chan<- string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,10 +31,7 @@ func startOrigin(t *testing.T, via chan<- string) string {
 	return srv.URL
 }
 
-// startForwardProxy runs a minimal HTTP forward proxy for http:// targets
-// (absolute-form requests, the shape http.Transport sends a proxy). It
-// stamps every forwarded request so the origin can identify the path it
-// travelled through.
+// startForwardProxy runs an HTTP forward proxy that stamps X-Gorizon-Via: name.
 func startForwardProxy(t *testing.T, name string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,8 +64,7 @@ func startForwardProxy(t *testing.T, name string) string {
 	return "http://" + srv.Listener.Addr().String()
 }
 
-// closedAddr returns a local address that nothing listens on: the dial
-// fails, which is exactly a dead proxy.
+// closedAddr returns an address with no listener, so dials fail like a dead proxy.
 func closedAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -104,7 +98,7 @@ func startSocks5(t *testing.T, targets chan<- string) string {
 			go handleSocksConn(conn, targets)
 		}
 	}()
-	// One cleanup: close first, then wait, otherwise the wait deadlocks.
+	// Close before waiting: the accept loop exits only when the listener closes.
 	t.Cleanup(func() {
 		ln.Close()
 		wg.Wait()

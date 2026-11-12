@@ -9,10 +9,8 @@ import (
 	"golang.org/x/net/proxy"
 )
 
-// buildTransport returns a lazily created, connection-pooling transport for
-// one proxy. For http/https it points the standard proxy machinery at the
-// proxy URL (which also handles Proxy-Authorization from URL userinfo); for
-// socks5 it overrides DialContext with the socks dialer.
+// buildTransport returns a connection-pooling transport for one proxy. socks5
+// uses a dialer; http and https use the standard proxy hook.
 func buildTransport(e *entry) *http.Transport {
 	tr := &http.Transport{}
 	switch e.proto {
