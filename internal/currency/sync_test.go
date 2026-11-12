@@ -1,0 +1,101 @@
+package currency_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gorizon-router/internal/currency"
+)
+
+func TestSyncOnceFetchesAndAppliesRates(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"base":"EUR","rates":{"USD":0.9,"RUB":0.01}}`))
+	}))
+	defer srv.Close()
+
+	var applied *currency.Converter
+	syncer := currency.NewSyncer(srv.Client(), srv.URL, time.Hour, func(_ context.Context, c *currency.Converter) error {
+		applied = c
+		return nil
+	})
+	if err := syncer.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce: %v", err)
+	}
+	if applied == nil || applied.Base() != "EUR" {
+		t.Fatalf("applied = %v, want an EUR converter", applied)
+	}
+	if got := applied.Convert(10, "USD"); got != 9 {
+		t.Errorf("10 USD = %v EUR, want 9", got)
+	}
+}
+
+func TestSyncOnceRejectsBrokenResponses(t *testing.T) {
+	tests := []struct {
+		name string
+		code int
+		body string
+	}{
+		{"non-200", http.StatusInternalServerError, `{}`},
+		{"malformed json", http.StatusOK, `{`},
+		{"missing base", http.StatusOK, `{"rates":{"USD":1}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.code)
+				w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			applied := false
+			syncer := currency.NewSyncer(srv.Client(), srv.URL, time.Hour, func(context.Context, *currency.Converter) error {
+				applied = true
+				return nil
+			})
+			if err := syncer.SyncOnce(context.Background()); err == nil {
+				t.Fatal("SyncOnce succeeded on a broken response")
+			}
+			if applied {
+				t.Fatal("broken rates were applied")
+			}
+		})
+	}
+}
+
+func TestRunTicksAndStops(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Write([]byte(`{"base":"USD","rates":{"EUR":1.1}}`))
+	}))
+	defer srv.Close()
+
+	syncer := currency.NewSyncer(srv.Client(), srv.URL, 10*time.Millisecond, func(context.Context, *currency.Converter) error {
+		return nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		syncer.Run(ctx)
+		close(done)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for calls.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("syncer did not tick")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("syncer did not stop")
+	}
+}
