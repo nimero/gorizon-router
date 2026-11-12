@@ -17,6 +17,7 @@ import (
 
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/currency"
+	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
@@ -48,6 +49,7 @@ type fixtureOpts struct {
 	logs      *requestlog.Writer
 	money     *currency.Converter
 	video     *videotask.Store
+	routes    *customroute.Registry
 }
 
 type fixture struct {
@@ -87,6 +89,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Logs:             o.logs,
 			Money:            o.money,
 			Video:            o.video,
+			Routes:           o.routes,
 		}),
 		keys:   keys,
 		quotas: quotas,

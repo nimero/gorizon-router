@@ -1,0 +1,72 @@
+package router
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/proxy"
+	"gorizon-router/internal/quota"
+)
+
+// handleCustom forwards a registered prefix to its provider with the client's
+// auth, limits and proxy rules applied, and the body streamed untouched.
+func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
+	start := time.Now()
+	if s.routes == nil {
+		writeError(w, http.StatusNotFound, "route_not_found", "custom route not found")
+		return
+	}
+	route, suffix, ok := s.routes.Match(r.URL.Path)
+	if !ok {
+		writeError(w, http.StatusNotFound, "route_not_found", "custom route not found")
+		return
+	}
+	provider, ok := s.cache.Provider(route.ProviderID)
+	if !ok {
+		writeError(w, http.StatusNotFound, "route_not_found", "provider of the custom route is gone")
+		return
+	}
+	upstreamKey, err := s.keys.Acquire(provider.ID)
+	if err != nil {
+		status := statusForError(err)
+		s.logEvent(key, "custom:"+route.Prefix, "custom", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.writeDispatchError(w, err, status)
+		return
+	}
+
+	target := strings.TrimRight(provider.BaseURL, "/") + suffix
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(
+		proxy.WithRoute(r.Context(), routeFor(provider, upstreamKey)),
+		r.Method, target, r.Body,
+	)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
+		return
+	}
+	req.ContentLength = r.ContentLength
+	copyHeaders(req.Header, r.Header)
+	req.Header.Del("Host")
+	setProviderAuth(req.Header, provider.Type, upstreamKey.APIKey.Reveal())
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		status := statusForError(err)
+		s.logEvent(key, "custom:"+route.Prefix, "custom", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.writeDispatchError(w, err, status)
+		return
+	}
+	defer resp.Body.Close()
+
+	s.keys.Report(provider.ID, upstreamKey.ID, resp.StatusCode, resp.Header)
+	s.quotas.Observe(upstreamKey.ID, quota.ParseHeaders(resp.Header, s.now()))
+	s.quotas.Record(upstreamKey.ID, 0)
+
+	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "custom:" + route.Prefix}}
+	_ = writeResponse(w, resp, nil)
+	s.logEvent(key, "custom:"+route.Prefix, "custom", fake, resp.StatusCode, false, 0, 0, 0, "", start)
+}

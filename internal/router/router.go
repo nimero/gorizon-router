@@ -17,6 +17,7 @@ import (
 
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/currency"
+	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
@@ -43,6 +44,7 @@ type Deps struct {
 	Logs             *requestlog.Writer
 	Money            *currency.Converter
 	Video            *videotask.Store
+	Routes           *customroute.Registry
 }
 
 // Server serves the /v1 API.
@@ -58,6 +60,7 @@ type Server struct {
 	logs      *requestlog.Writer
 	money     *currency.Converter
 	video     *videotask.Store
+	routes    *customroute.Registry
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -93,6 +96,7 @@ func New(d Deps) http.Handler {
 		logs:        d.Logs,
 		money:       d.Money,
 		video:       d.Video,
+		routes:      d.Routes,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -113,6 +117,7 @@ func New(d Deps) http.Handler {
 	}
 	mux.Post("/v1/video/generations", s.withClientKey(s.handleVideoCreate))
 	mux.Get("/v1/video/generations/{taskID}", s.withClientKey(s.handleVideoStatus))
+	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	return mux
 }
 
