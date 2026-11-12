@@ -20,9 +20,13 @@ var (
 )
 
 type delivery struct {
-	resp   *http.Response
-	first  []byte
-	cancel context.CancelFunc
+	resp     *http.Response
+	first    []byte
+	cancel   context.CancelFunc
+	provider domain.Provider
+	key      domain.ProviderKey
+	model    domain.Model
+	ttft     time.Duration
 }
 
 // dispatch tries the candidate models in order. A pool kill switch stops the
@@ -43,6 +47,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 			}
 			continue
 		}
+		d.model = model
 		return d, nil
 	}
 	if lastErr == nil {
@@ -94,7 +99,14 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
 			}
 		}
-		return &delivery{resp: resp, first: first, cancel: cancel}, nil
+		return &delivery{
+			resp:     resp,
+			first:    first,
+			cancel:   cancel,
+			provider: provider,
+			key:      key,
+			ttft:     time.Since(start),
+		}, nil
 	}
 }
 

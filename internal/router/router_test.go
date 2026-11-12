@@ -16,11 +16,13 @@ import (
 	"time"
 
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/currency"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
+	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/router"
 )
@@ -42,6 +44,8 @@ type fixtureOpts struct {
 	firstByte time.Duration
 	responses *responsecache.Cache
 	limits    *ratelimit.Registry
+	logs      *requestlog.Writer
+	money     *currency.Converter
 }
 
 type fixture struct {
@@ -78,6 +82,8 @@ func newFixture(o fixtureOpts) *fixture {
 			FirstByteTimeout: o.firstByte,
 			Responses:        o.responses,
 			Limits:           o.limits,
+			Logs:             o.logs,
+			Money:            o.money,
 		}),
 		keys:   keys,
 		quotas: quotas,

@@ -16,11 +16,13 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/currency"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
+	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 )
 
@@ -37,6 +39,8 @@ type Deps struct {
 	FirstByteTimeout time.Duration
 	Responses        *responsecache.Cache
 	Limits           *ratelimit.Registry
+	Logs             *requestlog.Writer
+	Money            *currency.Converter
 }
 
 // Server serves the /v1 API.
@@ -49,6 +53,8 @@ type Server struct {
 	firstByte time.Duration
 	responses *responsecache.Cache
 	limits    *ratelimit.Registry
+	logs      *requestlog.Writer
+	money     *currency.Converter
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -82,6 +88,8 @@ func New(d Deps) http.Handler {
 		firstByte:   d.FirstByteTimeout,
 		responses:   d.Responses,
 		limits:      d.Limits,
+		logs:        d.Logs,
+		money:       d.Money,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -168,6 +176,7 @@ func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain
 }
 
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
+	start := time.Now()
 	body, shape, cleanup, err := readBody(r)
 	defer cleanup()
 	if err != nil {
@@ -191,6 +200,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			hash = computed
 			if entry, hit, err := s.responses.Lookup(r.Context(), hash); err == nil && hit {
 				writeCached(w, shape.Stream, entry)
+				s.logEvent(key, shape.Model, modality, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
 				return
 			}
 		}
@@ -204,18 +214,25 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 
 	delivery, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
-		s.writeDispatchError(w, err)
+		status := statusForError(err)
+		s.logEvent(key, shape.Model, modality, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.writeDispatchError(w, err, status)
 		return
 	}
 	defer delivery.cancel()
 	defer delivery.resp.Body.Close()
 
-	if hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300 {
-		s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
-		return
+	var prompt, completion int64
+	switch {
+	case hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300:
+		prompt, completion = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
+	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
+		prompt, completion = s.writeMeasured(w, delivery.resp)
+	default:
+		// The response may already be partially written; the client is gone then.
+		_ = writeResponse(w, delivery.resp, delivery.first)
 	}
-	// The response may already be partially written; the client is gone then.
-	_ = writeResponse(w, delivery.resp, delivery.first)
+	s.logEvent(key, shape.Model, modality, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -230,15 +247,28 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	})
 }
 
-func (s *Server) writeDispatchError(w http.ResponseWriter, err error) {
+func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int) {
+	switch status {
+	case http.StatusServiceUnavailable:
+		writeError(w, status, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
+	case http.StatusTooManyRequests:
+		writeError(w, status, "no_upstream_key", "no upstream key available")
+	case http.StatusGatewayTimeout:
+		writeError(w, status, "upstream_timeout", "upstream did not answer in time")
+	default:
+		writeError(w, status, "upstream_unavailable", "upstream request failed")
+	}
+}
+
+func statusForError(err error) int {
 	switch {
 	case errors.Is(err, proxy.ErrKillSwitchTriggered):
-		writeError(w, http.StatusServiceUnavailable, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
+		return http.StatusServiceUnavailable
 	case errors.Is(err, keypool.ErrNoKeyAvailable):
-		writeError(w, http.StatusTooManyRequests, "no_upstream_key", "no upstream key available")
+		return http.StatusTooManyRequests
 	case errors.Is(err, errFirstByteTimeout):
-		writeError(w, http.StatusGatewayTimeout, "upstream_timeout", "upstream did not answer in time")
+		return http.StatusGatewayTimeout
 	default:
-		writeError(w, http.StatusBadGateway, "upstream_unavailable", "upstream request failed")
+		return http.StatusBadGateway
 	}
 }
