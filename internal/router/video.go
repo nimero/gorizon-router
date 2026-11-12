@@ -31,7 +31,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	attempts := s.attemptsFor(shape.Model)
+	attempts := s.attemptsFor(shape.Model, shape.Raw)
 	if len(attempts) == 0 {
 		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
 		return

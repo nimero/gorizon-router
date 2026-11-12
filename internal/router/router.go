@@ -211,7 +211,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		}
 	}
 
-	attempts := s.attemptsFor(shape.Model)
+	attempts := s.attemptsFor(shape.Model, shape.Raw)
 	if len(attempts) == 0 {
 		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
 		return

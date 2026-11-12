@@ -29,10 +29,18 @@ type ComboTarget struct {
 	Weight int
 }
 
+// ComboConfig tunes conditional routing. Zero values disable a condition.
+type ComboConfig struct {
+	ContextThreshold int64  `json:"context_threshold"`
+	LongContextModel string `json:"long_context_model"`
+	ImageModel       string `json:"image_model"`
+}
+
 // Combo is a virtual model name routed across target models.
 type Combo struct {
 	ID       int64
 	Name     string
 	Strategy ComboStrategy
 	Targets  []ComboTarget
+	Config   ComboConfig
 }

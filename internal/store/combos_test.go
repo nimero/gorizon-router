@@ -45,3 +45,41 @@ func TestLoadComboRejectsBrokenTargets(t *testing.T) {
 		t.Fatal("LoadSnapshot succeeded with a target without a model, want error")
 	}
 }
+
+func TestLoadComboConditionalConfig(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `
+		INSERT INTO combos (id, name, strategy, targets_json, config_json)
+		VALUES (1, 'cond', 'conditional', '[{"model":"short"},{"model":"long"}]',
+		        '{"context_threshold":15000,"long_context_model":"long","image_model":"short"}')
+	`)
+
+	snap, err := store.LoadSnapshot(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	c := cache.New()
+	c.Replace(snap)
+	combo, _ := c.Combo("cond")
+	want := domain.ComboConfig{ContextThreshold: 15000, LongContextModel: "long", ImageModel: "short"}
+	if combo.Config != want {
+		t.Errorf("config = %+v, want %+v", combo.Config, want)
+	}
+}
+
+func TestLoadComboRejectsUnknownConditionModel(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `
+		INSERT INTO combos (id, name, strategy, targets_json, config_json)
+		VALUES (1, 'cond', 'conditional', '[{"model":"short"}]',
+		        '{"long_context_model":"typo"}')
+	`)
+
+	if _, err := store.LoadSnapshot(ctx, conn); err == nil {
+		t.Fatal("LoadSnapshot accepted a condition referencing a missing target, want error")
+	}
+}

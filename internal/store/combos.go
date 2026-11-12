@@ -15,7 +15,7 @@ type comboTargetJSON struct {
 }
 
 func loadCombos(ctx context.Context, conn *sql.DB) ([]domain.Combo, error) {
-	rows, err := conn.QueryContext(ctx, `SELECT id, name, strategy, targets_json FROM combos`)
+	rows, err := conn.QueryContext(ctx, `SELECT id, name, strategy, targets_json, config_json FROM combos`)
 	if err != nil {
 		return nil, fmt.Errorf("store: query combos: %w", err)
 	}
@@ -27,8 +27,9 @@ func loadCombos(ctx context.Context, conn *sql.DB) ([]domain.Combo, error) {
 			c           domain.Combo
 			strategy    string
 			targetsJSON string
+			configJSON  sql.NullString
 		)
-		if err := rows.Scan(&c.ID, &c.Name, &strategy, &targetsJSON); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &strategy, &targetsJSON, &configJSON); err != nil {
 			return nil, fmt.Errorf("store: scan combo: %w", err)
 		}
 		parsed, err := domain.ParseComboStrategy(strategy)
@@ -45,12 +46,41 @@ func loadCombos(ctx context.Context, conn *sql.DB) ([]domain.Combo, error) {
 			return nil, fmt.Errorf("store: combo %d has no targets", c.ID)
 		}
 		c.Targets = targets
+		if configJSON.Valid {
+			config, err := parseComboConfig(configJSON.String, targets)
+			if err != nil {
+				return nil, fmt.Errorf("store: combo %d: %w", c.ID, err)
+			}
+			c.Config = config
+		}
 		combos = append(combos, c)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: iterate combos: %w", err)
 	}
 	return combos, nil
+}
+
+// parseComboConfig decodes config_json and rejects references to models that
+// are not among the combo targets: a typo must not silently disable routing.
+func parseComboConfig(raw string, targets []domain.ComboTarget) (domain.ComboConfig, error) {
+	var cfg domain.ComboConfig
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return domain.ComboConfig{}, fmt.Errorf("parse config_json: %w", err)
+	}
+	known := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		known[t.Model] = true
+	}
+	for field, model := range map[string]string{
+		"long_context_model": cfg.LongContextModel,
+		"image_model":        cfg.ImageModel,
+	} {
+		if model != "" && !known[model] {
+			return domain.ComboConfig{}, fmt.Errorf("%s %q is not a combo target", field, model)
+		}
+	}
+	return cfg, nil
 }
 
 // parseComboTargets decodes [{"model":"x","weight":2}]. A missing weight is 1.
