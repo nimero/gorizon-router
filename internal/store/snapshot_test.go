@@ -47,7 +47,7 @@ func TestLoadSnapshot(t *testing.T) {
 	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (3, 2, 'model-of-disabled-provider', 'chat')`)
 
 	future := time.Now().Add(time.Hour).Unix()
-	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status) VALUES (1, 1, 'main', 'sk-1', 'active')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status, quota_config_json) VALUES (1, 1, 'main', 'sk-1', 'active', '{"requests":45,"window":"5h"}')`)
 	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status, cooldown_until) VALUES (2, 1, 'cooling', 'sk-2', 'cooldown', ?)`, future)
 	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status) VALUES (3, 2, 'dead', 'sk-3', 'exhausted')`)
 
@@ -106,6 +106,9 @@ func TestLoadSnapshot(t *testing.T) {
 	}
 	if keys[0].APIKey.Reveal() != "sk-1" {
 		t.Errorf("key 1 APIKey = %q, want sk-1", keys[0].APIKey.Reveal())
+	}
+	if want := (domain.QuotaRule{Requests: 45, Window: 5 * time.Hour}); keys[0].Quota != want {
+		t.Errorf("key 1 quota = %+v, want %+v", keys[0].Quota, want)
 	}
 	if p, ok := c.Provider(1); !ok || p.KeyRotation != domain.RotationFailover {
 		t.Errorf("provider 1 rotation = %v, want failover", p.KeyRotation)

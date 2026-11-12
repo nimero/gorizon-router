@@ -111,7 +111,7 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 
 func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id
+		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id, quota_config_json
 		FROM provider_keys
 	`)
 	if err != nil {
@@ -127,9 +127,10 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 			statusStr     string
 			cooldownUntil sql.NullInt64
 			stickyProxy   sql.NullInt64
+			quotaJSON     sql.NullString
 		)
 		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &apiKey, &k.Weight, &statusStr,
-			&cooldownUntil, &stickyProxy); err != nil {
+			&cooldownUntil, &stickyProxy, &quotaJSON); err != nil {
 			return nil, fmt.Errorf("store: scan provider key: %w", err)
 		}
 		status, err := domain.ParseKeyStatus(statusStr)
@@ -138,6 +139,13 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 		}
 		k.Status = status
 		k.APIKey = domain.Secret(apiKey)
+		if quotaJSON.Valid {
+			rule, err := parseQuotaRule(quotaJSON.String)
+			if err != nil {
+				return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+			}
+			k.Quota = rule
+		}
 		if cooldownUntil.Valid {
 			k.CooldownUntil = time.Unix(cooldownUntil.Int64, 0).UTC()
 		}

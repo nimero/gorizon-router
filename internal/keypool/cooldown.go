@@ -2,8 +2,9 @@ package keypool
 
 import (
 	"net/http"
-	"strconv"
 	"time"
+
+	"gorizon-router/internal/resethint"
 )
 
 const (
@@ -27,7 +28,7 @@ var resetHeaders = []string{
 func cooldownFor(h http.Header, now time.Time) time.Duration {
 	var longest time.Duration
 	for _, name := range resetHeaders {
-		if d, ok := parseReset(h.Get(name), now); ok && d > longest {
+		if d, ok := resethint.Parse(h.Get(name), now); ok && d > longest {
 			longest = d
 		}
 	}
@@ -35,29 +36,4 @@ func cooldownFor(h http.Header, now time.Time) time.Duration {
 		longest = defaultCooldown
 	}
 	return min(longest, maxCooldown)
-}
-
-// parseReset reads one reset hint: delta seconds, a Go duration such as
-// "20s", an HTTP date, or an RFC 3339 timestamp. Only a positive wait counts.
-func parseReset(v string, now time.Time) (time.Duration, bool) {
-	if v == "" {
-		return 0, false
-	}
-	if secs, err := strconv.Atoi(v); err == nil {
-		return positive(time.Duration(secs) * time.Second)
-	}
-	if d, err := time.ParseDuration(v); err == nil {
-		return positive(d)
-	}
-	if t, err := http.ParseTime(v); err == nil {
-		return positive(t.Sub(now))
-	}
-	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		return positive(t.Sub(now))
-	}
-	return 0, false
-}
-
-func positive(d time.Duration) (time.Duration, bool) {
-	return d, d > 0
 }
