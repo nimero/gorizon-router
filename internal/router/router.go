@@ -20,6 +20,7 @@ import (
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/ratelimit"
 	"gorizon-router/internal/responsecache"
 )
 
@@ -35,6 +36,7 @@ type Deps struct {
 	Now              func() time.Time
 	FirstByteTimeout time.Duration
 	Responses        *responsecache.Cache
+	Limits           *ratelimit.Registry
 }
 
 // Server serves the /v1 API.
@@ -46,6 +48,7 @@ type Server struct {
 	now       func() time.Time
 	firstByte time.Duration
 	responses *responsecache.Cache
+	limits    *ratelimit.Registry
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -78,6 +81,7 @@ func New(d Deps) http.Handler {
 		now:         d.Now,
 		firstByte:   d.FirstByteTimeout,
 		responses:   d.Responses,
+		limits:      d.Limits,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -106,6 +110,15 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 		key, ok := s.clientKey(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
+			return
+		}
+		if key.BudgetExhausted() {
+			writeError(w, http.StatusPaymentRequired, "budget_exhausted", "client key budget exhausted")
+			return
+		}
+		if s.limits != nil && !s.limits.Allow(key) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limit_exceeded", "client key rate limit exceeded")
 			return
 		}
 		next(w, r, key)
@@ -198,7 +211,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	defer delivery.resp.Body.Close()
 
 	if hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300 {
-		s.writeCacheable(w, r, hash, shape.Model, modality, delivery.resp)
+		s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
 		return
 	}
 	// The response may already be partially written; the client is gone then.

@@ -20,6 +20,7 @@ import (
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/ratelimit"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/router"
 )
@@ -40,6 +41,7 @@ type fixtureOpts struct {
 	proxies   *proxy.State
 	firstByte time.Duration
 	responses *responsecache.Cache
+	limits    *ratelimit.Registry
 }
 
 type fixture struct {
@@ -63,6 +65,9 @@ func newFixture(o fixtureOpts) *fixture {
 	keys.Sync(o.providers, o.keys)
 	quotas := quota.NewRegistry(time.Now)
 	quotas.Sync(o.keys)
+	if o.limits != nil {
+		o.limits.Sync([]domain.ClientKey{o.client})
+	}
 
 	return &fixture{
 		handler: router.New(router.Deps{
@@ -72,6 +77,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Proxies:          o.proxies,
 			FirstByteTimeout: o.firstByte,
 			Responses:        o.responses,
+			Limits:           o.limits,
 		}),
 		keys:   keys,
 		quotas: quotas,

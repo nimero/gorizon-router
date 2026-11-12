@@ -66,7 +66,7 @@ func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) 
 	_, _ = w.Write(entry.Body)
 }
 
-func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, hash, model, modality string, resp *http.Response) {
+func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCacheBody+1))
 	if err != nil || len(body) > maxCacheBody {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
@@ -75,6 +75,9 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, hash, mo
 
 	contentType := resp.Header.Get("Content-Type")
 	prompt, completion := usageTokens(body)
+	if s.limits != nil {
+		s.limits.RecordTokens(keyID, prompt+completion)
+	}
 	_ = s.responses.Store(r.Context(), responsecache.Entry{
 		Hash:             hash,
 		Model:            model,
