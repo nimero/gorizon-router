@@ -15,8 +15,9 @@ import (
 	"gorizon-router/internal/domain"
 )
 
-// LoadSnapshot reads the enabled providers' models, every provider key and
-// every active client key, and returns them as an immutable snapshot.
+// LoadSnapshot reads the enabled providers' models, every provider key,
+// every enabled provider and every active client key, and returns them as
+// an immutable snapshot.
 func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 	models, err := loadModels(ctx, conn)
 	if err != nil {
@@ -30,7 +31,43 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cache.NewSnapshot(models, clientKeys, providerKeys), nil
+	providers, err := loadProviders(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return cache.NewSnapshot(models, clientKeys, providerKeys, providers), nil
+}
+
+func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, name, type, base_url, proxy_pool_id
+		FROM providers
+		WHERE is_enabled = 1
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query providers: %w", err)
+	}
+	defer rows.Close()
+
+	var providers []domain.Provider
+	for rows.Next() {
+		var (
+			p      domain.Provider
+			poolID sql.NullInt64
+		)
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID); err != nil {
+			return nil, fmt.Errorf("store: scan provider: %w", err)
+		}
+		if poolID.Valid {
+			id := poolID.Int64
+			p.ProxyPoolID = &id
+		}
+		providers = append(providers, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate providers: %w", err)
+	}
+	return providers, nil
 }
 
 func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {

@@ -29,7 +29,27 @@ func populated() *cache.Snapshot {
 		[]domain.Model{modelA, modelB, modelC},
 		[]domain.ClientKey{aclKey, openKey, quotaKey},
 		[]domain.ProviderKey{keyActive, keyFrozen, keySpent},
+		[]domain.Provider{
+			{ID: 1, Name: "ds", Type: "openai", BaseURL: "https://ds"},
+			{ID: 2, Name: "off", Type: "openai", BaseURL: "https://off"},
+		},
 	)
+}
+
+func TestProviderLookupByID(t *testing.T) {
+	c := cache.New()
+	c.Replace(populated())
+
+	p, ok := c.Provider(1)
+	if !ok {
+		t.Fatal("provider 1 not found")
+	}
+	if p.Name != "ds" || p.BaseURL != "https://ds" || p.ProxyPoolID != nil {
+		t.Errorf("provider 1 = %+v", p)
+	}
+	if _, ok := c.Provider(9); ok {
+		t.Error("unknown provider found, want miss")
+	}
 }
 
 func TestListModelsSortedByPublicID(t *testing.T) {
@@ -142,7 +162,7 @@ func TestConcurrentReadsDuringReplace(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < 500; i++ {
 			grown := domain.Model{ID: int64(100 + i), ProviderID: 9, ModelID: "m-" + strconv.Itoa(i), Modality: domain.ModalityChat}
-			c.Replace(cache.NewSnapshot(append([]domain.Model{grown}, modelB), nil, nil))
+			c.Replace(cache.NewSnapshot(append([]domain.Model{grown}, modelB), nil, nil, nil))
 		}
 	}()
 	wg.Wait()

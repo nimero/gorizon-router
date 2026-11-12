@@ -30,7 +30,7 @@ func benchSnapshot() *cache.Snapshot {
 			AllowedModels: []string{"model-1", "model-2"},
 		}
 	}
-	return cache.NewSnapshot(models, keys, nil)
+	return cache.NewSnapshot(models, keys, nil, nil)
 }
 
 func BenchmarkListModels(b *testing.B) {

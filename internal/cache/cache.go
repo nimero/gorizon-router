@@ -21,21 +21,26 @@ type Snapshot struct {
 
 	clientKeys   map[string]domain.ClientKey    // by sha256 hash
 	providerKeys map[int64][]domain.ProviderKey // by provider id
+	providers    map[int64]domain.Provider      // by provider id
 }
 
 // NewSnapshot builds a snapshot from flat slices. Inputs are copied, so
 // later mutations by the caller cannot corrupt the published state.
-func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerKeys []domain.ProviderKey) *Snapshot {
+func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerKeys []domain.ProviderKey, providers []domain.Provider) *Snapshot {
 	s := &Snapshot{
 		models:       slices.Clone(models),
 		clientKeys:   make(map[string]domain.ClientKey, len(clientKeys)),
 		providerKeys: make(map[int64][]domain.ProviderKey),
+		providers:    make(map[int64]domain.Provider, len(providers)),
 	}
 	for _, key := range clientKeys {
 		s.clientKeys[key.KeyHash] = key
 	}
 	for _, key := range providerKeys {
 		s.providerKeys[key.ProviderID] = append(s.providerKeys[key.ProviderID], key)
+	}
+	for _, p := range providers {
+		s.providers[p.ID] = p
 	}
 	slices.SortFunc(s.models, func(a, b domain.Model) int {
 		if c := compareStrings(a.PublicID(), b.PublicID()); c != 0 {
@@ -77,7 +82,7 @@ type Cache struct {
 // New returns a cache serving an empty snapshot.
 func New() *Cache {
 	c := &Cache{}
-	c.Replace(NewSnapshot(nil, nil, nil))
+	c.Replace(NewSnapshot(nil, nil, nil, nil))
 	return c
 }
 
@@ -121,4 +126,10 @@ func (c *Cache) ModelsForClient(keyHash string) ([]domain.Model, bool) {
 // ProviderKeys returns the upstream keys of one provider, snapshot order.
 func (c *Cache) ProviderKeys(providerID int64) []domain.ProviderKey {
 	return c.snap.Load().providerKeys[providerID]
+}
+
+// Provider returns one enabled provider by ID.
+func (c *Cache) Provider(id int64) (domain.Provider, bool) {
+	p, ok := c.snap.Load().providers[id]
+	return p, ok
 }

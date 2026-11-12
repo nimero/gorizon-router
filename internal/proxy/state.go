@@ -1,0 +1,238 @@
+// Package proxy implements the phase 2 network boundary: proxy pools,
+// selection strategies, sticky bindings, health state and the kill switch.
+//
+// The topology is an immutable index behind an atomic pointer (the same
+// discipline as the hot cache): the transport reads one pointer per request,
+// the health checker mutates per-proxy atomic flags, nothing else changes
+// after publication.
+//
+// Kill switch semantics (TZ module 6): whenever a route has a pool assigned
+// and no healthy proxy is available at request time, the request is blocked
+// with ErrKillSwitchTriggered - it never falls back to a direct dial from
+// the server's real IP. A sticky proxy that is dead blocks the same way
+// instead of rotating, because a changed IP can ban a subscription account.
+package proxy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net/http"
+	"net/url"
+	"sync/atomic"
+
+	"golang.org/x/net/proxy"
+)
+
+// ErrKillSwitchTriggered reports that a route with an assigned pool could
+// not obtain a healthy proxy, and the request was blocked before dialing.
+// Handlers map it to 503 Service Unavailable.
+var ErrKillSwitchTriggered = errors.New("proxy: kill switch triggered: no healthy proxy in pool")
+
+// ErrNoRoute reports a request that reached the transport without routing
+// metadata in its context.
+var ErrNoRoute = errors.New("proxy: request carries no route")
+
+// Protocol is the proxy wire protocol.
+type Protocol string
+
+const (
+	ProtocolHTTP   Protocol = "http"
+	ProtocolHTTPS  Protocol = "https"
+	ProtocolSOCKS5 Protocol = "socks5"
+)
+
+// ParseProtocol converts stored text into a Protocol.
+func ParseProtocol(s string) (Protocol, error) {
+	p := Protocol(s)
+	switch p {
+	case ProtocolHTTP, ProtocolHTTPS, ProtocolSOCKS5:
+		return p, nil
+	default:
+		return "", fmt.Errorf("proxy: unknown protocol %q", s)
+	}
+}
+
+// Config is one proxy row joined with its pool's strategy.
+type Config struct {
+	ID       int64
+	PoolID   int64
+	URL      string
+	Protocol Protocol
+	Strategy string // pool strategy: round_robin, random
+}
+
+// Route tells the transport how to reach a provider: which pool, and which
+// specific proxy when the provider key is sticky-bound.
+type Route struct {
+	ProviderID    int64
+	PoolID        int64 // 0 = direct connection, no proxy
+	StickyProxyID int64 // 0 = no sticky binding
+}
+
+type routeCtxKey struct{}
+
+// WithRoute attaches routing metadata to a request context.
+func WithRoute(ctx context.Context, route Route) context.Context {
+	return context.WithValue(ctx, routeCtxKey{}, route)
+}
+
+// RouteFrom reads the routing metadata attached with WithRoute.
+func RouteFrom(ctx context.Context) (Route, bool) {
+	route, ok := ctx.Value(routeCtxKey{}).(Route)
+	return route, ok
+}
+
+// entry is one proxy with live health state. alive starts false: until a
+// health check confirms reachability the proxy is excluded from rotation,
+// which fails closed under the kill switch.
+type entry struct {
+	id      int64
+	poolID  int64
+	url     *url.URL
+	proto   Protocol
+	dialer  proxy.Dialer // set for socks5
+	alive   atomic.Bool
+	latency atomic.Int64 // last health check RTT, milliseconds
+	rt      atomic.Pointer[http.Transport]
+}
+
+func (e *entry) transport() *http.Transport {
+	if t := e.rt.Load(); t != nil {
+		return t
+	}
+	t := buildTransport(e)
+	if e.rt.CompareAndSwap(nil, t) {
+		return t
+	}
+	return e.rt.Load()
+}
+
+type poolState struct {
+	strategy string
+	entries  []*entry
+	counter  atomic.Uint64
+}
+
+type index struct {
+	pools map[int64]*poolState
+	byID  map[int64]*entry
+}
+
+// State is the in-memory proxy topology and the http.RoundTripper that
+// dials through it.
+type State struct {
+	idx    atomic.Pointer[index]
+	direct *http.Transport
+}
+
+// NewState returns a State with the given topology. Configs with an
+// unparsable URL or an unusable socks5 dialer are skipped and logged; the
+// rest of the pool keeps working.
+func NewState(configs []Config) *State {
+	s := &State{direct: &http.Transport{}}
+	s.Replace(configs)
+	return s
+}
+
+// Replace atomically swaps the whole topology. Entries start with alive
+// false; run a health check pass after replacing.
+func (s *State) Replace(configs []Config) {
+	idx := &index{pools: make(map[int64]*poolState), byID: make(map[int64]*entry)}
+	for _, c := range configs {
+		u, err := url.Parse(c.URL)
+		if err != nil || u.Host == "" {
+			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "url", c.URL, "error", err)
+			continue
+		}
+		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol}
+		if c.Protocol == ProtocolSOCKS5 {
+			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), proxy.Direct)
+			if err != nil {
+				slog.Warn("proxy: skipping socks5 config", "id", c.ID, "error", err)
+				continue
+			}
+			e.dialer = dialer
+		}
+		pool := idx.pools[c.PoolID]
+		if pool == nil {
+			pool = &poolState{strategy: c.Strategy}
+			idx.pools[c.PoolID] = pool
+		}
+		pool.entries = append(pool.entries, e)
+		idx.byID[c.ID] = e
+	}
+	s.idx.Store(idx)
+}
+
+func socksAuth(u *url.URL) *proxy.Auth {
+	if u.User == nil {
+		return nil
+	}
+	password, _ := u.User.Password()
+	return &proxy.Auth{User: u.User.Username(), Password: password}
+}
+
+// RoundTrip dials the request through the route in its context. Without a
+// route it refuses to proceed; with an assigned pool and no healthy proxy
+// it returns ErrKillSwitchTriggered before any dial.
+func (s *State) RoundTrip(req *http.Request) (*http.Response, error) {
+	route, ok := RouteFrom(req.Context())
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNoRoute, req.URL)
+	}
+	if route.PoolID == 0 {
+		return s.direct.RoundTrip(req)
+	}
+	e, err := s.pick(route)
+	if err != nil {
+		return nil, err
+	}
+	return e.transport().RoundTrip(req)
+}
+
+func (s *State) pick(route Route) (*entry, error) {
+	idx := s.idx.Load()
+	pool := idx.pools[route.PoolID]
+	if pool == nil || len(pool.entries) == 0 {
+		return nil, fmt.Errorf("%w: pool %d has no proxies", ErrKillSwitchTriggered, route.PoolID)
+	}
+	if route.StickyProxyID != 0 {
+		e := idx.byID[route.StickyProxyID]
+		if e == nil || e.poolID != route.PoolID || !e.alive.Load() {
+			return nil, fmt.Errorf("%w: sticky proxy %d unavailable", ErrKillSwitchTriggered, route.StickyProxyID)
+		}
+		return e, nil
+	}
+	return pickFromPool(pool)
+}
+
+func pickFromPool(pool *poolState) (*entry, error) {
+	alive := make([]*entry, 0, len(pool.entries))
+	for _, e := range pool.entries {
+		if e.alive.Load() {
+			alive = append(alive, e)
+		}
+	}
+	if len(alive) == 0 {
+		return nil, fmt.Errorf("%w: all proxies in the pool are down", ErrKillSwitchTriggered)
+	}
+	switch pool.strategy {
+	case "random":
+		return alive[rand.IntN(len(alive))], nil
+	default: // round_robin
+		return alive[pool.counter.Add(1)%uint64(len(alive))], nil
+	}
+}
+
+// ProxyAlive reports the live health state of one proxy: (alive, exists).
+// Tests and the UI read it; only the health checker writes it.
+func (s *State) ProxyAlive(id int64) (bool, bool) {
+	e := s.idx.Load().byID[id]
+	if e == nil {
+		return false, false
+	}
+	return e.alive.Load(), true
+}
