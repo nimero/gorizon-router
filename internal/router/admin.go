@@ -4,16 +4,79 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
+
+	"gorizon-router/internal/adminauth"
 )
 
-// handleLiveLogs streams request events as SSE. Admin authentication is a
-// constant-time bearer token from settings until the full admin login lands.
-func (s *Server) handleLiveLogs(w http.ResponseWriter, r *http.Request) {
+// requireAdmin accepts a valid session cookie or the legacy static bearer
+// token. Both paths use constant-time comparisons where applicable.
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if s.adminAuth != nil {
+		if cookie, err := r.Cookie(adminauth.CookieName); err == nil && s.adminAuth.Verify(cookie.Value) {
+			return true
+		}
+	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if s.admin == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.admin)) != 1 {
-		writeError(w, http.StatusUnauthorized, "invalid_admin_token", "admin token required")
+	if s.admin != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.admin)) == 1 {
+		return true
+	}
+	writeError(w, http.StatusUnauthorized, "invalid_admin_token", "admin session required")
+	return false
+}
+
+// handleAdminLogin verifies the password and sets the HttpOnly session cookie.
+func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if s.adminAuth == nil {
+		writeError(w, http.StatusServiceUnavailable, "admin_disabled", "admin login is not configured")
+		return
+	}
+	ip := remoteIP(r)
+	if !s.adminAuth.Allow(ip) {
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed logins")
+		return
+	}
+
+	var payload struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid login body")
+		return
+	}
+	token, ok := s.adminAuth.Login(payload.Password)
+	if !ok {
+		s.adminAuth.RecordFailure(ip)
+		writeError(w, http.StatusUnauthorized, "invalid_password", "invalid password")
+		return
+	}
+	s.adminAuth.RecordSuccess(ip)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminauth.CookieName,
+		Value:    token,
+		Path:     "/admin",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int(s.adminAuth.TTL().Seconds()),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func remoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// handleLiveLogs streams request events as SSE for an authenticated admin.
+func (s *Server) handleLiveLogs(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
 		return
 	}
 	if s.live == nil {

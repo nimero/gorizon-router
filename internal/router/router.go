@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/compress"
 	"gorizon-router/internal/currency"
@@ -50,6 +51,7 @@ type Deps struct {
 	Routes           *customroute.Registry
 	Live             *livetail.Hub
 	AdminToken       string
+	Admin            *adminauth.Auth
 }
 
 // Server serves the /v1 API.
@@ -68,6 +70,7 @@ type Server struct {
 	routes    *customroute.Registry
 	live      *livetail.Hub
 	admin     string
+	adminAuth *adminauth.Auth
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -106,6 +109,7 @@ func New(d Deps) http.Handler {
 		routes:      d.Routes,
 		live:        d.Live,
 		admin:       d.AdminToken,
+		adminAuth:   d.Admin,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -128,6 +132,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/v1/video/generations/{taskID}", s.withClientKey(s.handleVideoStatus))
 	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
+	mux.Post("/admin/login", s.handleAdminLogin)
 	return mux
 }
 

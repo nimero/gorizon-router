@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
@@ -53,6 +54,7 @@ type fixtureOpts struct {
 	routes     *customroute.Registry
 	live       *livetail.Hub
 	adminToken string
+	admin      *adminauth.Auth
 }
 
 type fixture struct {
@@ -95,6 +97,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Routes:           o.routes,
 			Live:             o.live,
 			AdminToken:       o.adminToken,
+			Admin:            o.admin,
 		}),
 		keys:   keys,
 		quotas: quotas,

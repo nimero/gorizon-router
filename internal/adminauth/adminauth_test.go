@@ -1,0 +1,93 @@
+package adminauth_test
+
+import (
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
+)
+
+func newAuth(t *testing.T, now func() time.Time) *adminauth.Auth {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	return adminauth.New(hash, []byte("test-signing-key"), time.Hour, now)
+}
+
+func TestLoginAndVerify(t *testing.T) {
+	auth := newAuth(t, nil)
+
+	if _, ok := auth.Login("wrong"); ok {
+		t.Fatal("wrong password accepted")
+	}
+	token, ok := auth.Login("hunter2")
+	if !ok {
+		t.Fatal("right password rejected")
+	}
+	if !auth.Verify(token) {
+		t.Fatal("issued token did not verify")
+	}
+	if auth.Verify(token + "x") {
+		t.Fatal("tampered token verified")
+	}
+	if auth.Verify("not-a-token") {
+		t.Fatal("garbage token verified")
+	}
+}
+
+func TestExpiredTokenIsRejected(t *testing.T) {
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	auth := newAuth(t, clock)
+
+	token, ok := auth.Login("hunter2")
+	if !ok {
+		t.Fatal("login failed")
+	}
+	now = now.Add(2 * time.Hour)
+	if auth.Verify(token) {
+		t.Fatal("expired token verified")
+	}
+}
+
+func TestBruteForceWindow(t *testing.T) {
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	auth := newAuth(t, clock)
+
+	for i := 0; i < 5; i++ {
+		if !auth.Allow("1.2.3.4") {
+			t.Fatalf("attempt %d blocked early", i)
+		}
+		auth.RecordFailure("1.2.3.4")
+	}
+	if auth.Allow("1.2.3.4") {
+		t.Fatal("sixth attempt allowed")
+	}
+	if !auth.Allow("5.6.7.8") {
+		t.Fatal("another IP was blocked")
+	}
+
+	now = now.Add(6 * time.Minute)
+	if !auth.Allow("1.2.3.4") {
+		t.Fatal("IP still blocked after the window")
+	}
+}
+
+func TestSuccessClearsFailures(t *testing.T) {
+	auth := newAuth(t, nil)
+	for i := 0; i < 4; i++ {
+		auth.RecordFailure("ip")
+	}
+	auth.RecordSuccess("ip")
+	for i := 0; i < 4; i++ {
+		if !auth.Allow("ip") {
+			t.Fatalf("attempt %d blocked after a successful login", i)
+		}
+		auth.RecordFailure("ip")
+	}
+}

@@ -9,9 +9,90 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/livetail"
 )
+
+func TestAdminLoginSetsCookieAndUnlocksLiveTail(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	auth := adminauth.New(hash, []byte("signing-key"), time.Hour, nil)
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", "https://unused")},
+		live:      livetail.NewHub(),
+		admin:     auth,
+	})
+	srv := f.server(t)
+
+	wrong, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"nope"}`))
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	wrong.Body.Close()
+	if wrong.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong password status = %d, want 401", wrong.StatusCode)
+	}
+
+	right, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	right.Body.Close()
+	if right.StatusCode != http.StatusOK {
+		t.Fatalf("login status = %d, want 200", right.StatusCode)
+	}
+	cookies := right.Cookies()
+	if len(cookies) == 0 || cookies[0].Name != adminauth.CookieName || !cookies[0].HttpOnly {
+		t.Fatalf("cookies = %+v, want an HttpOnly admin cookie", cookies)
+	}
+
+	streamReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/admin/logs/stream", nil)
+	streamReq.AddCookie(cookies[0])
+	stream, err := http.DefaultClient.Do(streamReq)
+	if err != nil {
+		t.Fatalf("stream with cookie: %v", err)
+	}
+	defer stream.Body.Close()
+	if stream.StatusCode != http.StatusOK {
+		t.Errorf("stream status = %d, want 200 with a valid cookie", stream.StatusCode)
+	}
+}
+
+func TestBruteForceBlocksTheSixthLogin(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	auth := adminauth.New(hash, []byte("signing-key"), time.Hour, nil)
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", "https://unused")},
+		admin:     auth,
+	})
+	srv := f.server(t)
+
+	for i := 0; i < 5; i++ {
+		resp, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"wrong"}`))
+		if err != nil {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("attempt %d status = %d, want 401", i, resp.StatusCode)
+		}
+	}
+	resp, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"wrong"}`))
+	if err != nil {
+		t.Fatalf("sixth attempt: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("sixth attempt status = %d, want 429", resp.StatusCode)
+	}
+}
 
 func TestLiveTailRequiresTheAdminToken(t *testing.T) {
 	f := newFixture(fixtureOpts{
