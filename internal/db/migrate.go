@@ -1,0 +1,83 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+	"time"
+)
+
+//go:embed migrations/*.sql
+var migrationFS embed.FS
+
+type migration struct {
+	version int
+	name    string
+}
+
+// migrations is append-only: a shipped version never changes, new schema
+// lands as the next numbered file in migrations/.
+var migrations = []migration{
+	{version: 1, name: "0001_init.sql"},
+}
+
+// Migrate applies every pending migration inside its own transaction and
+// records the applied version. It is idempotent: versions already recorded
+// in schema_migrations are skipped, so calling Migrate again (after a crash
+// halfway through, or on every startup) ends in the same state.
+func Migrate(ctx context.Context, conn *sql.DB) error {
+	if _, err := conn.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			name       TEXT    NOT NULL,
+			applied_at INTEGER NOT NULL
+		) STRICT
+	`); err != nil {
+		return fmt.Errorf("db: create schema_migrations: %w", err)
+	}
+
+	var current int
+	if err := conn.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(version), 0) FROM schema_migrations`,
+	).Scan(&current); err != nil {
+		return fmt.Errorf("db: read schema version: %w", err)
+	}
+
+	for _, m := range migrations {
+		if m.version <= current {
+			continue
+		}
+		if err := applyMigration(ctx, conn, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyMigration(ctx context.Context, conn *sql.DB, m migration) error {
+	body, err := migrationFS.ReadFile("migrations/" + m.name)
+	if err != nil {
+		return fmt.Errorf("db: read migration %d: %w", m.version, err)
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("db: begin migration %d: %w", m.version, err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+		return fmt.Errorf("db: apply migration %d (%s): %w", m.version, m.name, err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
+		m.version, m.name, time.Now().Unix(),
+	); err != nil {
+		return fmt.Errorf("db: record migration %d: %w", m.version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit migration %d: %w", m.version, err)
+	}
+	return nil
+}

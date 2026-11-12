@@ -1,0 +1,127 @@
+package store_test
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gorizon-router/internal/cache"
+	"gorizon-router/internal/db"
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/store"
+)
+
+func migrate(t *testing.T) *sql.DB {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return conn
+}
+
+func exec(t *testing.T, conn *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := conn.Exec(query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
+}
+
+// The snapshot loader turns seeded rows into exactly the hot state the
+// router needs: enabled models of enabled providers, every provider key
+// with its lifecycle state, active client keys only.
+func TestLoadSnapshot(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled) VALUES (1, 'ds', 'openai', 'https://ds', 1)`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled) VALUES (2, 'off', 'openai', 'https://off', 0)`)
+
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, alias, modality, context_length) VALUES (1, 1, 'deepseek-chat', 'cheap-chat', 'chat', 64000)`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (2, 1, 'disabled-model', 'chat')`)
+	exec(t, conn, `UPDATE models SET is_enabled = 0 WHERE id = 2`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (3, 2, 'model-of-disabled-provider', 'chat')`)
+
+	future := time.Now().Add(time.Hour).Unix()
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status) VALUES (1, 1, 'main', 'sk-1', 'active')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status, cooldown_until) VALUES (2, 1, 'cooling', 'sk-2', 'cooldown', ?)`, future)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status) VALUES (3, 2, 'dead', 'sk-3', 'exhausted')`)
+
+	exec(t, conn, `
+		INSERT INTO client_keys (id, name, key_hash, key_prefix, allowed_models_json, rpm_limit, budget_limit, budget_used, cache_enabled)
+		VALUES (1, 'app', 'hash-app', 'sk-grzn-a', '["cheap-chat"]', 60, 100, 40.5, 1)
+	`)
+	exec(t, conn, `
+		INSERT INTO client_keys (id, name, key_hash, key_prefix, is_active)
+		VALUES (2, 'revoked', 'hash-revoked', 'sk-grzn-r', 0)
+	`)
+
+	snap, err := store.LoadSnapshot(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+
+	c := cache.New()
+	c.Replace(snap)
+
+	models := c.ListModels()
+	if len(models) != 1 {
+		t.Fatalf("models = %d, want 1 (enabled model of enabled provider)", len(models))
+	}
+	m := models[0]
+	if m.Alias != "cheap-chat" || m.ContextLength != 64000 || m.Modality != domain.ModalityChat {
+		t.Errorf("model = %+v", m)
+	}
+
+	appKey, ok := c.ClientKey("hash-app")
+	if !ok {
+		t.Fatal("active client key not found")
+	}
+	if !appKey.CacheEnabled || appKey.RPMLimit != 60 || appKey.BudgetLimit != 100 || appKey.BudgetUsed != 40.5 {
+		t.Errorf("client key = %+v", appKey)
+	}
+	if appKey.BudgetExhausted() {
+		t.Error("key at 40.5/100 reported exhausted")
+	}
+	if _, ok := c.ClientKey("hash-revoked"); ok {
+		t.Error("inactive client key found, want absent")
+	}
+
+	keys := c.ProviderKeys(1)
+	if len(keys) != 2 {
+		t.Fatalf("provider 1 keys = %d, want 2", len(keys))
+	}
+	if keys[0].Status != domain.KeyActive {
+		t.Errorf("key 1 status = %s, want active", keys[0].Status)
+	}
+	if keys[1].Status != domain.KeyCooldown {
+		t.Errorf("key 2 status = %s, want cooldown", keys[1].Status)
+	}
+	if keys[1].CooldownUntil.Unix() != future {
+		t.Errorf("key 2 cooldown_until = %v, want %d", keys[1].CooldownUntil, future)
+	}
+	if dead := c.ProviderKeys(2); len(dead) != 1 || dead[0].Status != domain.KeyExhausted {
+		t.Errorf("provider 2 keys = %v, want the exhausted key", dead)
+	}
+}
+
+func TestLoadSnapshotEmptyDB(t *testing.T) {
+	conn := migrate(t)
+
+	snap, err := store.LoadSnapshot(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+
+	c := cache.New()
+	c.Replace(snap)
+	if len(c.ListModels()) != 0 {
+		t.Error("empty database produced models")
+	}
+}

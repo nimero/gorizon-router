@@ -1,0 +1,169 @@
+// Package store is the only bridge between SQLite and the hot path. It
+// reads configuration state (models, provider keys, client keys) and turns
+// it into a cache snapshot. Startup and background sync workers call
+// LoadSnapshot and publish the result with cache.Replace.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"gorizon-router/internal/cache"
+	"gorizon-router/internal/domain"
+)
+
+// LoadSnapshot reads the enabled providers' models, every provider key and
+// every active client key, and returns them as an immutable snapshot.
+func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
+	models, err := loadModels(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	providerKeys, err := loadProviderKeys(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	clientKeys, err := loadClientKeys(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return cache.NewSnapshot(models, clientKeys, providerKeys), nil
+}
+
+func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT m.id, m.provider_id, m.model_id, m.alias, m.modality,
+		       m.input_price, m.output_price, m.currency, m.context_length
+		FROM models m
+		JOIN providers p ON p.id = m.provider_id
+		WHERE m.is_enabled = 1 AND p.is_enabled = 1
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query models: %w", err)
+	}
+	defer rows.Close()
+
+	var models []domain.Model
+	for rows.Next() {
+		var (
+			m      domain.Model
+			alias  sql.NullString
+			modStr string
+		)
+		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr,
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &m.ContextLength); err != nil {
+			return nil, fmt.Errorf("store: scan model: %w", err)
+		}
+		modality, err := domain.ParseModality(modStr)
+		if err != nil {
+			return nil, fmt.Errorf("store: model %d: %w", m.ID, err)
+		}
+		m.Modality = modality
+		m.Alias = alias.String
+		models = append(models, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate models: %w", err)
+	}
+	return models, nil
+}
+
+func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, provider_id, name, weight, status, cooldown_until, sticky_proxy_id
+		FROM provider_keys
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query provider keys: %w", err)
+	}
+	defer rows.Close()
+
+	var keys []domain.ProviderKey
+	for rows.Next() {
+		var (
+			k             domain.ProviderKey
+			statusStr     string
+			cooldownUntil sql.NullInt64
+			stickyProxy   sql.NullInt64
+		)
+		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &k.Weight, &statusStr,
+			&cooldownUntil, &stickyProxy); err != nil {
+			return nil, fmt.Errorf("store: scan provider key: %w", err)
+		}
+		status, err := domain.ParseKeyStatus(statusStr)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+		}
+		k.Status = status
+		if cooldownUntil.Valid {
+			k.CooldownUntil = time.Unix(cooldownUntil.Int64, 0).UTC()
+		}
+		if stickyProxy.Valid {
+			id := stickyProxy.Int64
+			k.StickyProxyID = &id
+		}
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate provider keys: %w", err)
+	}
+	return keys, nil
+}
+
+func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT id, name, key_hash, key_prefix, allowed_models_json,
+		       rpm_limit, tpm_limit, budget_limit, budget_used, reset_period,
+		       cache_enabled
+		FROM client_keys
+		WHERE is_active = 1
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("store: query client keys: %w", err)
+	}
+	defer rows.Close()
+
+	var keys []domain.ClientKey
+	for rows.Next() {
+		var (
+			k            domain.ClientKey
+			allowedJSON  sql.NullString
+			resetPeriod  string
+			cacheEnabled int
+		)
+		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON,
+			&k.RPMLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &resetPeriod,
+			&cacheEnabled); err != nil {
+			return nil, fmt.Errorf("store: scan client key: %w", err)
+		}
+		period, err := domain.ParseResetPeriod(resetPeriod)
+		if err != nil {
+			return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+		}
+		k.ResetPeriod = period
+		if allowedJSON.Valid {
+			allowed, err := parseAllowedModels(allowedJSON.String)
+			if err != nil {
+				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+			}
+			k.AllowedModels = allowed
+		}
+		k.CacheEnabled = cacheEnabled == 1
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterate client keys: %w", err)
+	}
+	return keys, nil
+}
+
+func parseAllowedModels(raw string) ([]string, error) {
+	var models []string
+	if err := json.Unmarshal([]byte(raw), &models); err != nil {
+		return nil, fmt.Errorf("parse allowed_models_json: %w", err)
+	}
+	return models, nil
+}
