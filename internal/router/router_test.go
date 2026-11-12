@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/router"
 )
 
@@ -37,6 +39,7 @@ type fixtureOpts struct {
 	client    domain.ClientKey
 	proxies   *proxy.State
 	firstByte time.Duration
+	responses *responsecache.Cache
 }
 
 type fixture struct {
@@ -68,6 +71,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Quotas:           quotas,
 			Proxies:          o.proxies,
 			FirstByteTimeout: o.firstByte,
+			Responses:        o.responses,
 		}),
 		keys:   keys,
 		quotas: quotas,
@@ -122,6 +126,27 @@ func readBody(t *testing.T, resp *http.Response) string {
 		t.Fatalf("read body: %v", err)
 	}
 	return string(body)
+}
+
+func newCountingUpstream(t *testing.T, calls *atomic.Int64) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"id":"resp-1","usage":{"prompt_tokens":3,"completion_tokens":4}}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func newAuthedRequest(method, url string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+testClientKey)
+	req.Header.Set("Content-Type", "application/json")
+	return req, nil
 }
 
 func TestModelsEndpointRequiresAValidKey(t *testing.T) {

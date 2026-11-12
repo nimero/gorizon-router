@@ -19,9 +19,11 @@ const (
 )
 
 type requestShape struct {
-	Model  string
-	Stream bool
-	Size   int64
+	Model       string
+	Stream      bool
+	Temperature *float64
+	Size        int64
+	Raw         []byte
 }
 
 // readBody makes the request body replayable for retries: small JSON bodies
@@ -40,13 +42,20 @@ func readBody(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {
 	}
 
 	var meta struct {
-		Model  string `json:"model"`
-		Stream bool   `json:"stream"`
+		Model       string   `json:"model"`
+		Stream      bool     `json:"stream"`
+		Temperature *float64 `json:"temperature"`
 	}
 	// A body that is not JSON is forwarded anyway; the upstream reports it.
 	_ = json.Unmarshal(data, &meta)
 
-	return bytes.NewReader(data), requestShape{Model: meta.Model, Stream: meta.Stream, Size: int64(len(data))}, func() {}, nil
+	return bytes.NewReader(data), requestShape{
+		Model:       meta.Model,
+		Stream:      meta.Stream,
+		Temperature: meta.Temperature,
+		Size:        int64(len(data)),
+		Raw:         data,
+	}, func() {}, nil
 }
 
 func readMultipart(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {

@@ -1,0 +1,152 @@
+package router_test
+
+import (
+	"context"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gorizon-router/internal/db"
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/responsecache"
+)
+
+func testResponses(t *testing.T) *responsecache.Cache {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "cache.db"))
+	if err != nil {
+		t.Fatalf("open cache db: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		t.Fatalf("migrate cache db: %v", err)
+	}
+	return responsecache.New(conn, time.Hour, time.Now)
+}
+
+func cachedFixture(t *testing.T, upstream *atomic.Int64) *fixture {
+	t.Helper()
+	server := newCountingUpstream(t, upstream)
+	return newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", server)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		responses: testResponses(t),
+	})
+}
+
+func TestChatCachesAtTemperatureZero(t *testing.T) {
+	var calls atomic.Int64
+	f := cachedFixture(t, &calls)
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","temperature":0,"messages":[{"role":"user","content":"hi"}]}`
+	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+	firstBody := readBody(t, first)
+	if first.StatusCode != 200 {
+		t.Fatalf("first status = %d", first.StatusCode)
+	}
+
+	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+	secondBody := readBody(t, second)
+
+	if second.Header.Get("X-Gorizon-Cache") != "hit" {
+		t.Errorf("second response did not report a cache hit")
+	}
+	if secondBody != firstBody {
+		t.Errorf("cached body = %q, want %q", secondBody, firstBody)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestChatAtTemperatureOneIsNotCached(t *testing.T) {
+	var calls atomic.Int64
+	f := cachedFixture(t, &calls)
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","temperature":1,"messages":[]}`
+	for i := 0; i < 2; i++ {
+		resp := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+		readBody(t, resp)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("upstream calls = %d, want 2 without caching", calls.Load())
+	}
+}
+
+func TestCacheHeaderForcesCaching(t *testing.T) {
+	var calls atomic.Int64
+	f := cachedFixture(t, &calls)
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","temperature":1,"messages":[]}`
+	req, _ := newAuthedRequest("POST", srv.URL+"/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("X-Gorizon-Cache", "true")
+	first, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("first request: %v", err)
+	}
+	readBody(t, first)
+
+	req, _ = newAuthedRequest("POST", srv.URL+"/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("X-Gorizon-Cache", "true")
+	second, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("second request: %v", err)
+	}
+	if second.Header.Get("X-Gorizon-Cache") != "hit" {
+		t.Errorf("forced cache response did not report a hit")
+	}
+	if calls.Load() != 1 {
+		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestStreamingReplaysCachedResponseAsSSE(t *testing.T) {
+	var calls atomic.Int64
+	f := cachedFixture(t, &calls)
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","temperature":0,"messages":[]}`
+	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+	readBody(t, first)
+
+	streamBody := `{"model":"chat-model","temperature":0,"messages":[],"stream":true}`
+	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(streamBody), "application/json")
+	replayed := readBody(t, second)
+
+	if second.Header.Get("Content-Type") != "text/event-stream" {
+		t.Errorf("content type = %q, want SSE", second.Header.Get("Content-Type"))
+	}
+	if !strings.Contains(replayed, "data: ") || !strings.Contains(replayed, "[DONE]") {
+		t.Errorf("replayed body = %q, want an SSE event and [DONE]", replayed)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestEmbeddingsCacheWithoutOptIn(t *testing.T) {
+	var calls atomic.Int64
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		models:    []domain.Model{model(1, 1, "embed-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		responses: testResponses(t),
+	})
+	srv := f.server(t)
+
+	body := `{"model":"embed-model","input":"hello"}`
+	for i := 0; i < 2; i++ {
+		resp := f.request(t, "POST", srv.URL+"/v1/embeddings", strings.NewReader(body), "application/json")
+		readBody(t, resp)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("upstream calls = %d, want 1 for default embedding caching", calls.Load())
+	}
+}

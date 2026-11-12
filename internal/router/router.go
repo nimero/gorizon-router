@@ -20,6 +20,7 @@ import (
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/responsecache"
 )
 
 const defaultFirstByteTimeout = 3 * time.Second
@@ -33,6 +34,7 @@ type Deps struct {
 	Client           *http.Client
 	Now              func() time.Time
 	FirstByteTimeout time.Duration
+	Responses        *responsecache.Cache
 }
 
 // Server serves the /v1 API.
@@ -43,6 +45,7 @@ type Server struct {
 	client    *http.Client
 	now       func() time.Time
 	firstByte time.Duration
+	responses *responsecache.Cache
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -74,6 +77,7 @@ func New(d Deps) http.Handler {
 		client:      d.Client,
 		now:         d.Now,
 		firstByte:   d.FirstByteTimeout,
+		responses:   d.Responses,
 		comboWeight: map[string][]int{},
 		latency:     map[int64]time.Duration{},
 	}
@@ -165,6 +169,20 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return
 	}
+
+	modality := modalityForPath(r.URL.Path)
+	cacheable := s.responses != nil && shape.Raw != nil && cacheEligible(key, r, modality, shape)
+	hash := ""
+	if cacheable {
+		if computed, err := responsecache.Hash(r.URL.Path, shape.Raw); err == nil {
+			hash = computed
+			if entry, hit, err := s.responses.Lookup(r.Context(), hash); err == nil && hit {
+				writeCached(w, shape.Stream, entry)
+				return
+			}
+		}
+	}
+
 	attempts := s.attemptsFor(shape.Model)
 	if len(attempts) == 0 {
 		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
@@ -178,6 +196,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	}
 	defer delivery.cancel()
 	defer delivery.resp.Body.Close()
+
+	if hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300 {
+		s.writeCacheable(w, r, hash, shape.Model, modality, delivery.resp)
+		return
+	}
 	// The response may already be partially written; the client is gone then.
 	_ = writeResponse(w, delivery.resp, delivery.first)
 }

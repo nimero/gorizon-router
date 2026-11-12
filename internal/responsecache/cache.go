@@ -1,0 +1,123 @@
+// Package responsecache stores exact upstream responses for replay. Lookups
+// are a primary-key read in SQLite, only on requests that opted into caching.
+package responsecache
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Entry is one cached response.
+type Entry struct {
+	Hash             string
+	Model            string
+	Modality         string
+	ContentType      string
+	Body             []byte
+	PromptTokens     int64
+	CompletionTokens int64
+	ExpiresAt        time.Time
+}
+
+// Cache is the SQLite-backed exact response cache.
+type Cache struct {
+	db  *sql.DB
+	ttl time.Duration
+	now func() time.Time
+}
+
+// New returns a cache that keeps entries for ttl.
+func New(db *sql.DB, ttl time.Duration, now func() time.Time) *Cache {
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return &Cache{db: db, ttl: ttl, now: now}
+}
+
+// Hash builds the cache key from the endpoint path and the normalized body:
+// JSON objects are canonicalized recursively, so field order and whitespace
+// do not matter, while unknown top-level fields are ignored.
+func Hash(path string, body []byte) (string, error) {
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return "", fmt.Errorf("responsecache: normalize body: %w", err)
+	}
+	keep := make(map[string]any)
+	for _, field := range []string{
+		"model", "messages", "temperature", "tools", "input", "text", "voice", "format", "response_format",
+	} {
+		if v, ok := payload[field]; ok {
+			keep[field] = v
+		}
+	}
+	canonical, err := json.Marshal(keep)
+	if err != nil {
+		return "", fmt.Errorf("responsecache: canonicalize body: %w", err)
+	}
+	sum := sha256.Sum256(append([]byte(path+"\n"), canonical...))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// Lookup returns an unexpired entry and counts the hit.
+func (c *Cache) Lookup(ctx context.Context, hash string) (Entry, bool, error) {
+	var (
+		entry     Entry
+		expiresAt int64
+	)
+	err := c.db.QueryRowContext(ctx, `
+		SELECT model, modality, content_type, response_blob, prompt_tokens, completion_tokens, expires_at
+		FROM response_cache
+		WHERE hash = ? AND expires_at > ?
+	`, hash, c.now().Unix()).Scan(&entry.Model, &entry.Modality, &entry.ContentType, &entry.Body, &entry.PromptTokens, &entry.CompletionTokens, &expiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Entry{}, false, nil
+	}
+	if err != nil {
+		return Entry{}, false, fmt.Errorf("responsecache: lookup: %w", err)
+	}
+	entry.Hash = hash
+	entry.ExpiresAt = time.Unix(expiresAt, 0).UTC()
+	if _, err := c.db.ExecContext(ctx, `UPDATE response_cache SET hit_count = hit_count + 1 WHERE hash = ?`, hash); err != nil {
+		return Entry{}, false, fmt.Errorf("responsecache: count hit: %w", err)
+	}
+	return entry, true, nil
+}
+
+// Store writes or refreshes an entry. The TTL starts now.
+func (c *Cache) Store(ctx context.Context, entry Entry) error {
+	if entry.ExpiresAt.IsZero() {
+		entry.ExpiresAt = c.now().Add(c.ttl)
+	}
+	if entry.ContentType == "" {
+		entry.ContentType = "application/json"
+	}
+	_, err := c.db.ExecContext(ctx, `
+		INSERT INTO response_cache (
+			hash, model, modality, content_type, response_blob, prompt_tokens, completion_tokens,
+			created_at, expires_at, hit_count
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+		ON CONFLICT (hash) DO UPDATE SET
+			model = excluded.model,
+			modality = excluded.modality,
+			content_type = excluded.content_type,
+			response_blob = excluded.response_blob,
+			prompt_tokens = excluded.prompt_tokens,
+			completion_tokens = excluded.completion_tokens,
+			created_at = excluded.created_at,
+			expires_at = excluded.expires_at
+	`, entry.Hash, entry.Model, entry.Modality, entry.ContentType, entry.Body, entry.PromptTokens, entry.CompletionTokens,
+		c.now().Unix(), entry.ExpiresAt.Unix())
+	if err != nil {
+		return fmt.Errorf("responsecache: store: %w", err)
+	}
+	return nil
+}
