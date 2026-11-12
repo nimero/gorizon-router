@@ -15,6 +15,7 @@ type ClientKey struct {
 	BudgetUsed    float64
 	ResetPeriod   ResetPeriod
 	CacheEnabled  bool
+	Compression   CompressionConfig
 }
 
 // AllowsModel reports whether the key may call the model or combo publicID.

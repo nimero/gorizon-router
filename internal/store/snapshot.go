@@ -169,7 +169,7 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_hash, key_prefix, allowed_models_json,
 		       rpm_limit, tpm_limit, budget_limit, budget_used, reset_period,
-		       cache_enabled
+		       cache_enabled, compression_config_json
 		FROM client_keys
 		WHERE is_active = 1
 	`)
@@ -181,14 +181,15 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 	var keys []domain.ClientKey
 	for rows.Next() {
 		var (
-			k            domain.ClientKey
-			allowedJSON  sql.NullString
-			resetPeriod  string
-			cacheEnabled int
+			k               domain.ClientKey
+			allowedJSON     sql.NullString
+			resetPeriod     string
+			cacheEnabled    int
+			compressionJSON sql.NullString
 		)
 		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON,
 			&k.RPMLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &resetPeriod,
-			&cacheEnabled); err != nil {
+			&cacheEnabled, &compressionJSON); err != nil {
 			return nil, fmt.Errorf("store: scan client key: %w", err)
 		}
 		period, err := domain.ParseResetPeriod(resetPeriod)
@@ -204,6 +205,13 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 			k.AllowedModels = allowed
 		}
 		k.CacheEnabled = cacheEnabled == 1
+		if compressionJSON.Valid {
+			cfg, err := parseCompression(compressionJSON.String)
+			if err != nil {
+				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+			}
+			k.Compression = cfg
+		}
 		keys = append(keys, k)
 	}
 	if err := rows.Err(); err != nil {

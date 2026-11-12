@@ -3,6 +3,7 @@
 package router
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/compress"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
@@ -203,6 +205,14 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	}
 
 	modality := modalityForPath(r.URL.Path)
+	if key.Compression.Enabled() && modality == "chat" && shape.Raw != nil {
+		if compressed, err := compress.Apply(shape.Raw, key.Compression); err == nil {
+			shape.Raw = compressed
+			shape.Size = int64(len(compressed))
+			body = bytes.NewReader(compressed)
+		}
+	}
+
 	cacheable := s.responses != nil && shape.Raw != nil && cacheEligible(key, r, modality, shape)
 	hash := ""
 	if cacheable {
