@@ -30,7 +30,11 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cache.NewSnapshot(models, clientKeys, providerKeys, providers), nil
+	combos, err := loadCombos(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return cache.NewSnapshot(models, clientKeys, providerKeys, providers, combos), nil
 }
 
 func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {

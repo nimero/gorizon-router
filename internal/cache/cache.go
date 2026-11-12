@@ -14,19 +14,25 @@ import (
 type Snapshot struct {
 	models []domain.Model
 
-	clientKeys   map[string]domain.ClientKey    // by sha256 hash
-	providerKeys map[int64][]domain.ProviderKey // by provider id
-	providers    map[int64]domain.Provider      // by provider id
+	modelsByPublicID map[string][]domain.Model
+	clientKeys       map[string]domain.ClientKey    // by sha256 hash
+	providerKeys     map[int64][]domain.ProviderKey // by provider id
+	providers        map[int64]domain.Provider      // by provider id
+	combosByName     map[string]domain.Combo
+	combos           []domain.Combo
 }
 
 // NewSnapshot builds a snapshot from flat slices. Inputs are copied, so
 // later mutations by the caller cannot corrupt the published state.
-func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerKeys []domain.ProviderKey, providers []domain.Provider) *Snapshot {
+func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerKeys []domain.ProviderKey, providers []domain.Provider, combos []domain.Combo) *Snapshot {
 	s := &Snapshot{
-		models:       slices.Clone(models),
-		clientKeys:   make(map[string]domain.ClientKey, len(clientKeys)),
-		providerKeys: make(map[int64][]domain.ProviderKey),
-		providers:    make(map[int64]domain.Provider, len(providers)),
+		models:           slices.Clone(models),
+		modelsByPublicID: make(map[string][]domain.Model),
+		clientKeys:       make(map[string]domain.ClientKey, len(clientKeys)),
+		providerKeys:     make(map[int64][]domain.ProviderKey),
+		providers:        make(map[int64]domain.Provider, len(providers)),
+		combosByName:     make(map[string]domain.Combo, len(combos)),
+		combos:           slices.Clone(combos),
 	}
 	for _, key := range clientKeys {
 		s.clientKeys[key.KeyHash] = key
@@ -43,6 +49,13 @@ func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerK
 		}
 		return compareInt64(a.ID, b.ID)
 	})
+	for _, m := range s.models {
+		s.modelsByPublicID[m.PublicID()] = append(s.modelsByPublicID[m.PublicID()], m)
+	}
+	for _, combo := range s.combos {
+		s.combosByName[combo.Name] = combo
+	}
+	slices.SortFunc(s.combos, func(a, b domain.Combo) int { return compareStrings(a.Name, b.Name) })
 	return s
 }
 
@@ -77,7 +90,7 @@ type Cache struct {
 // New returns a cache serving an empty snapshot.
 func New() *Cache {
 	c := &Cache{}
-	c.Replace(NewSnapshot(nil, nil, nil, nil))
+	c.Replace(NewSnapshot(nil, nil, nil, nil, nil))
 	return c
 }
 
@@ -125,4 +138,21 @@ func (c *Cache) ProviderKeys(providerID int64) []domain.ProviderKey {
 func (c *Cache) Provider(id int64) (domain.Provider, bool) {
 	p, ok := c.snap.Load().providers[id]
 	return p, ok
+}
+
+// FindModels returns every enabled model row served under a public ID,
+// deterministic by provider order taken from the sorted snapshot.
+func (c *Cache) FindModels(publicID string) []domain.Model {
+	return c.snap.Load().modelsByPublicID[publicID]
+}
+
+// Combo returns a combo by its virtual model name.
+func (c *Cache) Combo(name string) (domain.Combo, bool) {
+	combo, ok := c.snap.Load().combosByName[name]
+	return combo, ok
+}
+
+// ListCombos returns all combos sorted by name.
+func (c *Cache) ListCombos() []domain.Combo {
+	return c.snap.Load().combos
 }

@@ -19,8 +19,8 @@ gorizon-router/
 │   ├── keypool/          # ротация ключей провайдера, Cooldown (429), Dead (401/402), Registry
 │   ├── quota/            # квоты: парсинг заголовков, скользящее окно, поллер балансов
 │   ├── proxy/            # ГРАНИЦА 2: RoundTripper, прокси-пулы, sticky, health-check, Kill Switch
-│   ├── writer/           # асинхронный writer логов/квот в SQLite (фаза 4)
-│   └── router/           # HTTP-маршруты /v1/* (фаза 3)
+│   ├── router/           # ГРАНИЦА 4: HTTP /v1 — auth, /v1/models, потоковый прокси, Комбо
+│   └── writer/           # асинхронный writer логов/квот в SQLite (фаза 4)
 └── tz_ai_router.md
 ```
 
@@ -38,6 +38,8 @@ gorizon-router/
 | Passive sniffing | Чтение остатков из заголовков ответа провайдера (`x-ratelimit-*`, `anthropic-ratelimit-*`) на лету, без задержки стрима. |
 | Rolling window | Локальный счётчик запросов/токенов за окно (`quota_config_json`: `{"requests":45,"window":"5h"}`) для подписок без точных заголовков. |
 | Quota poller | Фоновый опрос балансовых эндпоинтов: OpenRouter `/api/v1/auth/key`, DeepSeek `/user/balance`. Ошибка одного провайдера не останавливает остальные. |
+| Combo | Виртуальное имя модели с цепочкой целей. `fallback` идёт по порядку, `weighted_round_robin` выбирает по весам, `cheapest_first` сортирует по цене, `least_latency` — по EWMA задержки провайдера. |
+| TTFT | Время до первого байта ответа. В комбо-цепочке молчащий апстрим отменяется через `FirstByteTimeout` (по умолчанию 3 с) и запрос уходит следующей цели. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
 | Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` удаляется тем же проходом. |
@@ -59,6 +61,9 @@ gorizon-router/
 - Runtime-состояние ключей (cooldown, dead) живёт в памяти `keypool`. До записи в `provider_keys` (воркер фазы 4) рестарт процесса вернёт ключи в `active`.
 - Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
 - У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
+- `conditional`-стратегия комбо пока идёт в настроенном порядке: оценка длины контекста появится вместе с токенизатором.
+- `POST /v1/video/generations` проксируется, но маппинг `task_id -> provider/key` для `GET /v1/video/generations/{id}` ещё не реализован.
+- Custom Endpoint Passthrough (`/custom/*`) и WebSocket Live Tail — следующие шаги.
 
 ## Сборка и тесты
 

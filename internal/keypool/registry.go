@@ -63,3 +63,12 @@ func (r *Registry) pool(providerID int64) *Pool {
 	defer r.mu.RUnlock()
 	return r.pools[providerID]
 }
+
+// Key returns a snapshot of one key's current state.
+func (r *Registry) Key(providerID, keyID int64) (domain.ProviderKey, bool) {
+	pool := r.pool(providerID)
+	if pool == nil {
+		return domain.ProviderKey{}, false
+	}
+	return pool.Key(keyID)
+}

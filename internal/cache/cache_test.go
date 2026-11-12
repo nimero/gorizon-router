@@ -33,7 +33,32 @@ func populated() *cache.Snapshot {
 			{ID: 1, Name: "ds", Type: "openai", BaseURL: "https://ds"},
 			{ID: 2, Name: "off", Type: "openai", BaseURL: "https://off"},
 		},
+		nil,
 	)
+}
+
+func TestFindModelsAndCombo(t *testing.T) {
+	combo := domain.Combo{ID: 1, Name: "smart", Strategy: domain.ComboFallback, Targets: []domain.ComboTarget{{Model: "cheap-chat", Weight: 1}}}
+	c := cache.New()
+	c.Replace(cache.NewSnapshot(
+		[]domain.Model{modelA, modelB},
+		nil, nil, nil,
+		[]domain.Combo{combo},
+	))
+
+	found := c.FindModels("cheap-chat")
+	if len(found) != 1 || found[0].ModelID != "deepseek-chat" {
+		t.Fatalf("FindModels(cheap-chat) = %v, want the aliased model", found)
+	}
+	if got, ok := c.Combo("smart"); !ok || got.Name != "smart" {
+		t.Errorf("Combo(smart) = %v, %v", got, ok)
+	}
+	if combos := c.ListCombos(); len(combos) != 1 || combos[0].Name != "smart" {
+		t.Errorf("ListCombos = %v", combos)
+	}
+	if _, ok := c.Combo("missing"); ok {
+		t.Error("missing combo found")
+	}
 }
 
 func TestProviderLookupByID(t *testing.T) {
@@ -160,7 +185,7 @@ func TestConcurrentReadsDuringReplace(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < 500; i++ {
 			grown := domain.Model{ID: int64(100 + i), ProviderID: 9, ModelID: "m-" + strconv.Itoa(i), Modality: domain.ModalityChat}
-			c.Replace(cache.NewSnapshot(append([]domain.Model{grown}, modelB), nil, nil, nil))
+			c.Replace(cache.NewSnapshot(append([]domain.Model{grown}, modelB), nil, nil, nil, nil))
 		}
 	}()
 	wg.Wait()

@@ -1,0 +1,252 @@
+package router
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/proxy"
+	"gorizon-router/internal/quota"
+)
+
+var (
+	errFirstByteTimeout = errors.New("router: upstream first byte timeout")
+	errNoRoute          = errors.New("router: no route for the requested model")
+)
+
+type delivery struct {
+	resp   *http.Response
+	first  []byte
+	cancel context.CancelFunc
+}
+
+// dispatch tries the candidate models in order. A pool kill switch stops the
+// attempt chain: falling through to another provider would hide the block.
+func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, error) {
+	var lastErr error
+	for i, model := range attempts {
+		provider, ok := s.cache.Provider(model.ProviderID)
+		if !ok {
+			continue
+		}
+		guardFirstByte := shape.Stream && i < len(attempts)-1
+		d, err := s.tryProvider(r, body, shape, provider, guardFirstByte)
+		if err != nil {
+			lastErr = err
+			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
+				return nil, err
+			}
+			continue
+		}
+		return d, nil
+	}
+	if lastErr == nil {
+		lastErr = errNoRoute
+	}
+	return nil, lastErr
+}
+
+// tryProvider walks the provider's live keys. A rate-limited or rejected key
+// is reported and replaced with the next one before the next provider is tried.
+func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, guardFirstByte bool) (*delivery, error) {
+	for {
+		key, err := s.keys.Acquire(provider.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		start := time.Now()
+		ctx, cancel := context.WithCancel(r.Context())
+		resp, err := s.send(ctx, r, body, shape, provider, key)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+
+		if retriableKeyStatus(resp.StatusCode) {
+			s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
+			cancel()
+			closeBody(resp.Body)
+			continue
+		}
+		if resp.StatusCode >= http.StatusInternalServerError {
+			cancel()
+			closeBody(resp.Body)
+			return nil, fmt.Errorf("router: upstream %s returned %d", provider.Name, resp.StatusCode)
+		}
+
+		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
+		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
+		s.quotas.Record(key.ID, 0)
+		s.recordLatency(provider.ID, time.Since(start))
+
+		var first []byte
+		if guardFirstByte {
+			first, err = readFirstByte(resp.Body, s.firstByte)
+			if err != nil {
+				cancel()
+				closeBody(resp.Body)
+				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
+			}
+		}
+		return &delivery{resp: resp, first: first, cancel: cancel}, nil
+	}
+}
+
+func retriableKeyStatus(status int) bool {
+	return status == http.StatusTooManyRequests ||
+		status == http.StatusUnauthorized ||
+		status == http.StatusPaymentRequired
+}
+
+func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, key domain.ProviderKey) (*http.Response, error) {
+	if _, err := body.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("router: rewind body: %w", err)
+	}
+
+	target := strings.TrimRight(provider.BaseURL, "/") + r.URL.Path
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+
+	route := proxy.Route{ProviderID: provider.ID}
+	if provider.ProxyPoolID != nil {
+		route.PoolID = *provider.ProxyPoolID
+	}
+	if key.StickyProxyID != nil {
+		route.StickyProxyID = *key.StickyProxyID
+	}
+
+	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, route), r.Method, target, body)
+	if err != nil {
+		return nil, fmt.Errorf("router: build upstream request: %w", err)
+	}
+	if shape.Size > 0 {
+		req.ContentLength = shape.Size
+	}
+	copyHeaders(req.Header, r.Header)
+	req.Header.Del("Authorization")
+	req.Header.Del("x-api-key")
+	req.Header.Del("Host")
+	if provider.Type == "anthropic" {
+		req.Header.Set("x-api-key", key.APIKey.Reveal())
+	} else {
+		req.Header.Set("Authorization", "Bearer "+key.APIKey.Reveal())
+	}
+
+	return s.client.Do(req)
+}
+
+// readFirstByte waits for the first body byte under the TTFT budget. With a
+// fallback available, a silent upstream is cancelled early.
+func readFirstByte(body io.Reader, timeout time.Duration) ([]byte, error) {
+	type result struct {
+		data []byte
+		err  error
+	}
+	buf := make([]byte, 32*1024)
+	done := make(chan result, 1)
+	go func() {
+		n, err := io.ReadAtLeast(body, buf, 1)
+		done <- result{data: buf[:n], err: err}
+	}()
+
+	select {
+	case res := <-done:
+		return res.data, res.err
+	case <-time.After(timeout):
+		return nil, errFirstByteTimeout
+	}
+}
+
+func writeResponse(w http.ResponseWriter, resp *http.Response, first []byte) error {
+	copyHeaders(w.Header(), resp.Header)
+	w.WriteHeader(resp.StatusCode)
+
+	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		flusher.Flush()
+	}
+	write := func(p []byte) error {
+		if _, err := w.Write(p); err != nil {
+			return err
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	}
+
+	if len(first) > 0 {
+		if err := write(first); err != nil {
+			return err
+		}
+	}
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if writeErr := write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+var hopHeaders = map[string]bool{
+	"Connection":          true,
+	"Proxy-Connection":    true,
+	"Keep-Alive":          true,
+	"Proxy-Authenticate":  true,
+	"Proxy-Authorization": true,
+	"Te":                  true,
+	"Trailer":             true,
+	"Transfer-Encoding":   true,
+	"Upgrade":             true,
+}
+
+func copyHeaders(dst, src http.Header) {
+	for name, values := range src {
+		if hopHeaders[http.CanonicalHeaderKey(name)] {
+			continue
+		}
+		for _, v := range values {
+			dst.Add(name, v)
+		}
+	}
+}
+
+func closeBody(body io.ReadCloser) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, 4<<10))
+	body.Close()
+}
+
+func (s *Server) recordLatency(providerID int64, d time.Duration) {
+	s.latencyMu.Lock()
+	defer s.latencyMu.Unlock()
+	if old, ok := s.latency[providerID]; ok {
+		s.latency[providerID] = (old*3 + d) / 4
+		return
+	}
+	s.latency[providerID] = d
+}
+
+func (s *Server) latencyOf(providerID int64) time.Duration {
+	s.latencyMu.Lock()
+	defer s.latencyMu.Unlock()
+	if d, ok := s.latency[providerID]; ok {
+		return d
+	}
+	return time.Hour
+}

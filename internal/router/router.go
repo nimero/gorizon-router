@@ -1,0 +1,208 @@
+// Package router is the HTTP boundary: client authentication, /v1/models,
+// and the streaming proxy that carries requests to providers.
+package router
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"gorizon-router/internal/cache"
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/keypool"
+	"gorizon-router/internal/proxy"
+	"gorizon-router/internal/quota"
+)
+
+const defaultFirstByteTimeout = 3 * time.Second
+
+// Deps are the router's collaborators.
+type Deps struct {
+	Cache            *cache.Cache
+	Keys             *keypool.Registry
+	Quotas           *quota.Registry
+	Proxies          *proxy.State
+	Client           *http.Client
+	Now              func() time.Time
+	FirstByteTimeout time.Duration
+}
+
+// Server serves the /v1 API.
+type Server struct {
+	cache     *cache.Cache
+	keys      *keypool.Registry
+	quotas    *quota.Registry
+	client    *http.Client
+	now       func() time.Time
+	firstByte time.Duration
+
+	comboMu     sync.Mutex
+	comboWeight map[string][]int
+
+	latencyMu sync.Mutex
+	latency   map[int64]time.Duration
+}
+
+var proxyPaths = []string{
+	"/v1/chat/completions",
+	"/v1/completions",
+	"/v1/embeddings",
+	"/v1/rerank",
+	"/v1/messages",
+	"/v1/audio/speech",
+	"/v1/audio/transcriptions",
+	"/v1/audio/translations",
+	"/v1/images/generations",
+	"/v1/images/edits",
+	"/v1/video/generations",
+}
+
+// New builds the HTTP handler.
+func New(d Deps) http.Handler {
+	s := &Server{
+		cache:       d.Cache,
+		keys:        d.Keys,
+		quotas:      d.Quotas,
+		client:      d.Client,
+		now:         d.Now,
+		firstByte:   d.FirstByteTimeout,
+		comboWeight: map[string][]int{},
+		latency:     map[int64]time.Duration{},
+	}
+	if s.client == nil {
+		s.client = &http.Client{Transport: d.Proxies}
+	}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.firstByte <= 0 {
+		s.firstByte = defaultFirstByteTimeout
+	}
+
+	mux := chi.NewRouter()
+	mux.Get("/v1/models", s.withClientKey(s.handleModels))
+	for _, path := range proxyPaths {
+		mux.Post(path, s.withClientKey(s.handleProxy))
+	}
+	return mux
+}
+
+type authedHandler func(http.ResponseWriter, *http.Request, domain.ClientKey)
+
+func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key, ok := s.clientKey(r)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
+			return
+		}
+		next(w, r, key)
+	}
+}
+
+func (s *Server) clientKey(r *http.Request) (domain.ClientKey, bool) {
+	raw := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if raw == "" {
+		raw = r.Header.Get("x-api-key")
+	}
+	if raw == "" {
+		return domain.ClientKey{}, false
+	}
+	sum := sha256.Sum256([]byte(raw))
+	return s.cache.ClientKey(hex.EncodeToString(sum[:]))
+}
+
+type modelObject struct {
+	ID      string `json:"id"`
+	Object  string `json:"object"`
+	Created int64  `json:"created"`
+	OwnedBy string `json:"owned_by"`
+}
+
+func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain.ClientKey) {
+	models, ok := s.cache.ModelsForClient(key.KeyHash)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
+		return
+	}
+	data := make([]modelObject, 0, len(models)+len(s.cache.ListCombos()))
+	for _, m := range models {
+		owner := "provider"
+		if p, ok := s.cache.Provider(m.ProviderID); ok {
+			owner = p.Type
+		}
+		data = append(data, modelObject{ID: m.PublicID(), Object: "model", OwnedBy: owner})
+	}
+	for _, combo := range s.cache.ListCombos() {
+		if key.AllowsModel(combo.Name) {
+			data = append(data, modelObject{ID: combo.Name, Object: "model", OwnedBy: "combo"})
+		}
+	}
+	sort.SliceStable(data, func(i, j int) bool { return data[i].ID < data[j].ID })
+	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+}
+
+func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
+	body, shape, cleanup, err := readBody(r)
+	defer cleanup()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	if shape.Model == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
+		return
+	}
+	if !key.AllowsModel(shape.Model) {
+		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
+		return
+	}
+	attempts := s.attemptsFor(shape.Model)
+	if len(attempts) == 0 {
+		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
+		return
+	}
+
+	delivery, err := s.dispatch(r, body, shape, attempts)
+	if err != nil {
+		s.writeDispatchError(w, err)
+		return
+	}
+	defer delivery.cancel()
+	defer delivery.resp.Body.Close()
+	// The response may already be partially written; the client is gone then.
+	_ = writeResponse(w, delivery.resp, delivery.first)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]any{"message": message, "type": "gorizon_error", "code": code},
+	})
+}
+
+func (s *Server) writeDispatchError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, proxy.ErrKillSwitchTriggered):
+		writeError(w, http.StatusServiceUnavailable, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
+	case errors.Is(err, keypool.ErrNoKeyAvailable):
+		writeError(w, http.StatusTooManyRequests, "no_upstream_key", "no upstream key available")
+	case errors.Is(err, errFirstByteTimeout):
+		writeError(w, http.StatusGatewayTimeout, "upstream_timeout", "upstream did not answer in time")
+	default:
+		writeError(w, http.StatusBadGateway, "upstream_unavailable", "upstream request failed")
+	}
+}

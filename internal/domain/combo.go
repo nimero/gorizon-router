@@ -1,0 +1,38 @@
+package domain
+
+import "fmt"
+
+// ComboStrategy is how a combo picks among its target models.
+type ComboStrategy string
+
+const (
+	ComboFallback           ComboStrategy = "fallback"
+	ComboWeightedRoundRobin ComboStrategy = "weighted_round_robin"
+	ComboLeastLatency       ComboStrategy = "least_latency"
+	ComboCheapestFirst      ComboStrategy = "cheapest_first"
+	ComboConditional        ComboStrategy = "conditional"
+)
+
+// ParseComboStrategy converts stored text into a ComboStrategy.
+func ParseComboStrategy(s string) (ComboStrategy, error) {
+	switch ComboStrategy(s) {
+	case ComboFallback, ComboWeightedRoundRobin, ComboLeastLatency, ComboCheapestFirst, ComboConditional:
+		return ComboStrategy(s), nil
+	default:
+		return "", fmt.Errorf("domain: unknown combo strategy %q", s)
+	}
+}
+
+// ComboTarget is one model inside a combo.
+type ComboTarget struct {
+	Model  string
+	Weight int
+}
+
+// Combo is a virtual model name routed across target models.
+type Combo struct {
+	ID       int64
+	Name     string
+	Strategy ComboStrategy
+	Targets  []ComboTarget
+}

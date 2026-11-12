@@ -133,6 +133,17 @@ func (p *Pool) find(keyID int64) *slot {
 	return nil
 }
 
+// Key returns a snapshot of one key's current state.
+func (p *Pool) Key(keyID int64) (domain.ProviderKey, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.find(keyID)
+	if s == nil {
+		return domain.ProviderKey{}, false
+	}
+	return s.key, true
+}
+
 // inherit carries runtime state from the previous pool into this one, so a
 // config reload keeps cooldowns, kills and use counts. Config wins when the
 // key was disabled in either place: a disable is an admin action.
