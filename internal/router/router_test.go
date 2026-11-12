@@ -20,6 +20,7 @@ import (
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
+	"gorizon-router/internal/livetail"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
@@ -37,19 +38,21 @@ func hashKey(raw string) string {
 }
 
 type fixtureOpts struct {
-	providers []domain.Provider
-	models    []domain.Model
-	keys      []domain.ProviderKey
-	combos    []domain.Combo
-	client    domain.ClientKey
-	proxies   *proxy.State
-	firstByte time.Duration
-	responses *responsecache.Cache
-	limits    *ratelimit.Registry
-	logs      *requestlog.Writer
-	money     *currency.Converter
-	video     *videotask.Store
-	routes    *customroute.Registry
+	providers  []domain.Provider
+	models     []domain.Model
+	keys       []domain.ProviderKey
+	combos     []domain.Combo
+	client     domain.ClientKey
+	proxies    *proxy.State
+	firstByte  time.Duration
+	responses  *responsecache.Cache
+	limits     *ratelimit.Registry
+	logs       *requestlog.Writer
+	money      *currency.Converter
+	video      *videotask.Store
+	routes     *customroute.Registry
+	live       *livetail.Hub
+	adminToken string
 }
 
 type fixture struct {
@@ -90,6 +93,8 @@ func newFixture(o fixtureOpts) *fixture {
 			Money:            o.money,
 			Video:            o.video,
 			Routes:           o.routes,
+			Live:             o.live,
+			AdminToken:       o.adminToken,
 		}),
 		keys:   keys,
 		quotas: quotas,

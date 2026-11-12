@@ -20,6 +20,7 @@ gorizon-router/
 │   ├── db/               # ГРАНИЦА 3: SQLite (WAL), прагмы, миграции (embed SQL)
 │   │   └── migrations/
 │   ├── keypool/          # ротация ключей провайдера, Cooldown (429), Dead (401/402), Registry
+│   ├── livetail/         # SSE-хаб живых событий для админки
 │   ├── quota/            # квоты: парсинг заголовков, скользящее окно, поллер балансов
 │   ├── proxy/            # ГРАНИЦА 2: RoundTripper, прокси-пулы, sticky, health-check, Kill Switch
 │   ├── ratelimit/        # RPM/TPM клиентских ключей скользящим окном
@@ -53,6 +54,7 @@ gorizon-router/
 | Video task | `POST /v1/video/generations` возвращает id и сохраняет маппинг id -> provider + provider key (миграция `0004`). `GET` поллит только владелец ключа ровно тем ключом, который создал задачу. |
 | Custom route | Префикс из `settings["custom_routes"]` (`{"routes":[{"prefix":"/custom/x","provider_id":1}]}`) проксируется как есть: тот же метод, тело, query; auth, лимиты и прокси-пулы применяет Gorizon. |
 | Compression | `compression_config_json` ключа: обрезка tool-выводов в середине и скользящее окно (system-промпт и последние N сообщений). Оценка токенов — `bytes/4`. |
+| Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin bearer-токен из конфигурации. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
 | Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` удаляется тем же проходом. |
@@ -74,7 +76,8 @@ gorizon-router/
 - Runtime-состояние ключей (cooldown, dead) живёт в памяти `keypool`. До записи в `provider_keys` (воркер фазы 4) рестарт процесса вернёт ключи в `active`.
 - Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
 - У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
-- Сжатие контекста реализовано для chat (tool truncation + окно); WebSocket Live Tail, Web UI и автосинхронизация курсов пока не сделаны.
+- Live Tail работает по SSE с admin bearer-токеном; полноценный вход в админку (bcrypt/JWT, HttpOnly cookie, brute-force защита) ещё не сделан.
+- Web UI, автосинхронизация курсов и персистентность runtime-состояния остаются на потом.
 - TPM учитывает токены разобранных non-stream JSON-ответов и кэша; для SSE-стримов подсчёт токенов появится вместе с парсером usage-чанков.
 - Conditional-роутинг оценивает контекст как `bytes/4`, пока нет токенизатора.
 - Custom passthrough не делает retry: тело запроса не буферизуется и передаётся один раз.

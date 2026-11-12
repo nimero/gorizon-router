@@ -7,11 +7,9 @@ import (
 	"gorizon-router/internal/requestlog"
 )
 
-// logEvent enqueues the async log entry; it never blocks the response.
+// logEvent enqueues the async log entry and pushes it to live-tail
+// subscribers; neither path blocks the response.
 func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *delivery, status int, cacheHit bool, prompt, completion, saved int64, errMsg string, start time.Time) {
-	if s.logs == nil {
-		return
-	}
 	event := requestlog.Event{
 		CreatedAt:        start,
 		ClientKeyID:      key.ID,
@@ -34,7 +32,12 @@ func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *d
 		event.TTFTms = d.ttft.Milliseconds()
 		event.Cost = s.cost(d.model, prompt, completion)
 	}
-	s.logs.Enqueue(event)
+	if s.live != nil {
+		s.live.Publish(event)
+	}
+	if s.logs != nil {
+		s.logs.Enqueue(event)
+	}
 }
 
 // cost prices tokens at the model's per-million rates and converts to the
