@@ -7,6 +7,7 @@ type ProviderKey struct {
 	ID            int64
 	ProviderID    int64
 	Name          string
+	APIKey        Secret
 	Weight        int
 	Status        KeyStatus
 	CooldownUntil time.Time // zero when the key is not cooling down
@@ -24,5 +25,33 @@ func (k ProviderKey) Available(now time.Time) bool {
 		return !now.Before(k.CooldownUntil)
 	default:
 		return false
+	}
+}
+
+// Limit rests an active or cooling key until the given instant. It never
+// shortens an existing cooldown, and dead keys stay dead.
+func (k *ProviderKey) Limit(until time.Time) {
+	if k.Status != KeyActive && k.Status != KeyCooldown {
+		return
+	}
+	if k.Status == KeyCooldown && !until.After(k.CooldownUntil) {
+		return
+	}
+	k.Status = KeyCooldown
+	k.CooldownUntil = until
+}
+
+// Kill marks the key exhausted after the upstream rejected it. Disabled
+// keys stay disabled.
+func (k *ProviderKey) Kill() {
+	if k.Status != KeyDisabled {
+		k.Status = KeyExhausted
+	}
+}
+
+// Thaw returns a cooldown whose window has passed to active.
+func (k *ProviderKey) Thaw(now time.Time) {
+	if k.Status == KeyCooldown && !now.Before(k.CooldownUntil) {
+		k.Status = KeyActive
 	}
 }

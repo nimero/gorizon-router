@@ -1,0 +1,65 @@
+package keypool
+
+import (
+	"net/http"
+	"sync"
+	"time"
+
+	"gorizon-router/internal/domain"
+)
+
+// Registry holds one Pool per provider. Sync rebuilds the pools from
+// configuration and keeps the runtime state of keys that still exist.
+type Registry struct {
+	mu    sync.RWMutex
+	pools map[int64]*Pool
+	now   func() time.Time
+}
+
+// NewRegistry returns an empty registry.
+func NewRegistry(now func() time.Time) *Registry {
+	return &Registry{pools: map[int64]*Pool{}, now: now}
+}
+
+// Sync replaces the configuration. Keys dropped from it leave the rotation.
+func (r *Registry) Sync(providers []domain.Provider, keys []domain.ProviderKey) {
+	byProvider := make(map[int64][]domain.ProviderKey)
+	for _, k := range keys {
+		byProvider[k.ProviderID] = append(byProvider[k.ProviderID], k)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	pools := make(map[int64]*Pool, len(providers))
+	for _, prov := range providers {
+		pool := New(prov.KeyRotation, byProvider[prov.ID], r.now)
+		if prev := r.pools[prov.ID]; prev != nil {
+			pool.inherit(prev)
+		}
+		pools[prov.ID] = pool
+	}
+	r.pools = pools
+}
+
+// Acquire picks a key for the provider.
+func (r *Registry) Acquire(providerID int64) (domain.ProviderKey, error) {
+	pool := r.pool(providerID)
+	if pool == nil {
+		return domain.ProviderKey{}, ErrUnknownProvider
+	}
+	return pool.Acquire()
+}
+
+// Report applies an upstream response to the key that served it.
+func (r *Registry) Report(providerID, keyID int64, status int, h http.Header) {
+	if pool := r.pool(providerID); pool != nil {
+		pool.Report(keyID, status, h)
+	}
+}
+
+func (r *Registry) pool(providerID int64) *Pool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.pools[providerID]
+}

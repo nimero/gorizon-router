@@ -38,7 +38,7 @@ func TestLoadSnapshot(t *testing.T) {
 	conn := migrate(t)
 	ctx := context.Background()
 
-	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled) VALUES (1, 'ds', 'openai', 'https://ds', 1)`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled, key_rotation_strategy) VALUES (1, 'ds', 'openai', 'https://ds', 1, 'failover')`)
 	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled) VALUES (2, 'off', 'openai', 'https://off', 0)`)
 
 	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, alias, modality, context_length) VALUES (1, 1, 'deepseek-chat', 'cheap-chat', 'chat', 64000)`)
@@ -103,6 +103,12 @@ func TestLoadSnapshot(t *testing.T) {
 	}
 	if keys[1].CooldownUntil.Unix() != future {
 		t.Errorf("key 2 cooldown_until = %v, want %d", keys[1].CooldownUntil, future)
+	}
+	if keys[0].APIKey.Reveal() != "sk-1" {
+		t.Errorf("key 1 APIKey = %q, want sk-1", keys[0].APIKey.Reveal())
+	}
+	if p, ok := c.Provider(1); !ok || p.KeyRotation != domain.RotationFailover {
+		t.Errorf("provider 1 rotation = %v, want failover", p.KeyRotation)
 	}
 	if dead := c.ProviderKeys(2); len(dead) != 1 || dead[0].Status != domain.KeyExhausted {
 		t.Errorf("provider 2 keys = %v, want the exhausted key", dead)

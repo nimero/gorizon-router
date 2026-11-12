@@ -35,7 +35,7 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 
 func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, type, base_url, proxy_pool_id
+		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -47,12 +47,18 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 	var providers []domain.Provider
 	for rows.Next() {
 		var (
-			p      domain.Provider
-			poolID sql.NullInt64
+			p        domain.Provider
+			poolID   sql.NullInt64
+			rotation string
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation); err != nil {
 			return nil, fmt.Errorf("store: scan provider: %w", err)
 		}
+		strategy, err := domain.ParseRotationStrategy(rotation)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+		}
+		p.KeyRotation = strategy
 		if poolID.Valid {
 			id := poolID.Int64
 			p.ProxyPoolID = &id
@@ -105,7 +111,7 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 
 func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, provider_id, name, weight, status, cooldown_until, sticky_proxy_id
+		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id
 		FROM provider_keys
 	`)
 	if err != nil {
@@ -117,11 +123,12 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 	for rows.Next() {
 		var (
 			k             domain.ProviderKey
+			apiKey        string
 			statusStr     string
 			cooldownUntil sql.NullInt64
 			stickyProxy   sql.NullInt64
 		)
-		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &k.Weight, &statusStr,
+		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &apiKey, &k.Weight, &statusStr,
 			&cooldownUntil, &stickyProxy); err != nil {
 			return nil, fmt.Errorf("store: scan provider key: %w", err)
 		}
@@ -130,6 +137,7 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
 		}
 		k.Status = status
+		k.APIKey = domain.Secret(apiKey)
 		if cooldownUntil.Valid {
 			k.CooldownUntil = time.Unix(cooldownUntil.Int64, 0).UTC()
 		}

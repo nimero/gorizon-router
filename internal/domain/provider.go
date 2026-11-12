@@ -8,4 +8,5 @@ type Provider struct {
 	Type        string
 	BaseURL     string
 	ProxyPoolID *int64 // nil = no proxy pool assigned
+	KeyRotation RotationStrategy
 }

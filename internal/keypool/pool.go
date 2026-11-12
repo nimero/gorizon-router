@@ -1,0 +1,156 @@
+// Package keypool rotates one provider's upstream keys and rests the ones the
+// upstream rate-limits or rejects. All runtime key state lives here, not in
+// the cache snapshot, which only carries configuration.
+package keypool
+
+import (
+	"cmp"
+	"errors"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"gorizon-router/internal/domain"
+)
+
+var (
+	// ErrNoKeyAvailable means every key of the provider is cooling down or dead.
+	ErrNoKeyAvailable = errors.New("keypool: no key available")
+	// ErrUnknownProvider means the registry has no pool for the provider.
+	ErrUnknownProvider = errors.New("keypool: unknown provider")
+)
+
+type slot struct {
+	key     domain.ProviderKey
+	uses    int64
+	current int // smooth weighted round-robin score
+}
+
+// Pool holds the runtime state of one provider's keys. A single mutex guards
+// it: a selection is a few comparisons, so the lock is cheaper than copying.
+type Pool struct {
+	mu       sync.Mutex
+	strategy domain.RotationStrategy
+	slots    []slot // ordered by key ID; failover treats the lowest ID as primary
+	now      func() time.Time
+}
+
+// New builds a pool with every key active, as its configuration says.
+func New(strategy domain.RotationStrategy, keys []domain.ProviderKey, now func() time.Time) *Pool {
+	p := &Pool{strategy: strategy, now: now}
+	for _, k := range keys {
+		p.slots = append(p.slots, slot{key: k})
+	}
+	slices.SortFunc(p.slots, func(a, b slot) int { return cmp.Compare(a.key.ID, b.key.ID) })
+	return p
+}
+
+// Acquire picks the next available key by the pool's strategy and counts the
+// use. It returns a copy, so callers cannot change the pool's state.
+func (p *Pool) Acquire() (domain.ProviderKey, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	now := p.now()
+	ready := make([]*slot, 0, len(p.slots))
+	for i := range p.slots {
+		s := &p.slots[i]
+		s.key.Thaw(now)
+		if s.key.Available(now) {
+			ready = append(ready, s)
+		}
+	}
+	if len(ready) == 0 {
+		return domain.ProviderKey{}, ErrNoKeyAvailable
+	}
+
+	chosen := p.choose(ready)
+	chosen.uses++
+	return chosen.key, nil
+}
+
+func (p *Pool) choose(ready []*slot) *slot {
+	switch p.strategy {
+	case domain.RotationLeastUsed:
+		best := ready[0]
+		for _, s := range ready[1:] {
+			if s.uses < best.uses {
+				best = s
+			}
+		}
+		return best
+	case domain.RotationFailover:
+		return ready[0]
+	default:
+		return smoothWeighted(ready)
+	}
+}
+
+// smoothWeighted is the smooth weighted round-robin: each pick adds every
+// key's weight to its score, takes the highest score, then subtracts the
+// total weight from the winner. Equal weights reduce to plain round-robin.
+func smoothWeighted(ready []*slot) *slot {
+	total := 0
+	var best *slot
+	for _, s := range ready {
+		s.current += s.key.Weight
+		total += s.key.Weight
+		if best == nil || s.current > best.current {
+			best = s
+		}
+	}
+	best.current -= total
+	return best
+}
+
+// Report applies an upstream response to the key that served it. A 429 rests
+// the key for the window the response asks for; 401 and 402 kill it. Any other
+// status says nothing about the key and changes nothing.
+func (p *Pool) Report(keyID int64, status int, h http.Header) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	s := p.find(keyID)
+	if s == nil {
+		return
+	}
+	now := p.now()
+	switch status {
+	case http.StatusTooManyRequests:
+		s.key.Limit(now.Add(cooldownFor(h, now)))
+	case http.StatusUnauthorized, http.StatusPaymentRequired:
+		s.key.Kill()
+	}
+}
+
+func (p *Pool) find(keyID int64) *slot {
+	for i := range p.slots {
+		if p.slots[i].key.ID == keyID {
+			return &p.slots[i]
+		}
+	}
+	return nil
+}
+
+// inherit carries runtime state from the previous pool into this one, so a
+// config reload keeps cooldowns, kills and use counts. Config wins when the
+// key was disabled in either place: a disable is an admin action.
+func (p *Pool) inherit(prev *Pool) {
+	prev.mu.Lock()
+	defer prev.mu.Unlock()
+
+	for i := range p.slots {
+		s := &p.slots[i]
+		old := prev.find(s.key.ID)
+		if old == nil {
+			continue
+		}
+		s.uses, s.current = old.uses, old.current
+		if s.key.Status == domain.KeyDisabled || old.key.Status == domain.KeyDisabled {
+			continue
+		}
+		s.key.Status = old.key.Status
+		s.key.CooldownUntil = old.key.CooldownUntil
+	}
+}
