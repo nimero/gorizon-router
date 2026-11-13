@@ -9,6 +9,7 @@ type Model struct {
 	ModelID       string
 	Alias         string
 	Modality      Modality
+	Modalities    []Modality
 	InputPrice    float64
 	OutputPrice   float64
 	Currency      string

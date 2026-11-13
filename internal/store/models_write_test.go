@@ -16,41 +16,58 @@ func TestModelCRUDAndSync(t *testing.T) {
 
 	modelID, err := store.CreateModel(ctx, conn, 1, store.ModelInput{
 		ModelID: "gpt-4o", Alias: "chat", Modality: domain.ModalityChat,
+		Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
 		InputPrice: 2.5, OutputPrice: 10, Currency: "usd", ContextLength: 128000, Enabled: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateModel: %v", err)
 	}
-	var alias, currency string
+	var alias, currency, modality, modalities string
 	var enabled int
 	var input float64
-	if err := conn.QueryRow(`SELECT alias, currency, input_price, is_enabled FROM models WHERE id = ?`, modelID).
-		Scan(&alias, &currency, &input, &enabled); err != nil {
+	if err := conn.QueryRow(`SELECT alias, currency, input_price, is_enabled, modality, modalities_json FROM models WHERE id = ?`, modelID).
+		Scan(&alias, &currency, &input, &enabled, &modality, &modalities); err != nil {
 		t.Fatalf("read model: %v", err)
 	}
 	if alias != "chat" || currency != "USD" || input != 2.5 || enabled != 1 {
 		t.Errorf("model = %s %s %f %d", alias, currency, input, enabled)
 	}
+	if modality != "chat" || modalities != `["chat","image"]` {
+		t.Errorf("modalities = %s %s", modality, modalities)
+	}
 
 	updated, err := store.UpdateModel(ctx, conn, 1, modelID, store.ModelInput{
-		ModelID: "gpt-4o-2026", Modality: domain.ModalityChat, Currency: "USD", Enabled: false,
+		ModelID: "gpt-4o-2026", Modality: domain.ModalityChat,
+		Modalities: []domain.Modality{domain.ModalityEmbedding},
+		Currency:   "USD", Enabled: false,
 	})
 	if err != nil || !updated {
 		t.Fatalf("UpdateModel = %v, %v", updated, err)
 	}
-	var modelName, modality string
+	var modelName string
 	var nullAlias sql.NullString
-	if err := conn.QueryRow(`SELECT model_id, alias, modality, is_enabled FROM models WHERE id = ?`, modelID).
-		Scan(&modelName, &nullAlias, &modality, &enabled); err != nil {
+	if err := conn.QueryRow(`SELECT model_id, alias, modality, modalities_json, is_enabled FROM models WHERE id = ?`, modelID).
+		Scan(&modelName, &nullAlias, &modality, &modalities, &enabled); err != nil {
 		t.Fatalf("read updated model: %v", err)
 	}
-	if modelName != "gpt-4o-2026" || nullAlias.Valid || modality != "chat" || enabled != 0 {
-		t.Errorf("updated model = %s %v %s %d", modelName, nullAlias, modality, enabled)
+	if modelName != "gpt-4o-2026" || nullAlias.Valid || modality != "embedding" || modalities != `["embedding"]` || enabled != 0 {
+		t.Errorf("updated model = %s %v %s %s %d", modelName, nullAlias, modality, modalities, enabled)
 	}
 
-	added, err := store.UpsertSyncedModels(ctx, conn, 1, []string{"gpt-4o-2026", "gpt-4o-mini", ""})
+	added, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{
+		{ModelID: "gpt-4o-2026"},
+		{ModelID: "gpt-4o-mini", Modalities: []domain.Modality{domain.ModalityImage, domain.ModalityChat}},
+		{ModelID: ""},
+	})
 	if err != nil || added != 1 {
 		t.Errorf("sync added = %d, %v, want 1", added, err)
+	}
+	if err := conn.QueryRow(`SELECT modalities_json FROM models WHERE provider_id = 1 AND model_id = 'gpt-4o-mini'`).
+		Scan(&modalities); err != nil {
+		t.Fatalf("read synced modalities: %v", err)
+	}
+	if modalities != `["chat","image"]` {
+		t.Errorf("synced modalities = %s", modalities)
 	}
 
 	if deleted, err := store.DeleteModel(ctx, conn, 2, modelID); err != nil || deleted {

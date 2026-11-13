@@ -8,25 +8,42 @@ import (
 )
 
 type modelPayload struct {
-	ModelID       string  `json:"model_id"`
-	Alias         string  `json:"alias"`
-	Modality      string  `json:"modality"`
-	InputPrice    float64 `json:"input_price"`
-	OutputPrice   float64 `json:"output_price"`
-	Currency      string  `json:"currency"`
-	ContextLength int     `json:"context_length"`
-	Enabled       bool    `json:"enabled"`
+	ModelID       string   `json:"model_id"`
+	Alias         string   `json:"alias"`
+	Modality      string   `json:"modality"`
+	Modalities    []string `json:"modalities"`
+	InputPrice    float64  `json:"input_price"`
+	OutputPrice   float64  `json:"output_price"`
+	Currency      string   `json:"currency"`
+	ContextLength int      `json:"context_length"`
+	Enabled       bool     `json:"enabled"`
 }
 
 func (p modelPayload) input() (store.ModelInput, error) {
-	modality, err := domain.ParseModality(p.Modality)
-	if err != nil {
-		return store.ModelInput{}, err
+	modalities := make([]domain.Modality, 0, len(p.Modalities))
+	for _, raw := range p.Modalities {
+		modality, err := domain.ParseModality(raw)
+		if err != nil {
+			return store.ModelInput{}, err
+		}
+		modalities = append(modalities, modality)
+	}
+	primary := domain.ModalityChat
+	if p.Modality != "" {
+		parsed, err := domain.ParseModality(p.Modality)
+		if err != nil {
+			return store.ModelInput{}, err
+		}
+		primary = parsed
+	}
+	if len(modalities) == 0 && p.Modality == "" {
+		modalities = []domain.Modality{primary}
 	}
 	return store.ModelInput{
 		ModelID:       p.ModelID,
 		Alias:         p.Alias,
-		Modality:      modality,
+		Modality:      primary,
+		Modalities:    modalities,
 		InputPrice:    p.InputPrice,
 		OutputPrice:   p.OutputPrice,
 		Currency:      p.Currency,

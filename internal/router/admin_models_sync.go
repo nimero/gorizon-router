@@ -40,12 +40,16 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ids, err := s.fetchUpstreamModels(r.Context(), provider, key)
+	models, err := s.fetchUpstreamModels(r.Context(), provider, key)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "model_sync_failed", err.Error())
 		return
 	}
-	added, err := store.UpsertSyncedModels(r.Context(), s.db, providerID, ids)
+	ids := make([]string, 0, len(models))
+	for _, model := range models {
+		ids = append(ids, model.ModelID)
+	}
+	added, err := store.UpsertSyncedModels(r.Context(), s.db, providerID, models)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "model_sync_failed", "could not save synced models")
 		return
@@ -53,10 +57,10 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	if !s.reloadAfterWrite(w, r) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"added": added, "total": len(ids), "models": ids})
+	writeJSON(w, http.StatusOK, map[string]any{"added": added, "total": len(models), "models": ids})
 }
 
-func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provider, key domain.ProviderKey) ([]string, error) {
+func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provider, key domain.ProviderKey) ([]store.SyncedModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
@@ -93,26 +97,166 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 
 	var payload struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID               string          `json:"id"`
+			Type             string          `json:"type"`
+			Modalities       json.RawMessage `json:"modalities"`
+			InputModalities  []string        `json:"input_modalities"`
+			OutputModalities []string        `json:"output_modalities"`
+			Architecture     struct {
+				InputModalities  []string `json:"input_modalities"`
+				OutputModalities []string `json:"output_modalities"`
+			} `json:"architecture"`
 		} `json:"data"`
 		Models []struct {
-			Name string `json:"name"`
+			Name                       string   `json:"name"`
+			SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+			InputModalities            []string `json:"inputModalities"`
+			OutputModalities           []string `json:"outputModalities"`
 		} `json:"models"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&payload); err != nil {
 		return nil, fmt.Errorf("model sync: decode: %w", err)
 	}
-	var ids []string
-	for _, model := range payload.Data {
-		if id := strings.TrimSpace(model.ID); id != "" {
-			ids = append(ids, id)
+	var models []store.SyncedModel
+	for _, entry := range payload.Data {
+		id := strings.TrimSpace(entry.ID)
+		if id == "" {
+			continue
+		}
+		inputs := entry.InputModalities
+		outputs := entry.OutputModalities
+		if len(entry.Architecture.InputModalities) > 0 {
+			inputs = entry.Architecture.InputModalities
+		}
+		if len(entry.Architecture.OutputModalities) > 0 {
+			outputs = entry.Architecture.OutputModalities
+		}
+		set := map[domain.Modality]bool{}
+		if entry.Type != "" {
+			addExplicitModality(set, entry.Type)
+		}
+		if len(entry.Modalities) > 0 {
+			flat, in, out := decodeModalitiesField(entry.Modalities)
+			for _, raw := range flat {
+				addExplicitModality(set, raw)
+			}
+			if len(inputs) == 0 {
+				inputs = in
+			}
+			if len(outputs) == 0 {
+				outputs = out
+			}
+		}
+		addIOModalities(set, inputs, outputs)
+		models = append(models, store.SyncedModel{ModelID: id, Modalities: canonicalModalities(set)})
+	}
+	for _, entry := range payload.Models {
+		name := strings.TrimSpace(strings.TrimPrefix(entry.Name, "models/"))
+		if name == "" {
+			continue
+		}
+		set := map[domain.Modality]bool{}
+		for _, method := range entry.SupportedGenerationMethods {
+			switch strings.ToLower(method) {
+			case "generatecontent", "streamgeneratecontent":
+				set[domain.ModalityChat] = true
+			case "embedcontent", "batchembedcontent", "batchembedcontents":
+				set[domain.ModalityEmbedding] = true
+			case "predict":
+				set[domain.ModalityImage] = true
+			case "predictlongrunning":
+				set[domain.ModalityVideo] = true
+			}
+		}
+		addIOModalities(set, entry.InputModalities, entry.OutputModalities)
+		models = append(models, store.SyncedModel{ModelID: name, Modalities: canonicalModalities(set)})
+	}
+	return models, nil
+}
+
+func decodeModalitiesField(raw json.RawMessage) (flat, inputs, outputs []string) {
+	if err := json.Unmarshal(raw, &flat); err == nil {
+		return flat, nil, nil
+	}
+	var object struct {
+		Input            []string `json:"input"`
+		Output           []string `json:"output"`
+		InputModalities  []string `json:"input_modalities"`
+		OutputModalities []string `json:"output_modalities"`
+	}
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, nil, nil
+	}
+	inputs = append(object.Input, object.InputModalities...)
+	outputs = append(object.Output, object.OutputModalities...)
+	return nil, inputs, outputs
+}
+
+func addExplicitModality(set map[domain.Modality]bool, raw string) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "chat", "text", "text-generation", "completion", "completions", "generatecontent", "streamgeneratecontent":
+		set[domain.ModalityChat] = true
+	case "embedding", "embeddings", "embedcontent", "batchembedcontent", "batchembedcontents":
+		set[domain.ModalityEmbedding] = true
+	case "tts", "text-to-speech", "speech", "audio-generation":
+		set[domain.ModalityTTS] = true
+	case "stt", "transcription", "audio-transcription":
+		set[domain.ModalitySTT] = true
+	case "image", "images", "image-generation":
+		set[domain.ModalityImage] = true
+	case "video", "videos", "video-generation":
+		set[domain.ModalityVideo] = true
+	case "rerank", "reranking":
+		set[domain.ModalityRerank] = true
+	}
+}
+
+func addIOModalities(set map[domain.Modality]bool, inputs, outputs []string) {
+	hasTextIn, hasTextOut := containsString(inputs, "text"), containsString(outputs, "text")
+	for _, raw := range outputs {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "embedding", "embeddings":
+			set[domain.ModalityEmbedding] = true
+		case "audio", "speech":
+			set[domain.ModalityTTS] = true
+		case "image", "images":
+			set[domain.ModalityImage] = true
+		case "video", "videos":
+			set[domain.ModalityVideo] = true
 		}
 	}
-	for _, model := range payload.Models {
-		name := strings.TrimSpace(strings.TrimPrefix(model.Name, "models/"))
-		if name != "" {
-			ids = append(ids, name)
+	for _, raw := range inputs {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "audio", "speech":
+			set[domain.ModalitySTT] = true
+		case "image", "images":
+			set[domain.ModalityImage] = true
+		case "video", "videos":
+			set[domain.ModalityVideo] = true
 		}
 	}
-	return ids, nil
+	if hasTextIn && hasTextOut {
+		set[domain.ModalityChat] = true
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if strings.EqualFold(strings.TrimSpace(value), want) {
+			return true
+		}
+	}
+	return false
+}
+
+func canonicalModalities(set map[domain.Modality]bool) []domain.Modality {
+	mods := make([]domain.Modality, 0, len(set))
+	for modality := range set {
+		mods = append(mods, modality)
+	}
+	normalized, err := domain.NormalizeModalities(mods)
+	if err != nil || len(normalized) == 0 {
+		return []domain.Modality{domain.ModalityChat}
+	}
+	return normalized
 }

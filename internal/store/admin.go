@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"gorizon-router/internal/domain"
 )
 
 // ProviderAdmin is one provider row with its keys and models for the admin UI.
@@ -46,6 +48,7 @@ type ModelAdmin struct {
 	ModelID       string
 	Alias         string
 	Modality      string
+	Modalities    []domain.Modality
 	InputPrice    float64
 	OutputPrice   float64
 	Currency      string
@@ -211,7 +214,7 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 
 func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, provider_id, model_id, alias, modality, input_price,
+		SELECT id, provider_id, model_id, alias, modality, modalities_json, input_price,
 		       output_price, currency, context_length, is_enabled
 		FROM models
 		ORDER BY provider_id, model_id
@@ -226,16 +229,18 @@ func attachProviderModels(ctx context.Context, conn *sql.DB, providers []Provide
 			m        ModelAdmin
 			provider int64
 			alias    sql.NullString
+			modsJSON sql.NullString
 			context  sql.NullInt64
 			enabled  int
 		)
-		if err := rows.Scan(&m.ID, &provider, &m.ModelID, &alias, &m.Modality,
+		if err := rows.Scan(&m.ID, &provider, &m.ModelID, &alias, &m.Modality, &modsJSON,
 			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled); err != nil {
 			return fmt.Errorf("store: scan model for admin: %w", err)
 		}
 		m.Alias = alias.String
 		m.ContextLength = int(context.Int64)
 		m.Enabled = enabled == 1
+		m.Modalities = modelModalities(m.Modality, modsJSON)
 		if i, ok := byID[provider]; ok {
 			providers[i].Models = append(providers[i].Models, m)
 		}

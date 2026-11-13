@@ -14,6 +14,7 @@ type ModelInput struct {
 	ModelID       string
 	Alias         string
 	Modality      domain.Modality
+	Modalities    []domain.Modality
 	InputPrice    float64
 	OutputPrice   float64
 	Currency      string
@@ -21,13 +22,26 @@ type ModelInput struct {
 	Enabled       bool
 }
 
-func validateModelInput(in ModelInput) error {
+func prepareModelInput(in *ModelInput) error {
 	if strings.TrimSpace(in.ModelID) == "" {
 		return fmt.Errorf("model id is required")
 	}
-	if !in.Modality.Valid() {
-		return fmt.Errorf("unknown modality %q", in.Modality)
+	normalized, err := domain.NormalizeModalities(in.Modalities)
+	if err != nil {
+		return err
 	}
+	if len(normalized) == 0 {
+		if !in.Modality.Valid() {
+			return fmt.Errorf("select at least one modality")
+		}
+		normalized = []domain.Modality{in.Modality}
+	}
+	primary := in.Modality
+	if !primary.Valid() || !containsModality(normalized, primary) {
+		primary = normalized[0]
+	}
+	in.Modality = primary
+	in.Modalities = normalized
 	if in.InputPrice < 0 || in.OutputPrice < 0 {
 		return fmt.Errorf("model prices must not be negative")
 	}
@@ -43,18 +57,28 @@ func validateModelInput(in ModelInput) error {
 	return nil
 }
 
+func containsModality(mods []domain.Modality, want domain.Modality) bool {
+	for _, modality := range mods {
+		if modality == want {
+			return true
+		}
+	}
+	return false
+}
+
 // CreateModel inserts one model and returns its id.
 func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelInput) (int64, error) {
-	if err := validateModelInput(in); err != nil {
+	if err := prepareModelInput(&in); err != nil {
 		return 0, fmt.Errorf("store: create model: %w", err)
 	}
-	if in.Currency == "" {
-		in.Currency = "USD"
+	modalities, err := domain.EncodeModalities(in.Modalities)
+	if err != nil {
+		return 0, fmt.Errorf("store: create model: %w", err)
 	}
 	result, err := conn.ExecContext(ctx, `
-		INSERT INTO models (provider_id, model_id, alias, modality, input_price, output_price, currency, context_length, is_enabled)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, providerID, in.ModelID, nullString(in.Alias), string(in.Modality), in.InputPrice, in.OutputPrice,
+		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, providerID, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
 		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert model: %w", err)
@@ -64,18 +88,19 @@ func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelIn
 
 // UpdateModel replaces every editable field of one model row.
 func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64, in ModelInput) (bool, error) {
-	if err := validateModelInput(in); err != nil {
+	if err := prepareModelInput(&in); err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
 	}
-	if in.Currency == "" {
-		in.Currency = "USD"
+	modalities, err := domain.EncodeModalities(in.Modalities)
+	if err != nil {
+		return false, fmt.Errorf("store: update model: %w", err)
 	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE models SET
-			model_id = ?, alias = ?, modality = ?, input_price = ?, output_price = ?,
+			model_id = ?, alias = ?, modality = ?, modalities_json = ?, input_price = ?, output_price = ?,
 			currency = ?, context_length = ?, is_enabled = ?
 		WHERE id = ? AND provider_id = ?
-	`, in.ModelID, nullString(in.Alias), string(in.Modality), in.InputPrice, in.OutputPrice,
+	`, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
 		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), modelRowID, providerID)
 	if err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
@@ -100,8 +125,28 @@ func DeleteModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64
 	return affected > 0, nil
 }
 
+// modelModalities prefers the stored set and falls back to the legacy single
+// modality for rows written before the migration.
+func modelModalities(primary string, raw sql.NullString) []domain.Modality {
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		if mods, err := domain.DecodeModalities(raw.String); err == nil && len(mods) > 0 {
+			return mods
+		}
+	}
+	if modality, err := domain.ParseModality(primary); err == nil {
+		return []domain.Modality{modality}
+	}
+	return nil
+}
+
+// SyncedModel is one upstream entry with the modalities the provider exposed.
+type SyncedModel struct {
+	ModelID    string
+	Modalities []domain.Modality
+}
+
 // UpsertSyncedModels adds upstream models that are not configured yet.
-func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, modelIDs []string) (int, error) {
+func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel) (int, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("store: sync models: %w", err)
@@ -109,8 +154,8 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 	defer tx.Rollback()
 
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO models (provider_id, model_id, modality, is_enabled)
-		VALUES (?, ?, 'chat', 1)
+		INSERT INTO models (provider_id, model_id, modality, modalities_json, is_enabled)
+		VALUES (?, ?, ?, ?, 1)
 		ON CONFLICT(provider_id, model_id) DO NOTHING
 	`)
 	if err != nil {
@@ -119,12 +164,23 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 	defer stmt.Close()
 
 	added := 0
-	for _, modelID := range modelIDs {
-		modelID = strings.TrimSpace(modelID)
+	for _, model := range models {
+		modelID := strings.TrimSpace(model.ModelID)
 		if modelID == "" {
 			continue
 		}
-		result, err := stmt.ExecContext(ctx, providerID, modelID)
+		normalized, err := domain.NormalizeModalities(model.Modalities)
+		if err != nil {
+			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
+		}
+		if len(normalized) == 0 {
+			normalized = []domain.Modality{domain.ModalityChat}
+		}
+		encoded, err := domain.EncodeModalities(normalized)
+		if err != nil {
+			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
+		}
+		result, err := stmt.ExecContext(ctx, providerID, modelID, string(normalized[0]), encoded)
 		if err != nil {
 			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}

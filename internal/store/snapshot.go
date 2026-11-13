@@ -100,7 +100,7 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 
 func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT m.id, m.provider_id, m.model_id, m.alias, m.modality,
+		SELECT m.id, m.provider_id, m.model_id, m.alias, m.modality, m.modalities_json,
 		       m.input_price, m.output_price, m.currency, m.context_length
 		FROM models m
 		JOIN providers p ON p.id = m.provider_id
@@ -114,12 +114,13 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 	var models []domain.Model
 	for rows.Next() {
 		var (
-			m       domain.Model
-			alias   sql.NullString
-			modStr  string
-			context sql.NullInt64
+			m        domain.Model
+			alias    sql.NullString
+			modStr   string
+			modsJSON sql.NullString
+			context  sql.NullInt64
 		)
-		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr,
+		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr, &modsJSON,
 			&m.InputPrice, &m.OutputPrice, &m.Currency, &context); err != nil {
 			return nil, fmt.Errorf("store: scan model: %w", err)
 		}
@@ -128,6 +129,7 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 			return nil, fmt.Errorf("store: model %d: %w", m.ID, err)
 		}
 		m.Modality = modality
+		m.Modalities = modelModalities(modStr, modsJSON)
 		m.Alias = alias.String
 		m.ContextLength = int(context.Int64)
 		models = append(models, m)

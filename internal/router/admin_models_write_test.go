@@ -58,7 +58,7 @@ func TestAdminModelCRUDSyncsFromTheUpstream(t *testing.T) {
 			t.Errorf("sync auth = %q", got)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"data":[{"id":"gpt-4o"},{"id":"gpt-4.1"}]}`))
+		w.Write([]byte(`{"data":[{"id":"gpt-4o"},{"id":"gpt-4.1","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}`))
 	}))
 	defer upstream.Close()
 
@@ -78,7 +78,7 @@ func TestAdminModelCRUDSyncsFromTheUpstream(t *testing.T) {
 	}
 
 	status, body = adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers/1/models", `{
-		"model_id":"gpt-4.1-mini","modality":"chat","currency":"USD","enabled":true
+		"model_id":"gpt-4.1-mini","modality":"chat","modalities":["chat","image"],"currency":"USD","enabled":true
 	}`, cookie)
 	if status != http.StatusCreated {
 		t.Fatalf("create model = %d %s", status, body)
@@ -91,14 +91,14 @@ func TestAdminModelCRUDSyncsFromTheUpstream(t *testing.T) {
 	}
 
 	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/providers/1/models/"+strconv.FormatInt(created.ID, 10), `{
-		"model_id":"gpt-4.1-mini","alias":"mini","modality":"chat","currency":"USD","enabled":false
+		"model_id":"gpt-4.1-mini","alias":"mini","modality":"chat","modalities":["chat"],"currency":"USD","enabled":false
 	}`, cookie)
 	if status != http.StatusOK {
 		t.Fatalf("update model = %d %s", status, body)
 	}
 
 	_, providersBody := adminGet(t, srv, "/admin/providers")
-	if !strings.Contains(providersBody, `"Alias":"mini"`) || !strings.Contains(providersBody, `"ModelID":"gpt-4.1"`) {
+	if !strings.Contains(providersBody, `"Alias":"mini"`) || !strings.Contains(providersBody, `"ModelID":"gpt-4.1"`) || !strings.Contains(providersBody, `"Modalities":["chat","image"]`) {
 		t.Errorf("models after sync/update = %s", providersBody)
 	}
 

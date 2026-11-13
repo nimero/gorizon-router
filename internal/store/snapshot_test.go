@@ -41,7 +41,7 @@ func TestLoadSnapshot(t *testing.T) {
 	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled, key_rotation_strategy) VALUES (1, 'ds', 'openai', 'https://ds', 1, 'failover')`)
 	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, is_enabled) VALUES (2, 'off', 'openai', 'https://off', 0)`)
 
-	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, alias, modality, context_length) VALUES (1, 1, 'deepseek-chat', 'cheap-chat', 'chat', 64000)`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, alias, modality, modalities_json, context_length) VALUES (1, 1, 'deepseek-chat', 'cheap-chat', 'chat', '["chat","image"]', 64000)`)
 	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (2, 1, 'disabled-model', 'chat')`)
 	exec(t, conn, `UPDATE models SET is_enabled = 0 WHERE id = 2`)
 	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (3, 2, 'model-of-disabled-provider', 'chat')`)
@@ -75,6 +75,9 @@ func TestLoadSnapshot(t *testing.T) {
 	m := models[0]
 	if m.Alias != "cheap-chat" || m.ContextLength != 64000 || m.Modality != domain.ModalityChat {
 		t.Errorf("model = %+v", m)
+	}
+	if len(m.Modalities) != 2 || m.Modalities[0] != domain.ModalityChat || m.Modalities[1] != domain.ModalityImage {
+		t.Errorf("modalities = %v", m.Modalities)
 	}
 
 	appKey, ok := c.ClientKey("hash-app")
