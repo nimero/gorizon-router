@@ -36,10 +36,13 @@ func seedLog(t *testing.T, conn *sql.DB, createdAt int64, keyID int64, model str
 
 func TestQueryLogsFiltersByProviderKey(t *testing.T) {
 	conn := logDB(t)
+	if _, err := conn.Exec(`INSERT INTO providers (id, name, type, base_url) VALUES (7, 'openai', 'openai', 'https://x')`); err != nil {
+		t.Fatalf("seed provider: %v", err)
+	}
 	if _, err := conn.Exec(`
-		INSERT INTO request_logs (created_at, provider_key_id, model_requested, model_used,
+		INSERT INTO request_logs (created_at, provider_id, provider_key_id, model_requested, model_used,
 			modality, status_code, duration_ms)
-		VALUES (100, 42, 'a', 'a', 'chat', 200, 5)
+		VALUES (100, 7, 42, 'a', 'a', 'chat', 200, 5)
 	`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -55,8 +58,8 @@ func TestQueryLogsFiltersByProviderKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("QueryLogs: %v", err)
 	}
-	if len(rows) != 1 || rows[0].ProviderKeyID != 42 {
-		t.Errorf("rows = %+v, want only provider key 42", rows)
+	if len(rows) != 1 || rows[0].ProviderKeyID != 42 || rows[0].ProviderName != "openai" {
+		t.Errorf("rows = %+v, want provider key 42 with its provider name", rows)
 	}
 }
 
@@ -74,6 +77,9 @@ func TestQueryLogsNewestFirstWithFilters(t *testing.T) {
 	}
 	if len(all) != 3 || all[0].CreatedAt.Unix() != 300 || all[2].CreatedAt.Unix() != 100 {
 		t.Errorf("order = %+v, want newest first", all)
+	}
+	if all[0].ID == 0 || all[1].ID == 0 || all[2].ID == 0 {
+		t.Errorf("ids = %+v, want stored request ids", all)
 	}
 
 	byKey, _ := store.QueryLogs(ctx, conn, store.LogFilter{ClientKeyID: 1})

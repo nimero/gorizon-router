@@ -13,10 +13,12 @@ import (
 
 // Event is one finished request as the admin UI sees it.
 type Event struct {
+	ID               int64
 	CreatedAt        time.Time
 	ClientKeyID      int64
 	ClientKeyName    string
 	ProviderID       int64
+	ProviderName     string
 	ProviderKeyID    int64
 	ProviderKeyName  string
 	ModelRequested   string

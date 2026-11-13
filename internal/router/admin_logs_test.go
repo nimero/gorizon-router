@@ -62,6 +62,7 @@ func TestAdminLogsHistoryRequiresSessionAndFilters(t *testing.T) {
 
 	var payload struct {
 		Data []struct {
+			ID             int64  `json:"ID"`
 			ModelRequested string `json:"ModelRequested"`
 			CacheHit       bool   `json:"CacheHit"`
 		} `json:"data"`
@@ -69,8 +70,8 @@ func TestAdminLogsHistoryRequiresSessionAndFilters(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(payload.Data) != 1 || payload.Data[0].ModelRequested != "chat-model" || !payload.Data[0].CacheHit {
-		t.Errorf("history = %+v, want the cached chat-model row", payload.Data)
+	if len(payload.Data) != 1 || payload.Data[0].ID == 0 || payload.Data[0].ModelRequested != "chat-model" || !payload.Data[0].CacheHit {
+		t.Errorf("history = %+v, want the cached chat-model row with an id", payload.Data)
 	}
 
 	filteredReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/admin/logs?status=500", nil)

@@ -25,32 +25,35 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		filter.Limit = 100
 	}
 	query := `
-		SELECT created_at, client_key_id, client_key_name, provider_id, provider_key_id,
-		       provider_key_name, model_requested, model_used, modality, status_code,
-		       is_cache_hit, ttft_ms, duration_ms, prompt_tokens, completion_tokens,
-		       saved_tokens, cost_in_base_currency, proxy_used, error_message
-		FROM request_logs WHERE 1 = 1`
+		SELECT l.id, l.created_at, l.client_key_id, l.client_key_name, l.provider_id,
+		       COALESCE(p.name, ''), l.provider_key_id, l.provider_key_name,
+		       l.model_requested, l.model_used, l.modality, l.status_code,
+		       l.is_cache_hit, l.ttft_ms, l.duration_ms, l.prompt_tokens, l.completion_tokens,
+		       l.saved_tokens, l.cost_in_base_currency, l.proxy_used, l.error_message
+		FROM request_logs l
+		LEFT JOIN providers p ON p.id = l.provider_id
+		WHERE 1 = 1`
 	args := []any{}
 	if filter.ClientKeyID != 0 {
-		query += ` AND client_key_id = ?`
+		query += ` AND l.client_key_id = ?`
 		args = append(args, filter.ClientKeyID)
 	}
 	if filter.ProviderKeyID != 0 {
-		query += ` AND provider_key_id = ?`
+		query += ` AND l.provider_key_id = ?`
 		args = append(args, filter.ProviderKeyID)
 	}
 	if filter.Model != "" {
-		query += ` AND model_requested = ?`
+		query += ` AND l.model_requested = ?`
 		args = append(args, filter.Model)
 	}
 	if filter.Status != 0 {
-		query += ` AND status_code = ?`
+		query += ` AND l.status_code = ?`
 		args = append(args, filter.Status)
 	}
 	if filter.CacheOnly {
-		query += ` AND is_cache_hit = 1`
+		query += ` AND l.is_cache_hit = 1`
 	}
-	query += ` ORDER BY created_at DESC, id DESC LIMIT ?`
+	query += ` ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
 	args = append(args, filter.Limit)
 
 	rows, err := conn.QueryContext(ctx, query, args...)
@@ -62,31 +65,34 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 	var events []requestlog.Event
 	for rows.Next() {
 		var (
-			event         requestlog.Event
-			createdAt     int64
-			clientKeyID   sql.NullInt64
-			clientKeyName sql.NullString
-			providerID    sql.NullInt64
-			providerKeyID sql.NullInt64
-			providerName  sql.NullString
-			modelUsed     string
-			ttft          sql.NullInt64
-			proxyUsed     sql.NullString
-			errorMessage  sql.NullString
-			cacheHit      int
+			event           requestlog.Event
+			createdAt       int64
+			clientKeyID     sql.NullInt64
+			clientKeyName   sql.NullString
+			providerID      sql.NullInt64
+			providerName    string
+			providerKeyID   sql.NullInt64
+			providerKeyName sql.NullString
+			modelUsed       string
+			ttft            sql.NullInt64
+			proxyUsed       sql.NullString
+			errorMessage    sql.NullString
+			cacheHit        int
 		)
-		if err := rows.Scan(&createdAt, &clientKeyID, &clientKeyName, &providerID, &providerKeyID,
-			&providerName, &event.ModelRequested, &modelUsed, &event.Modality, &event.StatusCode,
-			&cacheHit, &ttft, &event.DurationMs, &event.PromptTokens, &event.CompletionTokens,
-			&event.SavedTokens, &event.Cost, &proxyUsed, &errorMessage); err != nil {
+		if err := rows.Scan(&event.ID, &createdAt, &clientKeyID, &clientKeyName, &providerID,
+			&providerName, &providerKeyID, &providerKeyName, &event.ModelRequested, &modelUsed,
+			&event.Modality, &event.StatusCode, &cacheHit, &ttft, &event.DurationMs,
+			&event.PromptTokens, &event.CompletionTokens, &event.SavedTokens, &event.Cost,
+			&proxyUsed, &errorMessage); err != nil {
 			return nil, fmt.Errorf("store: scan log: %w", err)
 		}
 		event.CreatedAt = time.Unix(createdAt, 0).UTC()
 		event.ClientKeyID = clientKeyID.Int64
 		event.ClientKeyName = clientKeyName.String
 		event.ProviderID = providerID.Int64
+		event.ProviderName = providerName
 		event.ProviderKeyID = providerKeyID.Int64
-		event.ProviderKeyName = providerName.String
+		event.ProviderKeyName = providerKeyName.String
 		event.ModelUsed = modelUsed
 		event.CacheHit = cacheHit == 1
 		event.TTFTms = ttft.Int64

@@ -26,6 +26,7 @@ func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *d
 	}
 	if d != nil {
 		event.ProviderID = d.provider.ID
+		event.ProviderName = d.provider.Name
 		event.ProviderKeyID = d.key.ID
 		event.ProviderKeyName = d.key.Name
 		event.ModelUsed = d.model.PublicID()
