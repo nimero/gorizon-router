@@ -101,7 +101,7 @@
       'providers.noModels': 'No models configured for this provider.',
       'models.model': 'MODEL',
       'models.alias': 'ALIAS',
-      'models.modality': 'MODALITY',
+      'models.modality': 'MODALITIES',
       'models.input': 'INPUT',
       'models.output': 'OUTPUT',
       'models.context': 'CONTEXT',
@@ -239,7 +239,15 @@
       'providers.addModel': '[ + MODEL ]',
       'providers.modelId': 'MODEL ID',
       'providers.modelAlias': 'ALIAS',
-      'providers.modelModality': 'MODALITY',
+      'providers.modelModality': 'MODALITIES',
+      'providers.modalityRequired': 'Select at least one modality.',
+      'modalities.chat': 'CHAT',
+      'modalities.embedding': 'EMBEDDING',
+      'modalities.tts': 'TTS',
+      'modalities.stt': 'STT',
+      'modalities.image': 'IMAGE',
+      'modalities.video': 'VIDEO',
+      'modalities.rerank': 'RERANK',
       'providers.modelInput': 'INPUT / 1M',
       'providers.modelOutput': 'OUTPUT / 1M',
       'providers.modelCurrency': 'CURRENCY',
@@ -454,7 +462,7 @@
       'providers.noModels': 'У провайдера нет моделей.',
       'models.model': 'МОДЕЛЬ',
       'models.alias': 'АЛИАС',
-      'models.modality': 'МОДАЛЬНОСТЬ',
+      'models.modality': 'МОДАЛЬНОСТИ',
       'models.input': 'ВХОД',
       'models.output': 'ВЫХОД',
       'models.context': 'КОНТЕКСТ',
@@ -592,7 +600,15 @@
       'providers.addModel': '[ + МОДЕЛЬ ]',
       'providers.modelId': 'ID МОДЕЛИ',
       'providers.modelAlias': 'АЛИАС',
-      'providers.modelModality': 'МОДАЛЬНОСТЬ',
+      'providers.modelModality': 'МОДАЛЬНОСТИ',
+      'providers.modalityRequired': 'Выберите хотя бы одну модальность.',
+      'modalities.chat': 'ЧАТ',
+      'modalities.embedding': 'ЭМБЕДДИНГ',
+      'modalities.tts': 'TTS',
+      'modalities.stt': 'STT',
+      'modalities.image': 'ИЗОБРАЖЕНИЯ',
+      'modalities.video': 'ВИДЕО',
+      'modalities.rerank': 'РЕРАНК',
       'providers.modelInput': 'ВХОД / 1M',
       'providers.modelOutput': 'ВЫХОД / 1M',
       'providers.modelCurrency': 'ВАЛЮТА',
@@ -1616,6 +1632,51 @@
     }
   }
 
+  const modalityOrder = ['chat', 'embedding', 'tts', 'stt', 'image', 'video', 'rerank']
+  const modalityLabels = {
+    chat: 'modalities.chat',
+    embedding: 'modalities.embedding',
+    tts: 'modalities.tts',
+    stt: 'modalities.stt',
+    image: 'modalities.image',
+    video: 'modalities.video',
+    rerank: 'modalities.rerank',
+  }
+  const modalityPaths = {
+    chat: '<path d="M2.5 3.5h11v7h-5.5L4.5 13v-2.5h-2z"/>',
+    embedding: '<circle cx="4" cy="8" r="1.5"/><circle cx="12" cy="4" r="1.5"/><circle cx="12" cy="12" r="1.5"/><path d="m5.3 7.4 5.4-2.8M5.3 8.6l5.4 2.8"/>',
+    tts: '<path d="M3 6h2l3-2.5v9L5 10H3z"/><path d="M10.5 5.5a4 4 0 0 1 0 5"/><path d="M12.5 3.5a7 7 0 0 1 0 9"/>',
+    stt: '<rect x="6" y="2.5" width="4" height="7"/><path d="M3.5 8a4.5 4.5 0 0 0 9 0M8 12.5v2M6 14.5h4"/>',
+    image: '<rect x="2.5" y="3.5" width="11" height="9"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12 6.5 8l2 2 2-1.5 2.5 2"/>',
+    video: '<rect x="2.5" y="4" width="11" height="8"/><path d="m7 6 3 2-3 2z"/>',
+    rerank: '<path d="M3 4h10M3 8h7M3 12h4"/><path d="m12 6 2 2-2 2"/>',
+  }
+
+  function modelModalities(model) {
+    if (model && Array.isArray(model.Modalities) && model.Modalities.length) return model.Modalities
+    return model && model.Modality ? [model.Modality] : ['chat']
+  }
+
+  function modalityLabel(name) {
+    return t(modalityLabels[name] || 'modalities.chat')
+  }
+
+  function modalityIcon(name) {
+    const label = modalityLabel(name)
+    const wrap = el('span', 'modality-icon modality-' + name)
+    wrap.title = label
+    wrap.setAttribute('role', 'img')
+    wrap.setAttribute('aria-label', label)
+    wrap.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">' + (modalityPaths[name] || modalityPaths.chat) + '</svg>'
+    return wrap
+  }
+
+  function modalityIcons(modalities) {
+    const wrap = el('div', 'modality-icons')
+    for (const name of modalities) wrap.append(modalityIcon(name))
+    return wrap
+  }
+
   function renderModels(provider) {
     const details = el('details', 'models-toggle')
     details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
@@ -1676,7 +1737,7 @@
       row.append(
         cell(model.ModelID),
         cellNode(alias),
-        cell(model.Modality),
+        cellNode(modalityIcons(modelModalities(model))),
         cell(model.InputPrice + ' ' + model.Currency),
         cell(model.OutputPrice + ' ' + model.Currency),
         cell(model.ContextLength || '-'),
@@ -1696,6 +1757,7 @@
       model_id: model.ModelID,
       alias: model.Alias,
       modality: model.Modality,
+      modalities: modelModalities(model),
       input_price: model.InputPrice,
       output_price: model.OutputPrice,
       currency: model.Currency,
@@ -1722,15 +1784,17 @@
       const form = el('div', 'form-grid')
       const modelID = makeInput('text', model ? model.ModelID : '')
       const alias = makeInput('text', model ? model.Alias : '')
-      const modality = makeSelect([
-        { value: 'chat', label: 'CHAT' },
-        { value: 'embedding', label: 'EMBEDDING' },
-        { value: 'tts', label: 'TTS' },
-        { value: 'stt', label: 'STT' },
-        { value: 'image', label: 'IMAGE' },
-        { value: 'video', label: 'VIDEO' },
-        { value: 'rerank', label: 'RERANK' },
-      ], model ? model.Modality : 'chat')
+      const selectedModalities = new Set(modelModalities(model))
+      const modalities = el('div', 'modality-grid')
+      for (const name of modalityOrder) {
+        const option = el('label', 'modality-option')
+        const box = el('input')
+        box.type = 'checkbox'
+        box.value = name
+        box.checked = selectedModalities.has(name)
+        option.append(box, modalityIcon(name), el('span', 'modality-option-label', modalityLabel(name)))
+        modalities.append(option)
+      }
       const inputPrice = makeInput('number', model ? model.InputPrice : '0')
       const outputPrice = makeInput('number', model ? model.OutputPrice : '0')
       const currency = makeInput('text', model ? model.Currency : 'USD')
@@ -1739,7 +1803,7 @@
       form.append(
         formField(t('providers.modelId'), modelID),
         formField(t('providers.modelAlias'), alias),
-        formField(t('providers.modelModality'), modality),
+        formField(t('providers.modelModality'), modalities, true),
         formField(t('providers.modelInput'), inputPrice),
         formField(t('providers.modelOutput'), outputPrice),
         formField(t('providers.modelCurrency'), currency),
@@ -1754,11 +1818,20 @@
       const save = el('button', 'btn accent', t('common.save'))
       save.type = 'button'
       save.addEventListener('click', async () => {
+        const chosen = modalityOrder.filter((name) => {
+          const box = modalities.querySelector('input[value="' + name + '"]')
+          return box && box.checked
+        })
+        if (!chosen.length) {
+          showDrawerError(t('providers.modalityRequired'))
+          return
+        }
         save.disabled = true
         const payload = {
           model_id: modelID.value.trim(),
           alias: alias.value.trim(),
-          modality: modality.value,
+          modality: chosen[0],
+          modalities: chosen,
           input_price: Number(inputPrice.value) || 0,
           output_price: Number(outputPrice.value) || 0,
           currency: currency.value.trim().toUpperCase() || 'USD',

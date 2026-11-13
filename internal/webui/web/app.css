@@ -149,7 +149,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 
 .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 .chip {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 24px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 24px;
   font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase;
   border: 1.5px solid var(--border-color); padding: 3px 6px; background: var(--bg-main); text-align: center;
 }
@@ -257,6 +257,22 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
   font-family: var(--mono); font-size: 10px; padding: 3px 5px; min-height: 24px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
 }
+.modality-icons { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.modality-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; color: var(--text-muted);
+  border: 1.5px solid var(--border-color); background: var(--bg-main);
+}
+.modality-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.modality-option {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; cursor: pointer;
+  border: 1.5px solid var(--border-color); background: var(--bg-main);
+  font-family: var(--mono); font-size: 11px;
+}
+.form-field .modality-option { color: var(--text-main); font-size: 11px; letter-spacing: 0; text-transform: uppercase; }
+.modality-option:hover { border-color: var(--accent); }
+.modality-option input { accent-color: var(--accent); }
+.modality-option .modality-icon { width: 16px; height: 16px; border: 0; background: transparent; color: var(--text-main); }
 .model-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-top: 1.5px solid var(--border-color); flex-wrap: wrap; }
 .model-head .chips { justify-content: flex-start; }
 
@@ -421,6 +437,7 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
   .search { flex: 1 1 100%; min-width: 0; }
   .form-grid { grid-template-columns: 1fr; }
   .drawer { width: 100%; border-left: 0; box-shadow: none; }
+  .modality-grid { grid-template-columns: 1fr; }
   .combo-step .step-row { grid-template-columns: 1fr; }
 }
 
