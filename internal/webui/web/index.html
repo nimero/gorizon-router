@@ -17,7 +17,6 @@
       <input id="password" type="password" autocomplete="current-password" required>
       <button type="submit" class="btn accent" data-i18n="auth.signIn">SIGN IN</button>
       <p id="login-error" class="error" role="alert" hidden>INVALID PASSWORD</p>
-      <p class="hint" data-i18n="auth.hint">Credentials live in settings: admin_password_hash, admin_jwt_secret.</p>
     </form>
   </section>
 
@@ -51,21 +50,20 @@
         <section id="overview" class="section">
           <h1 data-i18n="overview.title">OVERVIEW &amp; QUOTAS</h1>
           <div class="cards">
-            <article class="card"><h2 data-i18n="overview.modelsCache">MODELS CACHE</h2><p id="card-models" class="metric mono">0</p><p class="note" data-i18n="overview.modelsCacheNote">Loaded from the in-memory snapshot.</p></article>
-            <article class="card"><h2 data-i18n="overview.combos">COMBOS</h2><p id="card-combos" class="metric mono">0</p><p class="note" data-i18n="overview.combosNote">Virtual models routed across providers.</p></article>
-            <article class="card"><h2 data-i18n="overview.activeProxies">ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p><p class="note" data-i18n="overview.activeProxiesNote">Live TCP health checks, not configured rows.</p></article>
-            <article class="card"><h2 data-i18n="overview.processRss">PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note" data-i18n="overview.processRssNote">Go process memory, live.</p></article>
+            <article class="card"><h2 data-i18n="overview.modelsCache">MODELS CACHE</h2><p id="card-models" class="metric mono">0</p></article>
+            <article class="card"><h2 data-i18n="overview.combos">COMBOS</h2><p id="card-combos" class="metric mono">0</p></article>
+            <article class="card"><h2 data-i18n="overview.activeProxies">ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p></article>
+            <article class="card"><h2 data-i18n="overview.processRss">PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p></article>
           </div>
           <div class="section-head">
-            <h2 data-i18n="overview.quotasTitle">RUNTIME QUOTAS</h2>
-            <span class="note" data-i18n="overview.quotasNote">Rolling windows and upstream readings from memory. Values reset on restart.</span>
+            <h2 data-i18n="overview.quotasTitle">PROVIDER QUOTAS</h2>
             <button id="quotas-refresh" class="btn" type="button" data-i18n="common.refresh">REFRESH</button>
           </div>
-          <p id="quotas-loading" class="empty" data-i18n="overview.quotasLoading" hidden>Loading runtime quotas...</p>
-          <p id="quotas-error" class="empty error-state" data-i18n="overview.quotasError" hidden>Could not load runtime quotas. Check the router logs and refresh again.</p>
-          <p id="quotas-empty" class="empty" data-i18n="overview.quotasEmpty" hidden>No provider keys configured. Add a key to see its quota window here.</p>
+          <p id="quotas-loading" class="empty" data-i18n="overview.quotasLoading" hidden>Loading quotas...</p>
+          <p id="quotas-error" class="empty error-state" data-i18n="overview.quotasError" hidden>Could not load quotas. Try again.</p>
+          <p id="quotas-empty" class="empty" data-i18n="overview.quotasEmpty" hidden>No quota data. Add a provider key.</p>
           <div id="quotas-list" class="quota-grid" hidden></div>
-          <p id="overview-error" class="empty error-state" data-i18n="overview.telemetryError" hidden>Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.</p>
+          <p id="overview-error" class="empty error-state" data-i18n="overview.telemetryError" hidden>Telemetry unavailable. Retrying every 5 seconds.</p>
         </section>
 
         <section id="logs" class="section" hidden>
@@ -75,8 +73,6 @@
               <button id="tab-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.live">LIVE</button>
               <button id="tab-history" class="btn tab" type="button" aria-pressed="false" data-i18n="logs.history">HISTORY</button>
             </div>
-            <span id="live-note" class="note" data-i18n="logs.liveNote">Newest first. The stream keeps the last 200 rows in this view.</span>
-            <span id="history-note" class="note" data-i18n="logs.historyNote" hidden>Newest first from request_logs. Retention: 7 days.</span>
           </div>
 
           <div id="live-view">
@@ -112,7 +108,7 @@
               <button id="history-reset" type="reset" class="btn" data-i18n="common.reset">RESET</button>
             </form>
             <p id="history-loading" class="empty" data-i18n="logs.historyLoading" hidden>Loading request history...</p>
-            <p id="history-error" class="empty error-state" data-i18n="logs.historyError" hidden>Could not load request history. Check the router logs and apply again.</p>
+            <p id="history-error" class="empty error-state" data-i18n="logs.historyError" hidden>Could not load history. Try again.</p>
             <div id="history-table" class="table-wrap">
               <table class="grid mono logs">
                 <thead>
@@ -125,7 +121,7 @@
                 <tbody id="history-rows"></tbody>
               </table>
             </div>
-            <p id="history-empty" class="empty" data-i18n="logs.historyEmpty">No logs yet. Requests appear here after the writer flushes them.</p>
+            <p id="history-empty" class="empty" data-i18n="logs.historyEmpty">No requests yet. They will appear after the first call.</p>
           </div>
         </section>
 
@@ -133,7 +129,6 @@
           <div class="section-head">
             <div class="section-title">
               <h1 data-i18n="providers.title">PROVIDERS &amp; KEYS</h1>
-              <span class="note" data-i18n="providers.note">Read-only view. Key reset is live; full CRUD comes next.</span>
             </div>
             <div class="action-tools">
               <input id="providers-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
@@ -141,8 +136,8 @@
             </div>
           </div>
           <p id="providers-loading" class="empty" data-i18n="providers.loading" hidden>Loading providers and key pools...</p>
-          <p id="providers-error" class="empty error-state" data-i18n="providers.error" hidden>Could not load providers. Check the router logs and open the section again.</p>
-          <p id="providers-empty" class="empty" data-i18n="providers.empty" hidden>No providers configured. Add rows to the providers table to see them here.</p>
+          <p id="providers-error" class="empty error-state" data-i18n="providers.error" hidden>Could not load providers. Try again.</p>
+          <p id="providers-empty" class="empty" data-i18n="providers.empty" hidden>No providers configured. Add one to get started.</p>
           <div id="providers-list" class="stack" hidden></div>
         </section>
 
@@ -150,7 +145,6 @@
           <div class="section-head">
             <div class="section-title">
               <h1 data-i18n="combos.title">SMART COMBOS</h1>
-              <span class="note" data-i18n="combos.note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
             </div>
             <div class="action-tools">
               <input id="combos-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
@@ -158,8 +152,8 @@
             </div>
           </div>
           <p id="combos-loading" class="empty" data-i18n="combos.loading" hidden>Loading combo pipelines...</p>
-          <p id="combos-error" class="empty error-state" data-i18n="combos.error" hidden>Could not load combos. Check the router logs and open the section again.</p>
-          <p id="combos-empty" class="empty" data-i18n="combos.empty" hidden>No combos configured. Create a combo row to route one model across providers.</p>
+          <p id="combos-error" class="empty error-state" data-i18n="combos.error" hidden>Could not load combos. Try again.</p>
+          <p id="combos-empty" class="empty" data-i18n="combos.empty" hidden>No combos configured. Create one to route across providers.</p>
           <div id="combos-list" class="stack" hidden></div>
         </section>
 
@@ -167,7 +161,6 @@
           <div class="section-head">
             <div class="section-title">
               <h1 data-i18n="clientKeys.title">CLIENT KEYS</h1>
-              <span class="note" data-i18n="clientKeys.note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
             </div>
             <div class="action-tools">
               <input id="client-keys-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
@@ -175,7 +168,7 @@
             </div>
           </div>
           <p id="client-keys-loading" class="empty" data-i18n="clientKeys.loading" hidden>Loading client keys...</p>
-          <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Check the router logs and open the section again.</p>
+          <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Try again.</p>
           <p id="client-keys-empty" class="empty" data-i18n="clientKeys.empty" hidden>No client keys configured. Create one to let a client call the router.</p>
           <div id="client-keys-table" class="table-wrap" hidden>
             <table class="grid mono compact">
@@ -195,7 +188,6 @@
           <div class="section-head">
             <div class="section-title">
               <h1 data-i18n="proxies.title">PROXY POOLS</h1>
-              <span class="note" data-i18n="proxies.note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
             </div>
             <div class="action-tools">
               <input id="proxies-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
@@ -203,7 +195,7 @@
             </div>
           </div>
           <p id="proxies-loading" class="empty" data-i18n="proxies.loading" hidden>Loading proxy pools...</p>
-          <p id="proxies-error" class="empty error-state" data-i18n="proxies.error" hidden>Could not load proxy pools. Check the router logs and open the section again.</p>
+          <p id="proxies-error" class="empty error-state" data-i18n="proxies.error" hidden>Could not load proxy pools. Try again.</p>
           <p id="proxies-empty" class="empty" data-i18n="proxies.empty" hidden>No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.</p>
           <div id="proxies-list" class="stack" hidden></div>
         </section>
@@ -212,7 +204,6 @@
           <div class="section-head">
             <div class="section-title">
               <h1 data-i18n="settings.title">SETTINGS</h1>
-              <span class="note" data-i18n="settings.note">Secrets are redacted on the server before they reach this page.</span>
             </div>
             <div class="action-tools">
               <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
@@ -224,7 +215,6 @@
             <div class="panel-head">
               <div>
                 <h2 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h2>
-                <p class="note" data-i18n="settings.languageNote">Stored in settings["ui_language"] and applied to every admin session.</p>
               </div>
               <div class="chips">
                 <button class="btn lang" data-lang="en" type="button" aria-pressed="false">ENGLISH</button>
@@ -234,8 +224,8 @@
             <p id="language-status" class="note language-status" hidden></p>
           </div>
           <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
-          <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Check the router logs and open the section again.</p>
-          <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings rows yet. Admin login and currency stay disabled until configured.</p>
+          <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
+          <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
           <div id="settings-table" class="table-wrap" hidden>
             <table class="grid mono compact">
               <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>

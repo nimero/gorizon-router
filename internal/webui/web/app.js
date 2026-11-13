@@ -9,8 +9,7 @@
       'auth.invalid': 'INVALID PASSWORD',
       'auth.tooMany': 'TOO MANY ATTEMPTS. WAIT AND RETRY.',
       'auth.disabled': 'ADMIN LOGIN IS DISABLED IN SETTINGS',
-      'auth.requestFailed': 'LOGIN REQUEST FAILED. CHECK THE ROUTER AND RETRY.',
-      'auth.hint': 'Credentials live in settings: admin_password_hash, admin_jwt_secret.',
+      'auth.requestFailed': 'Could not sign in. Try again.',
       'top.stream': 'STREAM',
       'top.proxies': 'PROXIES',
       'top.models': 'MODELS',
@@ -36,7 +35,6 @@
       'common.unlimited': 'UNLIMITED',
       'common.actions': 'ACTIONS',
       'common.status': 'STATUS',
-      'common.runtime': 'RUNTIME',
       'status.active': 'ACTIVE [OK]',
       'status.cooldown': 'COOLDOWN [429]',
       'status.exhausted': 'EXHAUSTED [DEAD]',
@@ -53,24 +51,17 @@
       'reset.monthly': 'MONTHLY',
       'overview.title': 'OVERVIEW & QUOTAS',
       'overview.modelsCache': 'MODELS CACHE',
-      'overview.modelsCacheNote': 'Loaded from the in-memory snapshot.',
       'overview.combos': 'COMBOS',
-      'overview.combosNote': 'Virtual models routed across providers.',
       'overview.activeProxies': 'ACTIVE PROXIES',
-      'overview.activeProxiesNote': 'Live TCP health checks, not configured rows.',
       'overview.processRss': 'PROCESS RSS',
-      'overview.processRssNote': 'Go process memory, live.',
-      'overview.quotasTitle': 'RUNTIME QUOTAS',
-      'overview.quotasNote': 'Rolling windows and upstream readings from memory. Values reset on restart.',
-      'overview.quotasLoading': 'Loading runtime quotas...',
-      'overview.quotasError': 'Could not load runtime quotas. Check the router logs and refresh again.',
-      'overview.quotasEmpty': 'No provider keys configured. Add a key to see its quota window here.',
-      'overview.telemetryError': 'Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.',
+      'overview.quotasTitle': 'PROVIDER QUOTAS',
+      'overview.quotasLoading': 'Loading quotas...',
+      'overview.quotasError': 'Could not load quotas. Try again.',
+      'overview.quotasEmpty': 'No quota data. Add a provider key.',
+      'overview.telemetryError': 'Telemetry unavailable. Retrying every 5 seconds.',
       'logs.title': 'LIVE LOGS & HISTORY',
       'logs.live': 'LIVE',
       'logs.history': 'HISTORY',
-      'logs.liveNote': 'Newest first. The stream keeps the last 200 rows in this view.',
-      'logs.historyNote': 'Newest first from request_logs. Retention: 7 days.',
       'logs.time': 'TIME',
       'logs.status': 'STATUS',
       'logs.clientKey': 'CLIENT KEY',
@@ -83,9 +74,9 @@
       'logs.cacheHit': 'CACHE HIT',
       'logs.liveEmpty': 'No requests yet. Send a request through the router to see it here.',
       'logs.historyLoading': 'Loading request history...',
-      'logs.historyError': 'Could not load request history. Check the router logs and apply again.',
-      'logs.historyEmpty': 'No logs yet. Requests appear here after the writer flushes them.',
-      'logs.historyFilteredEmpty': 'No requests match these filters. Clear one and apply again.',
+      'logs.historyError': 'Could not load history. Try again.',
+      'logs.historyEmpty': 'No requests yet. They will appear after the first call.',
+      'logs.historyFilteredEmpty': 'No requests match these filters. Clear a filter and try again.',
       'filters.model': 'MODEL',
       'filters.status': 'STATUS',
       'filters.clientKey': 'CLIENT KEY ID',
@@ -93,11 +84,9 @@
       'filters.cacheOnly': 'CACHE HIT ONLY',
       'filters.limit': 'LIMIT',
       'providers.title': 'PROVIDERS & KEYS',
-      'providers.note': 'Full CRUD for providers, keys and models. Changes apply immediately.',
       'providers.loading': 'Loading providers and key pools...',
-      'providers.error': 'Could not load providers. Check the router logs and open the section again.',
-      'providers.empty': 'No providers configured. Add rows to the providers table to see them here.',
-      'providers.strictIpLock': 'STRICT IP LOCK',
+      'providers.error': 'Could not load providers. Try again.',
+      'providers.empty': 'No providers configured. Add one to get started.',
       'providers.rotation': 'ROTATION: {value}',
       'providers.models': 'MODELS: {value}',
       'providers.pool': 'POOL: {value}',
@@ -118,15 +107,14 @@
       'models.context': 'CONTEXT',
       'models.state': 'STATE',
       'combos.title': 'SMART COMBOS',
-      'combos.note': 'Pipeline editor with ordered fallback steps. Changes apply immediately.',
       'combos.loading': 'Loading combo pipelines...',
-      'combos.error': 'Could not load combos. Check the router logs and open the section again.',
-      'combos.empty': 'No combos configured. Create a combo row to route one model across providers.',
+      'combos.error': 'Could not load combos. Try again.',
+      'combos.empty': 'No combos configured. Create one to route across providers.',
       'combos.targets': '{count} TARGET(S)',
       'combos.context': 'CONTEXT > {value}',
       'combos.long': 'LONG: {value}',
       'combos.image': 'IMAGE: {value}',
-      'combos.noTargets': 'This combo has no targets. Add targets_json rows to route it.',
+      'combos.noTargets': 'This combo has no targets. Add a step.',
       'combos.weight': 'WEIGHT {value}',
       'combos.nextOn': 'NEXT ON 5xx / TIMEOUT > 3s',
       'combos.strategy.fallback': 'FALLBACK',
@@ -135,9 +123,8 @@
       'combos.strategy.cheapest_first': 'CHEAPEST FIRST',
       'combos.strategy.conditional': 'CONDITIONAL',
       'clientKeys.title': 'CLIENT KEYS',
-      'clientKeys.note': 'Issue, edit and revoke client keys. New keys are shown once.',
       'clientKeys.loading': 'Loading client keys...',
-      'clientKeys.error': 'Could not load client keys. Check the router logs and open the section again.',
+      'clientKeys.error': 'Could not load client keys. Try again.',
       'clientKeys.empty': 'No client keys configured. Create one to let a client call the router.',
       'clientKeys.client': 'CLIENT',
       'clientKeys.limits': 'RPM / TPM',
@@ -150,13 +137,12 @@
       'clientKeys.budgetLabel': '{used} / {limit} ({percent}%)',
       'clientKeys.budgetAria': 'Budget used for {name}',
       'proxies.title': 'PROXY POOLS',
-      'proxies.note': 'Mass import proxies, edit pools and force a live TCP ping.',
       'proxies.loading': 'Loading proxy pools...',
-      'proxies.error': 'Could not load proxy pools. Check the router logs and open the section again.',
+      'proxies.error': 'Could not load proxy pools. Try again.',
       'proxies.empty': 'No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.',
       'proxies.id': 'ID',
       'proxies.protocol': 'PROTOCOL',
-      'proxies.endpoint': 'ENDPOINT',
+      'proxies.endpoint': 'ADDRESS',
       'proxies.live': 'LIVE',
       'proxies.latency': 'LATENCY',
       'proxies.lastCheck': 'LAST CHECK',
@@ -165,19 +151,17 @@
       'proxies.noHealthUrl': 'NO HEALTH CHECK URL',
       'proxies.strategy': 'STRATEGY: {value}',
       'proxies.interval': 'INTERVAL: {value}s',
-      'proxies.noProxies': 'No proxies in this pool. Add rows to the proxies table.',
+      'proxies.noProxies': 'No proxies in this pool. Import one.',
       'settings.title': 'SETTINGS',
-      'settings.note': 'Edit settings and change the admin password. Secrets stay redacted.',
       'settings.loading': 'Loading settings...',
-      'settings.error': 'Could not load settings. Check the router logs and open the section again.',
-      'settings.empty': 'No settings rows yet. Admin login and currency stay disabled until configured.',
+      'settings.error': 'Could not load settings. Try again.',
+      'settings.empty': 'No settings yet. Add the first one to configure the router.',
       'settings.key': 'KEY',
       'settings.value': 'VALUE',
       'settings.redacted': '[redacted]',
       'settings.languageTitle': 'INTERFACE LANGUAGE',
-      'settings.languageNote': 'Stored in settings["ui_language"] and applied to every admin session.',
       'settings.languageSaved': 'Language saved.',
-      'settings.languageError': 'Could not save the language. Check the router logs.',
+      'settings.languageError': 'Could not save the language. Try again.',
       'quotas.requests': 'REQUESTS',
       'quotas.tokens': 'TOKENS',
       'quotas.windowResets': 'WINDOW RESETS IN {value}',
@@ -213,7 +197,7 @@
       'common.done': 'DONE',
       'common.working': 'WORKING...',
       'common.saved': 'Saved.',
-      'common.failed': 'The request failed. Check the router logs.',
+      'common.failed': 'The request failed. Try again.',
       'common.none': 'NONE',
       'common.all': 'ALL',
       'common.optional': 'OPTIONAL',
@@ -235,9 +219,8 @@
       'providers.enabledLabel': 'ENABLED',
       'providers.autoSync': 'AUTO SYNC MODELS',
       'providers.apiKeys': 'API KEYS, ONE PER LINE',
-      'providers.apiKeysHint': 'Each non-empty line becomes a separate provider key.',
       'providers.presets': 'PRESETS',
-      'providers.presetHint': 'Presets fill the base URL and auth header. Check the upstream docs before saving.',
+      'providers.presetHint': 'Verify the connection details with the provider documentation.',
       'providers.killSwitchNeedsPool': 'Strict IP lock requires a proxy pool.',
       'providers.addKey': '[ + KEY ]',
       'providers.keyName': 'NAME',
@@ -305,7 +288,7 @@
       'clientKeys.editTitle': 'EDIT CLIENT KEY',
       'clientKeys.name': 'NAME',
       'clientKeys.allowedModels': 'ALLOWED MODELS',
-      'clientKeys.allowedModelsHint': 'Comma-separated public model names. Empty means all.',
+      'clientKeys.allowedModelsHint': 'Comma-separated model names. Leave empty to allow all.',
       'clientKeys.rpm': 'RPM LIMIT',
       'clientKeys.tpm': 'TPM LIMIT',
       'clientKeys.budgetField': 'BUDGET LIMIT',
@@ -355,7 +338,6 @@
       'settings.passwordMismatch': 'Passwords do not match.',
       'settings.passwordChanged': 'Password changed.',
       'settings.passwordWeak': 'At least 8 characters.',
-      'settings.reserved': 'Managed by a dedicated endpoint; edit it in its own panel.',
       'settings.saved': 'Setting saved.',
     },
     ru: {
@@ -365,8 +347,7 @@
       'auth.invalid': 'НЕВЕРНЫЙ ПАРОЛЬ',
       'auth.tooMany': 'СЛИШКОМ МНОГО ПОПЫТОК. ПОДОЖДИТЕ И ПОВТОРИТЕ.',
       'auth.disabled': 'ВХОД ОТКЛЮЧЕН В НАСТРОЙКАХ',
-      'auth.requestFailed': 'НЕ УДАЛОСЬ ВЫПОЛНИТЬ ВХОД. ПРОВЕРЬТЕ РОУТЕР И ПОВТОРИТЕ.',
-      'auth.hint': 'Данные входа: admin_password_hash, admin_jwt_secret.',
+      'auth.requestFailed': 'Не удалось войти. Повторите попытку.',
       'top.stream': 'ПОТОК',
       'top.proxies': 'ПРОКСИ',
       'top.models': 'МОДЕЛИ',
@@ -392,7 +373,6 @@
       'common.unlimited': 'БЕЗ ЛИМИТА',
       'common.actions': 'ДЕЙСТВИЯ',
       'common.status': 'СТАТУС',
-      'common.runtime': 'RUNTIME',
       'status.active': 'АКТИВЕН [OK]',
       'status.cooldown': 'ПАУЗА [429]',
       'status.exhausted': 'МЁРТВ [DEAD]',
@@ -409,24 +389,17 @@
       'reset.monthly': 'ЕЖЕМЕСЯЧНО',
       'overview.title': 'ОБЗОР И КВОТЫ',
       'overview.modelsCache': 'КЭШ МОДЕЛЕЙ',
-      'overview.modelsCacheNote': 'Загружен из снимка в памяти.',
       'overview.combos': 'КОМБО',
-      'overview.combosNote': 'Виртуальные модели с маршрутизацией по провайдерам.',
       'overview.activeProxies': 'АКТИВНЫЕ ПРОКСИ',
-      'overview.activeProxiesNote': 'Живые TCP-проверки, а не строки конфигурации.',
       'overview.processRss': 'ПАМЯТЬ ПРОЦЕССА',
-      'overview.processRssNote': 'Память Go-процесса в реальном времени.',
-      'overview.quotasTitle': 'КВОТЫ RUNTIME',
-      'overview.quotasNote': 'Окна и upstream из памяти. Сброс при рестарте.',
-      'overview.quotasLoading': 'Загрузка квот runtime...',
-      'overview.quotasError': 'Не удалось загрузить квоты. Проверьте логи и обновите снова.',
-      'overview.quotasEmpty': 'Нет ключей провайдеров. Добавьте ключ.',
-      'overview.telemetryError': 'Телеметрия недоступна. /admin/status не ответил; повтор через 5 секунд.',
+      'overview.quotasTitle': 'КВОТЫ ПРОВАЙДЕРОВ',
+      'overview.quotasLoading': 'Загрузка квот...',
+      'overview.quotasError': 'Не удалось загрузить квоты. Повторите попытку.',
+      'overview.quotasEmpty': 'Нет данных о квотах. Добавьте ключ провайдера.',
+      'overview.telemetryError': 'Телеметрия недоступна. Повтор через 5 секунд.',
       'logs.title': 'ЛОГИ И ИСТОРИЯ',
       'logs.live': 'ОНЛАЙН',
       'logs.history': 'ИСТОРИЯ',
-      'logs.liveNote': 'Новые сверху. В потоке последние 200 строк.',
-      'logs.historyNote': 'Новые сверху из request_logs. Хранение: 7 дней.',
       'logs.time': 'ВРЕМЯ',
       'logs.status': 'СТАТУС',
       'logs.clientKey': 'КЛИЕНТСКИЙ КЛЮЧ',
@@ -439,9 +412,9 @@
       'logs.cacheHit': 'ИЗ КЭША',
       'logs.liveEmpty': 'Запросов пока нет. Отправьте запрос через роутер.',
       'logs.historyLoading': 'Загрузка истории запросов...',
-      'logs.historyError': 'Не удалось загрузить историю. Проверьте логи и примените снова.',
-      'logs.historyEmpty': 'Логов пока нет. Запросы появятся после записи в БД.',
-      'logs.historyFilteredEmpty': 'Нет запросов по этим фильтрам. Сбросьте фильтр и примените снова.',
+      'logs.historyError': 'Не удалось загрузить историю. Повторите попытку.',
+      'logs.historyEmpty': 'Запросов пока нет. Они появятся после первого вызова.',
+      'logs.historyFilteredEmpty': 'Нет запросов по этим фильтрам. Сбросьте фильтр и повторите.',
       'filters.model': 'МОДЕЛЬ',
       'filters.status': 'СТАТУС',
       'filters.clientKey': 'ID КЛИЕНТСКОГО КЛЮЧА',
@@ -449,11 +422,9 @@
       'filters.cacheOnly': 'ТОЛЬКО ИЗ КЭША',
       'filters.limit': 'ЛИМИТ',
       'providers.title': 'ПРОВАЙДЕРЫ И КЛЮЧИ',
-      'providers.note': 'Полный CRUD провайдеров, ключей и моделей. Изменения применяются сразу.',
       'providers.loading': 'Загрузка провайдеров и пулов ключей...',
-      'providers.error': 'Не удалось загрузить провайдеров. Проверьте логи и откройте снова.',
-      'providers.empty': 'Провайдеры не настроены. Добавьте строки в providers.',
-      'providers.strictIpLock': 'СТРОГИЙ IP LOCK',
+      'providers.error': 'Не удалось загрузить провайдеров. Повторите попытку.',
+      'providers.empty': 'Провайдеры не настроены. Добавьте первого.',
       'providers.rotation': 'РОТАЦИЯ: {value}',
       'providers.models': 'МОДЕЛИ: {value}',
       'providers.pool': 'ПУЛ: {value}',
@@ -475,15 +446,14 @@
       'models.context': 'КОНТЕКСТ',
       'models.state': 'СОСТОЯНИЕ',
       'combos.title': 'УМНЫЕ КОМБО',
-      'combos.note': 'Редактор pipeline с упорядоченными шагами. Изменения применяются сразу.',
       'combos.loading': 'Загрузка комбо...',
-      'combos.error': 'Не удалось загрузить комбо. Проверьте логи и откройте снова.',
-      'combos.empty': 'Комбо не настроены. Создайте строку combo.',
+      'combos.error': 'Не удалось загрузить комбо. Повторите попытку.',
+      'combos.empty': 'Комбо не настроены. Создайте первое.',
       'combos.targets': 'ЦЕЛЕЙ: {count}',
       'combos.context': 'КОНТЕКСТ > {value}',
       'combos.long': 'ДЛИННЫЙ: {value}',
       'combos.image': 'ИЗОБРАЖЕНИЕ: {value}',
-      'combos.noTargets': 'У комбо нет целей. Добавьте строки targets_json.',
+      'combos.noTargets': 'У комбо нет целей. Добавьте шаг.',
       'combos.weight': 'ВЕС {value}',
       'combos.nextOn': 'ДАЛЕЕ ПРИ 5xx / ТАЙМАУТ > 3с',
       'combos.strategy.fallback': 'ФОЛЛБЭК',
@@ -492,9 +462,8 @@
       'combos.strategy.cheapest_first': 'СНАЧАЛА ДЕШЁВЫЕ',
       'combos.strategy.conditional': 'УСЛОВНЫЙ',
       'clientKeys.title': 'КЛИЕНТСКИЕ КЛЮЧИ',
-      'clientKeys.note': 'Выпуск, правка и отзыв клиентских ключей. Новый ключ показывается один раз.',
       'clientKeys.loading': 'Загрузка клиентских ключей...',
-      'clientKeys.error': 'Не удалось загрузить клиентские ключи. Проверьте логи и откройте снова.',
+      'clientKeys.error': 'Не удалось загрузить клиентские ключи. Повторите попытку.',
       'clientKeys.empty': 'Клиентские ключи не настроены. Создайте ключ.',
       'clientKeys.client': 'КЛИЕНТ',
       'clientKeys.limits': 'RPM / TPM',
@@ -507,9 +476,8 @@
       'clientKeys.budgetLabel': '{used} / {limit} ({percent}%)',
       'clientKeys.budgetAria': 'Использовано бюджета для {name}',
       'proxies.title': 'ПРОКСИ-ПУЛЫ',
-      'proxies.note': 'Массовый импорт прокси, правка пулов и принудительный TCP-пинг.',
       'proxies.loading': 'Загрузка прокси-пулов...',
-      'proxies.error': 'Не удалось загрузить прокси-пулы. Проверьте логи и откройте снова.',
+      'proxies.error': 'Не удалось загрузить прокси-пулы. Повторите попытку.',
       'proxies.empty': 'Прокси-пулы не настроены. Добавьте пул и прокси.',
       'proxies.id': 'ID',
       'proxies.protocol': 'ПРОТОКОЛ',
@@ -522,19 +490,17 @@
       'proxies.noHealthUrl': 'НЕТ URL ПРОВЕРКИ',
       'proxies.strategy': 'СТРАТЕГИЯ: {value}',
       'proxies.interval': 'ИНТЕРВАЛ: {value}с',
-      'proxies.noProxies': 'В пуле нет прокси. Добавьте строки в proxies.',
+      'proxies.noProxies': 'В пуле нет прокси. Импортируйте прокси.',
       'settings.title': 'НАСТРОЙКИ',
-      'settings.note': 'Правка настроек и смена пароля админа. Секреты остаются скрытыми.',
       'settings.loading': 'Загрузка настроек...',
-      'settings.error': 'Не удалось загрузить настройки. Проверьте логи и откройте снова.',
-      'settings.empty': 'Настроек пока нет. Вход и валюта отключены, пока не заданы.',
+      'settings.error': 'Не удалось загрузить настройки. Повторите попытку.',
+      'settings.empty': 'Настроек пока нет. Добавьте первую для настройки роутера.',
       'settings.key': 'КЛЮЧ',
       'settings.value': 'ЗНАЧЕНИЕ',
       'settings.redacted': '[скрыто]',
       'settings.languageTitle': 'ЯЗЫК ИНТЕРФЕЙСА',
-      'settings.languageNote': 'Хранится в settings["ui_language"] и применяется ко всем сессиям.',
       'settings.languageSaved': 'Язык сохранён.',
-      'settings.languageError': 'Не удалось сохранить язык. Проверьте логи.',
+      'settings.languageError': 'Не удалось сохранить язык. Повторите попытку.',
       'quotas.requests': 'ЗАПРОСЫ',
       'quotas.tokens': 'ТОКЕНЫ',
       'quotas.windowResets': 'ОКНО СБРОСИТСЯ ЧЕРЕЗ {value}',
@@ -570,7 +536,7 @@
       'common.done': 'ГОТОВО',
       'common.working': 'ВЫПОЛНЯЕТСЯ...',
       'common.saved': 'Сохранено.',
-      'common.failed': 'Запрос не выполнен. Проверьте логи роутера.',
+      'common.failed': 'Запрос не выполнен. Повторите попытку.',
       'common.none': 'НЕТ',
       'common.all': 'ВСЕ',
       'common.optional': 'ОПЦИОНАЛЬНО',
@@ -592,9 +558,8 @@
       'providers.enabledLabel': 'ВКЛЮЧЕН',
       'providers.autoSync': 'АВТОСИНХР. МОДЕЛЕЙ',
       'providers.apiKeys': 'API-КЛЮЧИ, ПО ОДНОМУ В СТРОКЕ',
-      'providers.apiKeysHint': 'Каждая непустая строка станет отдельным ключом провайдера.',
       'providers.presets': 'ПРЕСЕТЫ',
-      'providers.presetHint': 'Пресет заполняет base URL и схему авторизации. Сверьтесь с документацией провайдера.',
+      'providers.presetHint': 'Сверьте параметры подключения с документацией провайдера.',
       'providers.killSwitchNeedsPool': 'Строгий IP lock требует пул прокси.',
       'providers.addKey': '[ + КЛЮЧ ]',
       'providers.keyName': 'ИМЯ',
@@ -662,7 +627,7 @@
       'clientKeys.editTitle': 'ИЗМЕНИТЬ КЛИЕНТСКИЙ КЛЮЧ',
       'clientKeys.name': 'ИМЯ',
       'clientKeys.allowedModels': 'РАЗРЕШЁННЫЕ МОДЕЛИ',
-      'clientKeys.allowedModelsHint': 'Публичные имена через запятую. Пусто означает все.',
+      'clientKeys.allowedModelsHint': 'Имена моделей через запятую. Пустое поле разрешает все.',
       'clientKeys.rpm': 'ЛИМИТ RPM',
       'clientKeys.tpm': 'ЛИМИТ TPM',
       'clientKeys.budgetField': 'ЛИМИТ БЮДЖЕТА',
@@ -712,7 +677,6 @@
       'settings.passwordMismatch': 'Пароли не совпадают.',
       'settings.passwordChanged': 'Пароль изменён.',
       'settings.passwordWeak': 'Минимум 8 символов.',
-      'settings.reserved': 'Управляется отдельной панелью.',
       'settings.saved': 'Настройка сохранена.',
     },
   }
@@ -1812,11 +1776,10 @@
           }))
         }
         body.append(el('h2', 'note', t('providers.presets')), presets)
-        body.append(el('p', 'hint-line note', t('providers.presetHint')))
+        body.append(el('p', 'note', t('providers.presetHint')))
         keys = el('textarea')
         keys.value = ''
         body.append(formField(t('providers.apiKeys'), keys, true))
-        body.append(el('p', 'hint-line note', t('providers.apiKeysHint')))
       }
 
       const actions = el('div', 'form-actions')
@@ -1907,9 +1870,7 @@
       : quota.provider_name
     titleBlock.append(title, el('p', 'note mono', meta))
 
-    const chips = el('div', 'chips mono')
-    chips.append(chip(t('common.runtime')))
-    head.append(titleBlock, chips)
+    head.append(titleBlock)
     card.append(head)
 
     const body = el('div', 'quota-body')
@@ -2177,7 +2138,7 @@
           actions.append(up, down, remove)
           stepBody.append(row, actions)
           if (strategy.value === 'fallback' && index < steps.length - 1) {
-            stepBody.append(el('p', 'hint-line note', t('combos.condition') + ': ' + t('combos.nextOn')))
+            stepBody.append(el('p', 'note', t('combos.condition') + ': ' + t('combos.nextOn')))
           }
           wrapper.append(indexNode, stepBody)
           stepsBox.append(wrapper)
@@ -2297,7 +2258,7 @@
         active,
       )
       body.append(form)
-      body.append(el('p', 'hint-line note', t('clientKeys.allowedModelsHint')))
+      body.append(el('p', 'note', t('clientKeys.allowedModelsHint')))
       const actions = el('div', 'form-actions')
       const save = el('button', 'btn accent', t(editing ? 'common.save' : 'clientKeys.issue'))
       save.type = 'button'
@@ -2575,7 +2536,7 @@
         formField(t('proxies.import'), importArea, true),
       )
       body.append(form)
-      body.append(el('p', 'hint-line note', t('proxies.importHint')))
+      body.append(el('p', 'note', t('proxies.importHint')))
       const actions = el('div', 'form-actions')
       const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
       save.type = 'button'
@@ -2946,8 +2907,6 @@
     $('tab-history').setAttribute('aria-pressed', String(!live))
     $('live-view').hidden = !live
     $('history-view').hidden = live
-    $('live-note').hidden = !live
-    $('history-note').hidden = live
     if (!live) loadHistory()
   }
 

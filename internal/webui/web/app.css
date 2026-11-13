@@ -207,7 +207,6 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .form-field input:focus, .form-field select:focus, .form-field textarea:focus {
   outline: 2px solid var(--accent); outline-offset: -3px; border-color: var(--accent);
 }
-.form-field .hint-line { margin: 0; color: var(--text-muted); font-size: 10px; }
 .form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .preset-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .preset-grid .btn { font-size: 10px; padding: 4px 8px; min-height: 28px; }
@@ -381,7 +380,6 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
 }
 .login-panel input:focus { outline: 2px solid var(--accent); outline-offset: -3px; border-color: var(--accent); }
 .error { color: var(--danger-color); font-family: var(--mono); font-size: 12px; margin: 0; }
-.hint { color: var(--text-muted); font-size: 11px; margin: 6px 0 0; }
 
 @media (max-width: 800px) {
   .topbar { height: auto; min-height: 52px; flex: 0 0 auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
