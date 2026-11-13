@@ -3,6 +3,8 @@ package proxy_test
 import (
 	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -34,6 +36,31 @@ func TestHealthCheckerFlipsAliveFlag(t *testing.T) {
 	checker.Check(t.Context())
 	if alive, _ := state.ProxyAlive(1); alive {
 		t.Fatal("proxy still alive after its port closed")
+	}
+}
+
+func TestHealthCheckerUsesHTTPProbeThroughProxy(t *testing.T) {
+	status := http.StatusNoContent
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(proxySrv.Close)
+
+	state := proxy.NewState([]proxy.Config{{
+		ID: 1, PoolID: 1, URL: proxySrv.URL, Protocol: proxy.ProtocolHTTP,
+		Strategy: "round_robin", HealthCheckURL: "http://health.example/check",
+	}})
+	checker := proxy.NewHealthChecker(state, time.Second)
+
+	checker.Check(t.Context())
+	if alive, _ := state.ProxyAlive(1); !alive {
+		t.Fatal("proxy not marked alive after a successful HTTP probe")
+	}
+
+	status = http.StatusProxyAuthRequired
+	checker.Check(t.Context())
+	if alive, _ := state.ProxyAlive(1); alive {
+		t.Fatal("proxy still alive after it answered 407")
 	}
 }
 

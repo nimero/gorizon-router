@@ -74,20 +74,26 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	}
 
 	contentType := resp.Header.Get("Content-Type")
+	encoding := resp.Header.Get("Content-Encoding")
 	prompt, completion := usageTokens(body)
 	if s.limits != nil {
 		s.limits.RecordTokens(keyID, prompt+completion)
 	}
-	_ = s.responses.Store(r.Context(), responsecache.Entry{
-		Hash:             hash,
-		Model:            model,
-		Modality:         modality,
-		ContentType:      contentType,
-		Body:             body,
-		PromptTokens:     prompt,
-		CompletionTokens: completion,
-	})
+	if encoding == "" {
+		_ = s.responses.Store(r.Context(), responsecache.Entry{
+			Hash:             hash,
+			Model:            model,
+			Modality:         modality,
+			ContentType:      contentType,
+			Body:             body,
+			PromptTokens:     prompt,
+			CompletionTokens: completion,
+		})
+	}
 
+	if encoding != "" {
+		w.Header().Set("Content-Encoding", encoding)
+	}
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)

@@ -1,8 +1,11 @@
 package router_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -61,6 +64,62 @@ func TestChatCachesAtTemperatureZero(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestCacheStoresDecodedBodyWhenClientAsksForBrotli(t *testing.T) {
+	plain := `{"id":"x","usage":{"prompt_tokens":1,"completion_tokens":1}}`
+	var seenEncoding atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenEncoding.Store(r.Header.Get("Accept-Encoding"))
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write([]byte(plain))
+		_ = zw.Close()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(buf.Bytes())
+	}))
+	t.Cleanup(upstream.Close)
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		responses: testResponses(t),
+	})
+	srv := f.server(t)
+
+	call := func() (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequest("POST", srv.URL+"/v1/chat/completions",
+			strings.NewReader(`{"model":"chat-model","temperature":0,"messages":[]}`))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+testClientKey)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept-Encoding", "br")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		return resp, readBody(t, resp)
+	}
+
+	first, firstBody := call()
+	second, secondBody := call()
+	if first.StatusCode != 200 || second.StatusCode != 200 {
+		t.Fatalf("statuses = %d, %d", first.StatusCode, second.StatusCode)
+	}
+	if seenEncoding.Load() == "br" {
+		t.Errorf("upstream saw the client Accept-Encoding: br")
+	}
+	if firstBody != plain || secondBody != plain {
+		t.Errorf("bodies = %q, %q, want plain %q", firstBody, secondBody, plain)
+	}
+	if second.Header.Get("X-Gorizon-Cache") != "hit" {
+		t.Errorf("second response did not report a cache hit")
 	}
 }
 

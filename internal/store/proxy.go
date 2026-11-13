@@ -11,7 +11,7 @@ import (
 // LoadProxyState reads every proxy joined with its pool strategy. Health is not stored here.
 func LoadProxyState(ctx context.Context, conn *sql.DB) ([]proxy.Config, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT p.id, p.pool_id, p.url, p.protocol, pl.strategy
+		SELECT p.id, p.pool_id, p.url, p.protocol, pl.strategy, COALESCE(pl.health_check_url, '')
 		FROM proxies p
 		JOIN proxy_pools pl ON pl.id = p.pool_id
 	`)
@@ -26,7 +26,7 @@ func LoadProxyState(ctx context.Context, conn *sql.DB) ([]proxy.Config, error) {
 			c        proxy.Config
 			protoStr string
 		)
-		if err := rows.Scan(&c.ID, &c.PoolID, &c.URL, &protoStr, &c.Strategy); err != nil {
+		if err := rows.Scan(&c.ID, &c.PoolID, &c.URL, &protoStr, &c.Strategy, &c.HealthCheckURL); err != nil {
 			return nil, fmt.Errorf("store: scan proxy: %w", err)
 		}
 		proto, err := proxy.ParseProtocol(protoStr)

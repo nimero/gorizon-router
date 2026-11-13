@@ -48,11 +48,12 @@ func ParseProtocol(s string) (Protocol, error) {
 
 // Config is one proxy row joined with its pool's strategy.
 type Config struct {
-	ID       int64
-	PoolID   int64
-	URL      string
-	Protocol Protocol
-	Strategy string // pool strategy: round_robin, random
+	ID             int64
+	PoolID         int64
+	URL            string
+	Protocol       Protocol
+	Strategy       string // pool strategy: round_robin, random
+	HealthCheckURL string // pool probe target; empty falls back to a TCP dial
 }
 
 // Route tells the transport how to reach a provider: which pool, and which
@@ -78,14 +79,15 @@ func RouteFrom(ctx context.Context) (Route, bool) {
 
 // entry is one proxy. alive starts false, so an unchecked proxy is never used.
 type entry struct {
-	id      int64
-	poolID  int64
-	url     *url.URL
-	proto   Protocol
-	dialer  proxy.Dialer // set for socks5
-	alive   atomic.Bool
-	latency atomic.Int64 // last health check RTT, milliseconds
-	rt      atomic.Pointer[http.Transport]
+	id             int64
+	poolID         int64
+	url            *url.URL
+	proto          Protocol
+	healthCheckURL string
+	dialer         proxy.Dialer // set for socks5
+	alive          atomic.Bool
+	latency        atomic.Int64 // last health check RTT, milliseconds
+	rt             atomic.Pointer[http.Transport]
 }
 
 func (e *entry) transport() *http.Transport {
@@ -134,7 +136,7 @@ func (s *State) Replace(configs []Config) {
 			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "url", c.URL, "error", err)
 			continue
 		}
-		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol}
+		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol, healthCheckURL: c.HealthCheckURL}
 		if c.Protocol == ProtocolSOCKS5 {
 			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), proxy.Direct)
 			if err != nil {

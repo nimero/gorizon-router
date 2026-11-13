@@ -2,7 +2,9 @@ package proxy
 
 import (
 	"context"
+	"io"
 	"net"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -10,8 +12,10 @@ import (
 // DefaultHealthInterval is the proxy ping cadence.
 const DefaultHealthInterval = 60 * time.Second
 
-// HealthChecker dials each proxy over TCP and records alive state and RTT.
-// The pool health_check_url is not used yet: a dial checks reachability only.
+// HealthChecker probes each proxy. With a pool health_check_url it sends an
+// HTTP request through the proxy, which also proves the credentials work; a
+// 407 answer counts as down. Without that URL it dials the proxy over TCP and
+// records reachability only.
 type HealthChecker struct {
 	state   *State
 	timeout time.Duration
@@ -56,6 +60,29 @@ func (h *HealthChecker) checkMatching(ctx context.Context, match func(*entry) bo
 
 func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {
 	start := time.Now()
+	if e.healthCheckURL != "" {
+		client := &http.Client{Transport: e.transport(), Timeout: h.timeout}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.healthCheckURL, nil)
+		if err != nil {
+			e.alive.Store(false)
+			return
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			e.alive.Store(false)
+			return
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusProxyAuthRequired {
+			e.alive.Store(false)
+			return
+		}
+		e.latency.Store(time.Since(start).Milliseconds())
+		e.alive.Store(true)
+		return
+	}
+
 	conn, err := (&net.Dialer{Timeout: h.timeout}).DialContext(ctx, "tcp", e.url.Host)
 	if err != nil {
 		e.alive.Store(false)

@@ -66,6 +66,24 @@ func TestProxyPoolCRUDImportAndPingData(t *testing.T) {
 	}
 }
 
+func TestProxyPoolHealthURLAddsHTTPS(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	poolID, err := store.CreateProxyPool(ctx, conn, store.ProxyPoolInput{
+		Name: "short", Strategy: "round_robin", HealthCheckURL: "x.com", CheckIntervalSec: 60,
+	})
+	if err != nil {
+		t.Fatalf("CreateProxyPool: %v", err)
+	}
+	pools, err := store.ListProxyPools(ctx, conn)
+	if err != nil {
+		t.Fatalf("ListProxyPools: %v", err)
+	}
+	if len(pools) != 1 || pools[0].ID != poolID || pools[0].HealthCheckURL != "https://x.com" {
+		t.Fatalf("pools = %+v", pools)
+	}
+}
+
 func TestDeleteProxyPoolBlocksKillSwitchProvider(t *testing.T) {
 	conn := logDB(t)
 	ctx := context.Background()

@@ -18,25 +18,33 @@ type ProxyPoolInput struct {
 	CheckIntervalSec int
 }
 
-func validateProxyPool(in ProxyPoolInput) error {
-	if strings.TrimSpace(in.Name) == "" {
-		return fmt.Errorf("proxy pool name is required")
+// prepareProxyPool trims the editable fields and turns a scheme-less health
+// URL such as x.com into https://x.com, so the common shorthand saves.
+func prepareProxyPool(in ProxyPoolInput) (ProxyPoolInput, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		return in, fmt.Errorf("proxy pool name is required")
 	}
 	switch in.Strategy {
 	case "round_robin", "random", "sticky":
 	default:
-		return fmt.Errorf("unknown proxy pool strategy %q", in.Strategy)
+		return in, fmt.Errorf("unknown proxy pool strategy %q", in.Strategy)
 	}
 	if in.CheckIntervalSec <= 0 {
-		return fmt.Errorf("check interval must be positive")
+		return in, fmt.Errorf("check interval must be positive")
 	}
-	if in.HealthCheckURL != "" {
-		parsed, err := url.Parse(in.HealthCheckURL)
+	raw := strings.TrimSpace(in.HealthCheckURL)
+	if raw != "" && !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	if raw != "" {
+		parsed, err := url.Parse(raw)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return fmt.Errorf("health check url must be absolute http or https")
+			return in, fmt.Errorf("health check url must be absolute http or https")
 		}
+		in.HealthCheckURL = parsed.String()
 	}
-	return nil
+	return in, nil
 }
 
 // CreateProxyPool inserts one pool and returns its id.
@@ -44,9 +52,11 @@ func CreateProxyPool(ctx context.Context, conn *sql.DB, in ProxyPoolInput) (int6
 	if in.CheckIntervalSec == 0 {
 		in.CheckIntervalSec = 60
 	}
-	if err := validateProxyPool(in); err != nil {
+	prepared, err := prepareProxyPool(in)
+	if err != nil {
 		return 0, fmt.Errorf("store: create proxy pool: %w", err)
 	}
+	in = prepared
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO proxy_pools (name, strategy, health_check_url, check_interval_sec)
 		VALUES (?, ?, ?, ?)
@@ -62,9 +72,11 @@ func UpdateProxyPool(ctx context.Context, conn *sql.DB, id int64, in ProxyPoolIn
 	if in.CheckIntervalSec == 0 {
 		in.CheckIntervalSec = 60
 	}
-	if err := validateProxyPool(in); err != nil {
+	prepared, err := prepareProxyPool(in)
+	if err != nil {
 		return false, fmt.Errorf("store: update proxy pool: %w", err)
 	}
+	in = prepared
 	result, err := conn.ExecContext(ctx, `
 		UPDATE proxy_pools SET name = ?, strategy = ?, health_check_url = ?, check_interval_sec = ?
 		WHERE id = ?

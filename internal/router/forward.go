@@ -80,8 +80,12 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			continue
 		}
 		if resp.StatusCode >= http.StatusInternalServerError {
+			detail, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<10))
 			cancel()
-			closeBody(resp.Body)
+			resp.Body.Close()
+			if trimmed := strings.TrimSpace(string(detail)); trimmed != "" {
+				return nil, fmt.Errorf("router: upstream %s returned %d: %s", provider.Name, resp.StatusCode, trimmed)
+			}
 			return nil, fmt.Errorf("router: upstream %s returned %d", provider.Name, resp.StatusCode)
 		}
 
@@ -143,6 +147,9 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	}
 	copyHeaders(req.Header, r.Header)
 	req.Header.Del("Host")
+	// Let the transport negotiate and decode gzip itself. Forwarding a client's
+	// br/zstd request would put an encoded body into the shared response cache.
+	req.Header.Del("Accept-Encoding")
 	setProviderAuth(req.Header, provider, key.APIKey.Reveal())
 
 	return s.client.Do(req)
