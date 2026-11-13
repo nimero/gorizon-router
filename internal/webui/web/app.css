@@ -67,7 +67,11 @@ button:disabled, .nav.disabled { cursor: not-allowed; }
 }
 
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
-.brand-mark { width: 14px; height: 14px; background: var(--accent); border: 1.5px solid var(--border-color); }
+.brand-mark {
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-terminal); color: var(--accent); border: 1.5px solid var(--border-color);
+}
+.brand-mark svg { width: 22px; height: 22px; display: block; }
 .ver { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
 
 .telemetry { display: flex; gap: 22px; font-size: 12px; color: var(--text-muted); }
