@@ -12,34 +12,49 @@ import (
 	"gorizon-router/internal/domain"
 )
 
+// HotConfig is the hot state shared by the cache, key pools and quotas.
+type HotConfig struct {
+	Models       []domain.Model
+	ClientKeys   []domain.ClientKey
+	ProviderKeys []domain.ProviderKey
+	Providers    []domain.Provider
+	Combos       []domain.Combo
+}
+
+// LoadHotConfig reads all hot-path configuration in one pass.
+func LoadHotConfig(ctx context.Context, conn *sql.DB) (HotConfig, error) {
+	var cfg HotConfig
+	var err error
+	if cfg.Models, err = loadModels(ctx, conn); err != nil {
+		return HotConfig{}, err
+	}
+	if cfg.ProviderKeys, err = loadProviderKeys(ctx, conn); err != nil {
+		return HotConfig{}, err
+	}
+	if cfg.ClientKeys, err = loadClientKeys(ctx, conn); err != nil {
+		return HotConfig{}, err
+	}
+	if cfg.Providers, err = loadProviders(ctx, conn); err != nil {
+		return HotConfig{}, err
+	}
+	if cfg.Combos, err = loadCombos(ctx, conn); err != nil {
+		return HotConfig{}, err
+	}
+	return cfg, nil
+}
+
 // LoadSnapshot reads models, provider keys, providers and active client keys into a snapshot.
 func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
-	models, err := loadModels(ctx, conn)
+	cfg, err := LoadHotConfig(ctx, conn)
 	if err != nil {
 		return nil, err
 	}
-	providerKeys, err := loadProviderKeys(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	clientKeys, err := loadClientKeys(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	providers, err := loadProviders(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	combos, err := loadCombos(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	return cache.NewSnapshot(models, clientKeys, providerKeys, providers, combos), nil
+	return cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos), nil
 }
 
 func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy
+		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy, custom_headers_json
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -54,8 +69,9 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 			p        domain.Provider
 			poolID   sql.NullInt64
 			rotation string
+			headers  sql.NullString
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers); err != nil {
 			return nil, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)
@@ -66,6 +82,13 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 		if poolID.Valid {
 			id := poolID.Int64
 			p.ProxyPoolID = &id
+		}
+		if headers.Valid {
+			scheme, err := parseProviderAuthScheme(headers)
+			if err != nil {
+				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+			}
+			p.AuthScheme = scheme
 		}
 		providers = append(providers, p)
 	}
@@ -91,12 +114,13 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 	var models []domain.Model
 	for rows.Next() {
 		var (
-			m      domain.Model
-			alias  sql.NullString
-			modStr string
+			m       domain.Model
+			alias   sql.NullString
+			modStr  string
+			context sql.NullInt64
 		)
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr,
-			&m.InputPrice, &m.OutputPrice, &m.Currency, &m.ContextLength); err != nil {
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &context); err != nil {
 			return nil, fmt.Errorf("store: scan model: %w", err)
 		}
 		modality, err := domain.ParseModality(modStr)
@@ -105,6 +129,7 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 		}
 		m.Modality = modality
 		m.Alias = alias.String
+		m.ContextLength = int(context.Int64)
 		models = append(models, m)
 	}
 	if err := rows.Err(); err != nil {

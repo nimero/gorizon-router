@@ -17,6 +17,7 @@ type ProviderAdmin struct {
 	ProxyPoolID    *int64
 	KillSwitch     bool
 	KeyRotation    string
+	AuthScheme     string
 	AutoSyncModels bool
 	Enabled        bool
 	ModelCount     int
@@ -34,6 +35,9 @@ type ProviderKeyAdmin struct {
 	CooldownUntil *time.Time
 	StickyProxyID *int64
 	LastUsedAt    *time.Time
+	QuotaRequests int64
+	QuotaTokens   int64
+	QuotaWindow   int64
 }
 
 // ModelAdmin is one model row as configured.
@@ -94,7 +98,7 @@ type Setting struct {
 func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, proxy_pool_id, kill_switch,
-		       key_rotation_strategy, auto_sync_models, is_enabled,
+		       key_rotation_strategy, custom_headers_json, auto_sync_models, is_enabled,
 		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
 		FROM providers
 		ORDER BY name
@@ -110,14 +114,20 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 		var (
 			p       ProviderAdmin
 			poolID  sql.NullInt64
+			headers sql.NullString
 			kill    int
 			auto    int
 			enabled int
 		)
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &kill,
-			&p.KeyRotation, &auto, &enabled, &p.ModelCount); err != nil {
+			&p.KeyRotation, &headers, &auto, &enabled, &p.ModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
+		scheme, err := parseProviderAuthScheme(headers)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+		}
+		p.AuthScheme = string(scheme)
 		p.KillSwitch = kill == 1
 		p.AutoSyncModels = auto == 1
 		p.Enabled = enabled == 1
@@ -144,7 +154,7 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, provider_id, name, api_key_or_token, weight, status,
-		       cooldown_until, sticky_proxy_id, last_used_at
+		       cooldown_until, sticky_proxy_id, last_used_at, quota_config_json
 		FROM provider_keys
 		ORDER BY provider_id, id
 	`)
@@ -161,9 +171,10 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 			cooldown sql.NullInt64
 			sticky   sql.NullInt64
 			lastUsed sql.NullInt64
+			quota    sql.NullString
 		)
 		if err := rows.Scan(&k.ID, &provider, &k.Name, &raw, &k.Weight, &k.Status,
-			&cooldown, &sticky, &lastUsed); err != nil {
+			&cooldown, &sticky, &lastUsed, &quota); err != nil {
 			return fmt.Errorf("store: scan provider key for admin: %w", err)
 		}
 		k.KeyHint = hintSecret(raw)
@@ -178,6 +189,15 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 		if lastUsed.Valid {
 			at := time.Unix(lastUsed.Int64, 0).UTC()
 			k.LastUsedAt = &at
+		}
+		if quota.Valid {
+			rule, err := parseQuotaRule(quota.String)
+			if err != nil {
+				return fmt.Errorf("store: provider key %d quota: %w", k.ID, err)
+			}
+			k.QuotaRequests = rule.Requests
+			k.QuotaTokens = rule.Tokens
+			k.QuotaWindow = int64(rule.Window.Seconds())
 		}
 		if i, ok := byID[provider]; ok {
 			providers[i].Keys = append(providers[i].Keys, k)
@@ -377,6 +397,15 @@ func SetSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 	`, key, value)
 	if err != nil {
 		return fmt.Errorf("store: set setting %q: %w", key, err)
+	}
+	return nil
+}
+
+// CreateSetting inserts a new settings row and fails on a duplicate key.
+func CreateSetting(ctx context.Context, conn *sql.DB, key, value string) error {
+	_, err := conn.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)`, key, value)
+	if err != nil {
+		return fmt.Errorf("store: create setting %q: %w", key, err)
 	}
 	return nil
 }

@@ -1,0 +1,123 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"gorizon-router/internal/domain"
+)
+
+// ClientKeyInput is one virtual key from the issue/edit drawer.
+type ClientKeyInput struct {
+	Name          string
+	KeyHash       string // set on create only
+	KeyPrefix     string // set on create only
+	AllowedModels []string
+	RPMLimit      int64
+	TPMLimit      int64
+	BudgetLimit   float64
+	ResetPeriod   domain.ResetPeriod
+	CacheEnabled  bool
+	Active        bool
+}
+
+func (in ClientKeyInput) allowedJSON() (any, error) {
+	if len(in.AllowedModels) == 0 {
+		return nil, nil
+	}
+	cleaned := make([]string, 0, len(in.AllowedModels))
+	for _, model := range in.AllowedModels {
+		if model = strings.TrimSpace(model); model != "" {
+			cleaned = append(cleaned, model)
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil, nil
+	}
+	raw, err := json.Marshal(cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("store: encode allowed models: %w", err)
+	}
+	return string(raw), nil
+}
+
+func validateClientKeyInput(in ClientKeyInput, requireHash bool) error {
+	if strings.TrimSpace(in.Name) == "" {
+		return fmt.Errorf("client key name is required")
+	}
+	if requireHash && (in.KeyHash == "" || in.KeyPrefix == "") {
+		return fmt.Errorf("client key hash and prefix are required")
+	}
+	if in.RPMLimit < 0 || in.TPMLimit < 0 || in.BudgetLimit < 0 {
+		return fmt.Errorf("client key limits must not be negative")
+	}
+	if _, err := domain.ParseResetPeriod(string(in.ResetPeriod)); err != nil {
+		return err
+	}
+	return nil
+}
+
+// CreateClientKey inserts a virtual key. The raw key never reaches this layer.
+func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int64, error) {
+	if err := validateClientKeyInput(in, true); err != nil {
+		return 0, fmt.Errorf("store: create client key: %w", err)
+	}
+	allowed, err := in.allowedJSON()
+	if err != nil {
+		return 0, err
+	}
+	result, err := conn.ExecContext(ctx, `
+		INSERT INTO client_keys (
+			name, key_hash, key_prefix, allowed_models_json, rpm_limit, tpm_limit,
+			budget_limit, reset_period, cache_enabled, is_active
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, in.Name, in.KeyHash, in.KeyPrefix, allowed, in.RPMLimit, in.TPMLimit,
+		in.BudgetLimit, string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active))
+	if err != nil {
+		return 0, fmt.Errorf("store: insert client key: %w", err)
+	}
+	return result.LastInsertId()
+}
+
+// UpdateClientKey replaces the editable fields of a client key.
+func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyInput) (bool, error) {
+	if err := validateClientKeyInput(in, false); err != nil {
+		return false, fmt.Errorf("store: update client key: %w", err)
+	}
+	allowed, err := in.allowedJSON()
+	if err != nil {
+		return false, err
+	}
+	result, err := conn.ExecContext(ctx, `
+		UPDATE client_keys SET
+			name = ?, allowed_models_json = ?, rpm_limit = ?, tpm_limit = ?,
+			budget_limit = ?, reset_period = ?, cache_enabled = ?, is_active = ?
+		WHERE id = ?
+	`, in.Name, allowed, in.RPMLimit, in.TPMLimit, in.BudgetLimit,
+		string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active), id)
+	if err != nil {
+		return false, fmt.Errorf("store: update client key: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: update client key rows: %w", err)
+	}
+	return affected > 0, nil
+}
+
+// DeleteClientKey removes a virtual key. Request logs keep their denormalized
+// key name, so history remains readable.
+func DeleteClientKey(ctx context.Context, conn *sql.DB, id int64) (bool, error) {
+	result, err := conn.ExecContext(ctx, `DELETE FROM client_keys WHERE id = ?`, id)
+	if err != nil {
+		return false, fmt.Errorf("store: delete client key: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: delete client key rows: %w", err)
+	}
+	return affected > 0, nil
+}

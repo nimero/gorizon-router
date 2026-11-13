@@ -32,6 +32,7 @@ type Auth struct {
 	ttl  time.Duration
 	now  func() time.Time
 
+	hashMu   sync.RWMutex
 	mu       sync.Mutex
 	failures map[string]*attempts
 }
@@ -52,7 +53,10 @@ func (a *Auth) TTL() time.Duration { return a.ttl }
 
 // Login checks the password and returns a signed token on success.
 func (a *Auth) Login(password string) (string, bool) {
-	if bcrypt.CompareHashAndPassword(a.hash, []byte(password)) != nil {
+	a.hashMu.RLock()
+	hash := a.hash
+	a.hashMu.RUnlock()
+	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
 		return "", false
 	}
 	claims := jwt.RegisteredClaims{
@@ -65,6 +69,14 @@ func (a *Auth) Login(password string) (string, bool) {
 		return "", false
 	}
 	return token, true
+}
+
+// SetPasswordHash replaces the bcrypt digest without dropping live sessions.
+func (a *Auth) SetPasswordHash(hash []byte) {
+	copied := append([]byte(nil), hash...)
+	a.hashMu.Lock()
+	a.hash = copied
+	a.hashMu.Unlock()
 }
 
 // Verify reports whether a cookie token is authentic and unexpired.

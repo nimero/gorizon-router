@@ -143,7 +143,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	}
 	copyHeaders(req.Header, r.Header)
 	req.Header.Del("Host")
-	setProviderAuth(req.Header, provider.Type, key.APIKey.Reveal())
+	setProviderAuth(req.Header, provider, key.APIKey.Reveal())
 
 	return s.client.Do(req)
 }
@@ -159,14 +159,24 @@ func routeFor(provider domain.Provider, key domain.ProviderKey) proxy.Route {
 	return route
 }
 
-func setProviderAuth(h http.Header, providerType, secret string) {
+func setProviderAuth(h http.Header, provider domain.Provider, secret string) {
 	h.Del("Authorization")
 	h.Del("x-api-key")
-	if providerType == "anthropic" {
-		h.Set("x-api-key", secret)
-		return
+	h.Del("x-goog-api-key")
+	scheme := provider.AuthScheme
+	if scheme == "" {
+		scheme = domain.DefaultAuthScheme(provider.Type)
 	}
-	h.Set("Authorization", "Bearer "+secret)
+	switch scheme {
+	case domain.AuthNone:
+		return
+	case domain.AuthXAPIKey:
+		h.Set("x-api-key", secret)
+	case domain.AuthXGoogAPIKey:
+		h.Set("x-goog-api-key", secret)
+	default:
+		h.Set("Authorization", "Bearer "+secret)
+	}
 }
 
 // readFirstByte waits for the first body byte under the TTFT budget. With a

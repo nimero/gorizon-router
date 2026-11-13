@@ -1,0 +1,141 @@
+package router
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/store"
+)
+
+type clientKeyPayload struct {
+	Name          string   `json:"name"`
+	AllowedModels []string `json:"allowed_models"`
+	RPMLimit      int64    `json:"rpm_limit"`
+	TPMLimit      int64    `json:"tpm_limit"`
+	BudgetLimit   float64  `json:"budget_limit"`
+	ResetPeriod   string   `json:"reset_period"`
+	CacheEnabled  bool     `json:"cache_enabled"`
+	Active        bool     `json:"active"`
+}
+
+func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
+	period := domain.ResetNever
+	if p.ResetPeriod != "" {
+		parsed, err := domain.ParseResetPeriod(p.ResetPeriod)
+		if err != nil {
+			return store.ClientKeyInput{}, err
+		}
+		period = parsed
+	}
+	return store.ClientKeyInput{
+		Name:          p.Name,
+		AllowedModels: p.AllowedModels,
+		RPMLimit:      p.RPMLimit,
+		TPMLimit:      p.TPMLimit,
+		BudgetLimit:   p.BudgetLimit,
+		ResetPeriod:   period,
+		CacheEnabled:  p.CacheEnabled,
+		Active:        p.Active,
+	}, nil
+}
+
+func issueClientKey() (raw, hash, prefix string, err error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", "", fmt.Errorf("router: generate client key: %w", err)
+	}
+	raw = "sk-grzn-" + base64.RawURLEncoding.EncodeToString(buf)
+	sum := sha256.Sum256([]byte(raw))
+	return raw, hex.EncodeToString(sum[:]), raw[:12], nil
+}
+
+func (s *Server) handleAdminClientKeyCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	var payload clientKeyPayload
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	input, err := payload.input()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_client_key", err.Error())
+		return
+	}
+	raw, hash, prefix, err := issueClientKey()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "key_issue_failed", "could not generate a client key")
+		return
+	}
+	input.KeyHash = hash
+	input.KeyPrefix = prefix
+	id, err := store.CreateClientKey(r.Context(), s.db, input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "key_create_failed", err.Error())
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "key": raw, "prefix": prefix})
+}
+
+func (s *Server) handleAdminClientKeyUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	id, ok := adminID(w, r, "keyID")
+	if !ok {
+		return
+	}
+	var payload clientKeyPayload
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	input, err := payload.input()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_client_key", err.Error())
+		return
+	}
+	updated, err := store.UpdateClientKey(r.Context(), s.db, id, input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "key_update_failed", err.Error())
+		return
+	}
+	if !updated {
+		writeError(w, http.StatusNotFound, "client_key_not_found", "client key not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAdminClientKeyDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	id, ok := adminID(w, r, "keyID")
+	if !ok {
+		return
+	}
+	deleted, err := store.DeleteClientKey(r.Context(), s.db, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "key_delete_failed", "could not delete the client key")
+		return
+	}
+	if !deleted {
+		writeError(w, http.StatusNotFound, "client_key_not_found", "client key not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

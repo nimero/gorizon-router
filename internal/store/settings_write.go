@@ -1,0 +1,53 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"regexp"
+)
+
+var settingKeyPattern = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
+
+// ValidateSettingKey keeps arbitrary JSON blobs from becoming settings rows.
+func ValidateSettingKey(key string) error {
+	if !settingKeyPattern.MatchString(key) {
+		return fmt.Errorf("setting key must match %s", settingKeyPattern)
+	}
+	return nil
+}
+
+// ValidateSetting checks the settings that the router parses at runtime.
+func ValidateSetting(key, value string) error {
+	if err := ValidateSettingKey(key); err != nil {
+		return err
+	}
+	switch key {
+	case "currency":
+		if _, err := ParseCurrency(value); err != nil {
+			return err
+		}
+	case "custom_routes":
+		if _, err := ParseCustomRoutes(value); err != nil {
+			return err
+		}
+	case "ui_language":
+		if value != "en" && value != "ru" {
+			return fmt.Errorf("ui_language must be en or ru")
+		}
+	}
+	return nil
+}
+
+// DeleteSetting removes one settings row.
+func DeleteSetting(ctx context.Context, conn *sql.DB, key string) (bool, error) {
+	result, err := conn.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, key)
+	if err != nil {
+		return false, fmt.Errorf("store: delete setting %q: %w", key, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: delete setting rows: %w", err)
+	}
+	return affected > 0, nil
+}

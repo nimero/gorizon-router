@@ -9,4 +9,5 @@ type Provider struct {
 	BaseURL     string
 	ProxyPoolID *int64 // nil = no proxy pool assigned
 	KeyRotation RotationStrategy
+	AuthScheme  AuthScheme // empty = DefaultAuthScheme(Type)
 }

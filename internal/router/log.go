@@ -43,9 +43,12 @@ func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *d
 // cost prices tokens at the model's per-million rates and converts to the
 // configured base currency.
 func (s *Server) cost(model domain.Model, prompt, completion int64) float64 {
-	if s.money == nil {
+	s.moneyMu.RLock()
+	money := s.money
+	s.moneyMu.RUnlock()
+	if money == nil {
 		return 0
 	}
 	amount := float64(prompt)*model.InputPrice/1e6 + float64(completion)*model.OutputPrice/1e6
-	return s.money.Convert(amount, model.Currency)
+	return money.Convert(amount, model.Currency)
 }

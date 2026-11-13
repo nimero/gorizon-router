@@ -91,3 +91,20 @@ func TestSuccessClearsFailures(t *testing.T) {
 		auth.RecordFailure("ip")
 	}
 }
+
+func TestSetPasswordHashReplacesThePassword(t *testing.T) {
+	oldHash, _ := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
+	newHash, _ := bcrypt.GenerateFromPassword([]byte("new-password"), bcrypt.MinCost)
+	auth := adminauth.New(oldHash, []byte("key"), time.Hour, nil)
+
+	if _, ok := auth.Login("new-password"); ok {
+		t.Fatal("new password worked before the change")
+	}
+	auth.SetPasswordHash(newHash)
+	if _, ok := auth.Login("old-password"); ok {
+		t.Fatal("old password still works after the change")
+	}
+	if _, ok := auth.Login("new-password"); !ok {
+		t.Fatal("new password does not work after the change")
+	}
+}

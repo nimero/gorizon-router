@@ -21,7 +21,11 @@ func LoadCurrency(ctx context.Context, conn *sql.DB) (*currency.Converter, error
 	if err != nil {
 		return nil, fmt.Errorf("store: read currency settings: %w", err)
 	}
+	return ParseCurrency(raw)
+}
 
+// ParseCurrency decodes and validates a currency settings value.
+func ParseCurrency(raw string) (*currency.Converter, error) {
 	var cfg struct {
 		Base  string             `json:"base"`
 		Rates map[string]float64 `json:"rates"`

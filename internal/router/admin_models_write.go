@@ -1,0 +1,127 @@
+package router
+
+import (
+	"net/http"
+
+	"gorizon-router/internal/domain"
+	"gorizon-router/internal/store"
+)
+
+type modelPayload struct {
+	ModelID       string  `json:"model_id"`
+	Alias         string  `json:"alias"`
+	Modality      string  `json:"modality"`
+	InputPrice    float64 `json:"input_price"`
+	OutputPrice   float64 `json:"output_price"`
+	Currency      string  `json:"currency"`
+	ContextLength int     `json:"context_length"`
+	Enabled       bool    `json:"enabled"`
+}
+
+func (p modelPayload) input() (store.ModelInput, error) {
+	modality, err := domain.ParseModality(p.Modality)
+	if err != nil {
+		return store.ModelInput{}, err
+	}
+	return store.ModelInput{
+		ModelID:       p.ModelID,
+		Alias:         p.Alias,
+		Modality:      modality,
+		InputPrice:    p.InputPrice,
+		OutputPrice:   p.OutputPrice,
+		Currency:      p.Currency,
+		ContextLength: p.ContextLength,
+		Enabled:       p.Enabled,
+	}, nil
+}
+
+func (s *Server) handleAdminModelCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	providerID, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	var payload modelPayload
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	input, err := payload.input()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_model", err.Error())
+		return
+	}
+	id, err := store.CreateModel(r.Context(), s.db, providerID, input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "model_create_failed", err.Error())
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+func (s *Server) handleAdminModelUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	providerID, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	modelID, ok := adminID(w, r, "modelID")
+	if !ok {
+		return
+	}
+	var payload modelPayload
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	input, err := payload.input()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_model", err.Error())
+		return
+	}
+	updated, err := store.UpdateModel(r.Context(), s.db, providerID, modelID, input)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "model_update_failed", err.Error())
+		return
+	}
+	if !updated {
+		writeError(w, http.StatusNotFound, "model_not_found", "model not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAdminModelDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	providerID, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	modelID, ok := adminID(w, r, "modelID")
+	if !ok {
+		return
+	}
+	deleted, err := store.DeleteModel(r.Context(), s.db, providerID, modelID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "model_delete_failed", "could not delete the model")
+		return
+	}
+	if !deleted {
+		writeError(w, http.StatusNotFound, "model_not_found", "model not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

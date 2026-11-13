@@ -22,7 +22,11 @@ func LoadCustomRoutes(ctx context.Context, conn *sql.DB) ([]customroute.Route, e
 	if err != nil {
 		return nil, fmt.Errorf("store: read custom routes: %w", err)
 	}
+	return ParseCustomRoutes(raw)
+}
 
+// ParseCustomRoutes decodes and validates a custom_routes JSON value.
+func ParseCustomRoutes(raw string) ([]customroute.Route, error) {
 	var cfg struct {
 		Routes []customroute.Route `json:"routes"`
 	}

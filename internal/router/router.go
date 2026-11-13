@@ -4,6 +4,7 @@ package router
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -30,6 +31,7 @@ import (
 	"gorizon-router/internal/ratelimit"
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
+	"gorizon-router/internal/store"
 	"gorizon-router/internal/videotask"
 	"gorizon-router/internal/webui"
 )
@@ -83,6 +85,8 @@ type Server struct {
 
 	latencyMu sync.Mutex
 	latency   map[int64]time.Duration
+
+	moneyMu sync.RWMutex
 }
 
 var proxyPaths = []string{
@@ -146,18 +150,87 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/status", s.handleAdminStatus)
 	mux.Get("/admin/logs", s.handleAdminLogs)
 	mux.Get("/admin/providers", s.handleAdminProviders)
+	mux.Post("/admin/providers", s.handleAdminProviderCreate)
+	mux.Put("/admin/providers/{providerID}", s.handleAdminProviderUpdate)
+	mux.Patch("/admin/providers/{providerID}", s.handleAdminProviderPatch)
+	mux.Delete("/admin/providers/{providerID}", s.handleAdminProviderDelete)
+	mux.Post("/admin/providers/{providerID}/keys", s.handleAdminProviderKeyCreate)
+	mux.Put("/admin/providers/{providerID}/keys/{keyID}", s.handleAdminProviderKeyUpdate)
+	mux.Patch("/admin/providers/{providerID}/keys/{keyID}", s.handleAdminProviderKeyPatch)
+	mux.Put("/admin/providers/{providerID}/keys/{keyID}/quota", s.handleAdminProviderKeyQuota)
+	mux.Delete("/admin/providers/{providerID}/keys/{keyID}", s.handleAdminProviderKeyDelete)
+	mux.Post("/admin/providers/{providerID}/models", s.handleAdminModelCreate)
+	mux.Put("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelUpdate)
+	mux.Delete("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelDelete)
+	mux.Post("/admin/providers/{providerID}/models/sync", s.handleAdminModelSync)
 	mux.Get("/admin/quotas", s.handleAdminQuotas)
 	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
+	mux.Post("/admin/client-keys", s.handleAdminClientKeyCreate)
+	mux.Put("/admin/client-keys/{keyID}", s.handleAdminClientKeyUpdate)
+	mux.Delete("/admin/client-keys/{keyID}", s.handleAdminClientKeyDelete)
 	mux.Get("/admin/combos", s.handleAdminCombos)
+	mux.Post("/admin/combos", s.handleAdminComboCreate)
+	mux.Put("/admin/combos/{comboID}", s.handleAdminComboUpdate)
+	mux.Delete("/admin/combos/{comboID}", s.handleAdminComboDelete)
 	mux.Get("/admin/proxies", s.handleAdminProxies)
+	mux.Post("/admin/proxy-pools", s.handleAdminProxyPoolCreate)
+	mux.Put("/admin/proxy-pools/{poolID}", s.handleAdminProxyPoolUpdate)
+	mux.Delete("/admin/proxy-pools/{poolID}", s.handleAdminProxyPoolDelete)
+	mux.Post("/admin/proxy-pools/{poolID}/ping", s.handleAdminProxyPing)
+	mux.Post("/admin/proxy-pools/{poolID}/proxies/import", s.handleAdminProxyImport)
+	mux.Put("/admin/proxy-pools/{poolID}/proxies/{proxyID}", s.handleAdminProxyUpdate)
+	mux.Delete("/admin/proxy-pools/{poolID}/proxies/{proxyID}", s.handleAdminProxyDelete)
 	mux.Get("/admin/settings", s.handleAdminSettings)
+	mux.Post("/admin/settings", s.handleAdminSettingCreate)
 	mux.Put("/admin/settings/ui_language", s.handleAdminLanguage)
+	mux.Put("/admin/settings/{key}", s.handleAdminSettingUpdate)
+	mux.Delete("/admin/settings/{key}", s.handleAdminSettingDelete)
+	mux.Put("/admin/password", s.handleAdminPasswordChange)
 	mux.Post("/admin/providers/{providerID}/keys/{keyID}/reset", s.handleAdminKeyReset)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})
 	mux.Handle("/admin/*", http.StripPrefix("/admin/", webui.Handler()))
 	return mux
+}
+
+// reload republishes the hot snapshot and syncs the runtime registries after an
+// admin write. It never touches proxy topology; proxy changes use their own path.
+func (s *Server) reload(ctx context.Context) error {
+	if s.db == nil {
+		return errors.New("router: reload requires a database")
+	}
+	cfg, err := store.LoadHotConfig(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	s.cache.Replace(cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos))
+	if s.keys != nil {
+		s.keys.Sync(cfg.Providers, cfg.ProviderKeys)
+	}
+	if s.quotas != nil {
+		s.quotas.Sync(cfg.ProviderKeys)
+	}
+	if s.limits != nil {
+		s.limits.Sync(cfg.ClientKeys)
+	}
+	if s.routes != nil {
+		routes, err := store.LoadCustomRoutes(ctx, s.db)
+		if err != nil {
+			return err
+		}
+		s.routes.Sync(routes)
+	}
+	if s.money != nil {
+		money, err := store.LoadCurrency(ctx, s.db)
+		if err != nil {
+			return err
+		}
+		s.moneyMu.Lock()
+		s.money = money
+		s.moneyMu.Unlock()
+	}
+	return nil
 }
 
 type authedHandler func(http.ResponseWriter, *http.Request, domain.ClientKey)

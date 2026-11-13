@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -26,10 +27,31 @@ func NewHealthChecker(state *State, timeout time.Duration) *HealthChecker {
 
 // Check runs one pass over the current topology.
 func (h *HealthChecker) Check(ctx context.Context) {
+	h.checkMatching(ctx, func(*entry) bool { return true })
+}
+
+// CheckPool runs one pass over a single pool, for the admin ping button.
+func (h *HealthChecker) CheckPool(ctx context.Context, poolID int64) {
+	h.checkMatching(ctx, func(e *entry) bool { return e.poolID == poolID })
+}
+
+func (h *HealthChecker) checkMatching(ctx context.Context, match func(*entry) bool) {
 	idx := h.state.idx.Load()
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
 	for _, e := range idx.byID {
-		h.checkOne(ctx, e)
+		if !match(e) {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(e *entry) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			h.checkOne(ctx, e)
+		}(e)
 	}
+	wg.Wait()
 }
 
 func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {

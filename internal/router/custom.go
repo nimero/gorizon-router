@@ -51,7 +51,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	req.ContentLength = r.ContentLength
 	copyHeaders(req.Header, r.Header)
 	req.Header.Del("Host")
-	setProviderAuth(req.Header, provider.Type, upstreamKey.APIKey.Reveal())
+	setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
 
 	resp, err := s.client.Do(req)
 	if err != nil {

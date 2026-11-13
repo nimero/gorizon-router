@@ -1,0 +1,55 @@
+package router_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"cache_ttl_seconds","value":"3600"}`, cookie); status != http.StatusCreated {
+		t.Errorf("create setting = %d", status)
+	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"cache_ttl_seconds","value":"7200"}`, cookie); status != http.StatusBadRequest {
+		t.Errorf("duplicate setting = %d, want 400", status)
+	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/settings/cache_ttl_seconds", `{"value":"7200"}`, cookie); status != http.StatusOK {
+		t.Errorf("update setting = %d", status)
+	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/settings/currency", `{"value":"{\"base\":\"\"}"}`, cookie); status != http.StatusBadRequest {
+		t.Errorf("invalid currency = %d, want 400", status)
+	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"admin_jwt_secret","value":"x"}`, cookie); status != http.StatusForbidden {
+		t.Errorf("reserved setting = %d, want 403", status)
+	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodDelete, "/admin/settings/cache_ttl_seconds", ``, cookie); status != http.StatusOK {
+		t.Errorf("delete setting = %d", status)
+	}
+	_, settingsBody := adminGet(t, srv, "/admin/settings")
+	if strings.Contains(settingsBody, "cache_ttl_seconds") {
+		t.Errorf("deleted setting still listed: %s", settingsBody)
+	}
+
+	if status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"new_password":"new-hunter2"}`, cookie); status != http.StatusOK {
+		t.Fatalf("password change = %d %s", status, body)
+	}
+	oldLogin, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("old login: %v", err)
+	}
+	oldLogin.Body.Close()
+	if oldLogin.StatusCode != http.StatusUnauthorized {
+		t.Errorf("old password login = %d, want 401", oldLogin.StatusCode)
+	}
+	newLogin, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"new-hunter2"}`))
+	if err != nil {
+		t.Fatalf("new login: %v", err)
+	}
+	newLogin.Body.Close()
+	if newLogin.StatusCode != http.StatusOK {
+		t.Errorf("new password login = %d, want 200", newLogin.StatusCode)
+	}
+}
