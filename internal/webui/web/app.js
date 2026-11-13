@@ -191,7 +191,7 @@
       'common.create': 'CREATE',
       'common.edit': 'EDIT',
       'common.delete': 'DELETE',
-      'common.confirmDelete': 'CONFIRM?',
+      'common.confirmDelete': 'CONFIRM DELETE?',
       'common.copy': 'COPY',
       'common.copied': 'COPIED',
       'common.done': 'DONE',
@@ -222,7 +222,7 @@
       'providers.presets': 'PRESETS',
       'providers.presetHint': 'Verify the connection details with the provider documentation.',
       'providers.killSwitchNeedsPool': 'Strict IP lock requires a proxy pool.',
-      'providers.addKey': '[ + KEY ]',
+      'providers.addKey': 'ADD KEY',
       'providers.keyName': 'NAME',
       'providers.keySecret': 'API KEY',
       'providers.keyWeight': 'WEIGHT',
@@ -232,10 +232,10 @@
       'providers.keyQuotaWindow': 'WINDOW HOURS',
       'providers.quotaAction': 'QUOTA',
       'providers.pause': 'PAUSE',
-      'providers.activate': 'ON',
+      'providers.activate': 'ACTIVATE',
       'providers.deleteProvider': 'DELETE PROVIDER',
       'providers.deleteConfirm': 'DELETE PROVIDER?',
-      'providers.syncModels': '[ SYNC API ]',
+      'providers.syncModels': 'SYNC FROM API',
       'providers.addModel': '[ + MODEL ]',
       'providers.modelId': 'MODEL ID',
       'providers.modelAlias': 'ALIAS',
@@ -259,8 +259,8 @@
       'providers.keyCreated': 'Key added.',
       'providers.providerSaved': 'Provider saved.',
       'providers.modelSaved': 'Model saved.',
-      'providers.deleteModel': 'DELETE',
-      'providers.deleteModelConfirm': 'DELETE?',
+      'providers.deleteModel': 'DELETE MODEL',
+      'providers.deleteModelConfirm': 'DELETE MODEL?',
       'providers.stickyNone': 'NO STICKY',
       'providers.quotaNone': 'NO LIMIT',
       'providers.rotation.round_robin': 'ROUND ROBIN',
@@ -284,9 +284,9 @@
       'combos.contextThreshold': 'CONTEXT THRESHOLD',
       'combos.longContextModel': 'LONG CONTEXT MODEL',
       'combos.imageModel': 'IMAGE MODEL',
-      'combos.moveUp': 'UP',
-      'combos.moveDown': 'DOWN',
-      'combos.removeStep': 'REMOVE',
+      'combos.moveUp': 'MOVE UP',
+      'combos.moveDown': 'MOVE DOWN',
+      'combos.removeStep': 'REMOVE STEP',
       'combos.delete': 'DELETE COMBO',
       'combos.deleteConfirm': 'DELETE COMBO?',
       'combos.needStep': 'Add at least one step.',
@@ -322,7 +322,7 @@
       'clientKeys.copy': 'COPY KEY',
       'clientKeys.copied': 'COPIED',
       'clientKeys.delete': 'DELETE',
-      'clientKeys.deleteConfirm': 'DELETE?',
+      'clientKeys.deleteConfirm': 'DELETE KEY?',
       'clientKeys.saved': 'Client key saved.',
       'clientKeys.noLimit': 'UNLIMITED',
       'serverErrors.kill_switch_requires_pool': 'Assign a proxy pool before enabling IP LOCK.',
@@ -338,9 +338,9 @@
       'proxies.ping': 'PING',
       'proxies.delete': 'DELETE POOL',
       'proxies.deleteConfirm': 'DELETE POOL?',
-      'proxies.proxyEdit': 'EDIT',
-      'proxies.proxyDelete': 'DEL',
-      'proxies.proxyDeleteConfirm': 'SURE?',
+      'proxies.proxyEdit': 'EDIT PROXY',
+      'proxies.proxyDelete': 'DELETE PROXY',
+      'proxies.proxyDeleteConfirm': 'DELETE PROXY?',
       'proxies.url': 'PROXY URL',
       'proxies.saved': 'Pool saved.',
       'proxies.imported': 'IMPORTED {added}, SKIPPED {invalid}',
@@ -353,7 +353,7 @@
       'settings.createTitle': 'NEW SETTING',
       'settings.editTitle': 'EDIT SETTING',
       'settings.delete': 'DELETE',
-      'settings.deleteConfirm': 'DELETE?',
+      'settings.deleteConfirm': 'DELETE SETTING?',
       'settings.passwordTitle': 'CHANGE ADMIN PASSWORD',
       'settings.newPassword': 'NEW PASSWORD',
       'settings.confirmPassword': 'CONFIRM PASSWORD',
@@ -390,7 +390,7 @@
       'common.refresh': 'ОБНОВИТЬ',
       'common.apply': 'ПРИМЕНИТЬ',
       'common.reset': 'СБРОСИТЬ',
-      'common.resetShort': 'СБРОС',
+      'common.resetShort': 'СБРОСИТЬ',
       'common.retry': 'ПОВТОР',
       'common.unlimited': 'БЕЗ ЛИМИТА',
       'common.actions': 'ДЕЙСТВИЯ',
@@ -547,12 +547,12 @@
       'common.close': 'ЗАКРЫТЬ',
       'common.search': 'Поиск...',
       'common.noMatches': 'Нет совпадений по фильтру.',
-      'common.save': 'СОХР',
-      'common.cancel': 'ОТМ',
+      'common.save': 'СОХРАНИТЬ',
+      'common.cancel': 'ОТМЕНА',
       'common.create': 'СОЗДАТЬ',
-      'common.edit': 'ИЗМ.',
-      'common.delete': 'УДАЛ.',
-      'common.confirmDelete': 'ТОЧНО?',
+      'common.edit': 'ИЗМЕНИТЬ',
+      'common.delete': 'УДАЛИТЬ',
+      'common.confirmDelete': 'ПОДТВЕРДИТЬ УДАЛЕНИЕ?',
       'common.copy': 'КОПИРОВАТЬ',
       'common.copied': 'СКОПИРОВАНО',
       'common.done': 'ГОТОВО',
@@ -583,7 +583,7 @@
       'providers.presets': 'ПРЕСЕТЫ',
       'providers.presetHint': 'Сверьте параметры подключения с документацией провайдера.',
       'providers.killSwitchNeedsPool': 'Строгий IP lock требует пул прокси.',
-      'providers.addKey': '[ + КЛЮЧ ]',
+      'providers.addKey': 'ДОБАВИТЬ КЛЮЧ',
       'providers.keyName': 'ИМЯ',
       'providers.keySecret': 'API-КЛЮЧ',
       'providers.keyWeight': 'ВЕС',
@@ -593,10 +593,10 @@
       'providers.keyQuotaWindow': 'ОКНО, ЧАСЫ',
       'providers.quotaAction': 'КВОТА',
       'providers.pause': 'ПАУЗА',
-      'providers.activate': 'ВКЛ',
+      'providers.activate': 'АКТИВИРОВАТЬ',
       'providers.deleteProvider': 'УДАЛИТЬ ПРОВАЙДЕРА',
       'providers.deleteConfirm': 'УДАЛИТЬ ПРОВАЙДЕРА?',
-      'providers.syncModels': '[ СИНХР. С API ]',
+      'providers.syncModels': 'СИНХРОНИЗИРОВАТЬ С API',
       'providers.addModel': '[ + МОДЕЛЬ ]',
       'providers.modelId': 'ID МОДЕЛИ',
       'providers.modelAlias': 'АЛИАС',
@@ -620,8 +620,8 @@
       'providers.keyCreated': 'Ключ добавлен.',
       'providers.providerSaved': 'Провайдер сохранён.',
       'providers.modelSaved': 'Модель сохранена.',
-      'providers.deleteModel': 'УДАЛ.',
-      'providers.deleteModelConfirm': 'ТОЧНО?',
+      'providers.deleteModel': 'УДАЛИТЬ МОДЕЛЬ',
+      'providers.deleteModelConfirm': 'УДАЛИТЬ МОДЕЛЬ?',
       'providers.stickyNone': 'БЕЗ STICKY',
       'providers.quotaNone': 'БЕЗ ЛИМИТА',
       'providers.rotation.round_robin': 'КРУГОВАЯ',
@@ -645,9 +645,9 @@
       'combos.contextThreshold': 'ПОРОГ КОНТЕКСТА',
       'combos.longContextModel': 'МОДЕЛЬ ДЛЯ ДЛИННОГО КОНТЕКСТА',
       'combos.imageModel': 'МОДЕЛЬ ДЛЯ ИЗОБРАЖЕНИЙ',
-      'combos.moveUp': 'ВВЕРХ',
-      'combos.moveDown': 'ВНИЗ',
-      'combos.removeStep': 'УБРАТЬ',
+      'combos.moveUp': 'ПЕРЕМЕСТИТЬ ВВЕРХ',
+      'combos.moveDown': 'ПЕРЕМЕСТИТЬ ВНИЗ',
+      'combos.removeStep': 'УДАЛИТЬ ШАГ',
       'combos.delete': 'УДАЛИТЬ КОМБО',
       'combos.deleteConfirm': 'УДАЛИТЬ КОМБО?',
       'combos.needStep': 'Добавьте хотя бы один шаг.',
@@ -683,7 +683,7 @@
       'clientKeys.copy': 'КОПИРОВАТЬ КЛЮЧ',
       'clientKeys.copied': 'СКОПИРОВАНО',
       'clientKeys.delete': 'УДАЛИТЬ',
-      'clientKeys.deleteConfirm': 'УДАЛИТЬ?',
+      'clientKeys.deleteConfirm': 'УДАЛИТЬ КЛЮЧ?',
       'clientKeys.saved': 'Ключ сохранён.',
       'clientKeys.noLimit': 'БЕЗ ЛИМИТА',
       'serverErrors.kill_switch_requires_pool': 'Назначьте пул прокси, чтобы включить IP LOCK.',
@@ -699,9 +699,9 @@
       'proxies.ping': 'ПИНГ',
       'proxies.delete': 'УДАЛИТЬ ПУЛ',
       'proxies.deleteConfirm': 'УДАЛИТЬ ПУЛ?',
-      'proxies.proxyEdit': 'ИЗМ.',
-      'proxies.proxyDelete': 'УДАЛ.',
-      'proxies.proxyDeleteConfirm': 'ТОЧНО?',
+      'proxies.proxyEdit': 'ИЗМЕНИТЬ ПРОКСИ',
+      'proxies.proxyDelete': 'УДАЛИТЬ ПРОКСИ',
+      'proxies.proxyDeleteConfirm': 'УДАЛИТЬ ПРОКСИ?',
       'proxies.url': 'URL ПРОКСИ',
       'proxies.saved': 'Пул сохранён.',
       'proxies.imported': 'ИМПОРТ: {added}, ПРОПУЩЕНО: {invalid}',
@@ -713,8 +713,8 @@
       'settings.changePassword': '[ СМЕНИТЬ ПАРОЛЬ ]',
       'settings.createTitle': 'НОВАЯ НАСТРОЙКА',
       'settings.editTitle': 'ИЗМЕНИТЬ НАСТРОЙКУ',
-      'settings.delete': 'УДАЛ.',
-      'settings.deleteConfirm': 'ТОЧНО?',
+      'settings.delete': 'УДАЛИТЬ',
+      'settings.deleteConfirm': 'УДАЛИТЬ НАСТРОЙКУ?',
       'settings.passwordTitle': 'СМЕНА ПАРОЛЯ АДМИНИСТРАТОРА',
       'settings.newPassword': 'НОВЫЙ ПАРОЛЬ',
       'settings.confirmPassword': 'ПОДТВЕРДИТЕ ПАРОЛЬ',
@@ -1352,11 +1352,16 @@
     poolWrap.append(pool)
     chips.append(poolWrap)
     chips.append(chip(t('providers.models', { value: provider.ModelCount })))
-    chips.append(smallButton(t('providers.addKey'), () => {
-      const body = card.querySelector('.provider-keys tbody')
-      if (body) openInlineKeyEditor(provider, body)
-    }))
-    chips.append(smallButton(t('common.edit'), () => openProviderDrawer(provider)))
+    chips.append(actionMenu([
+      {
+        label: t('providers.addKey'),
+        action: () => {
+          const body = card.querySelector('.provider-keys tbody')
+          if (body) openInlineKeyEditor(provider, body)
+        },
+      },
+      { label: t('common.edit'), action: () => openProviderDrawer(provider) },
+    ]))
     head.append(titleBlock, chips)
     card.append(head)
 
@@ -1402,34 +1407,47 @@
 
   function keyActionsCell(key, provider) {
     const td = el('td')
-    const actions = el('div', 'actions-cell')
     const path = '/admin/providers/' + provider.ID + '/keys/' + key.ID
-
+    const items = []
     if (key.Status === 'cooldown' || key.Status === 'exhausted') {
-      actions.append(smallButton(t('common.resetShort'), async () => {
-        const result = await api(path + '/reset', { method: 'POST' })
+      items.push({
+        label: t('common.resetShort'),
+        action: async () => {
+          const result = await api(path + '/reset', { method: 'POST' })
+          if (!result.ok) {
+            showApiNotice('providers', result)
+            return
+          }
+          loadProviders()
+        },
+      })
+    }
+    items.push({
+      label: t(key.Status === 'disabled' ? 'providers.activate' : 'providers.pause'),
+      action: () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
+    })
+    items.push({
+      label: t('common.edit'),
+      action: () => openInlineKeyEdit(td.closest('tr'), provider, key),
+    })
+    items.push({
+      label: t('providers.quotaAction'),
+      action: () => toggleQuotaEditor(td.closest('tr'), provider, key),
+    })
+    items.push({
+      label: t('common.delete'),
+      confirmLabel: t('common.confirmDelete'),
+      danger: true,
+      action: async () => {
+        const result = await api(path, { method: 'DELETE' })
         if (!result.ok) {
           showApiNotice('providers', result)
           return
         }
         loadProviders()
-      }))
-    }
-    actions.append(smallButton(
-      t(key.Status === 'disabled' ? 'providers.activate' : 'providers.pause'),
-      () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
-    ))
-    actions.append(smallButton(t('common.edit'), () => openInlineKeyEdit(td.closest('tr'), provider, key)))
-    actions.append(smallButton(t('providers.quotaAction'), () => toggleQuotaEditor(td.closest('tr'), provider, key)))
-    actions.append(twoStepButton('common.delete', 'common.confirmDelete', async () => {
-      const result = await api(path, { method: 'DELETE' })
-      if (!result.ok) {
-        showApiNotice('providers', result)
-        return
-      }
-      loadProviders()
-    }, 'danger'))
-    td.append(actions)
+      },
+    })
+    td.append(actionMenu(items))
     return td
   }
 
@@ -1682,22 +1700,24 @@
     details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
     const head = el('div', 'model-head')
     const actions = el('div', 'chips mono')
-    const add = smallButton(t('providers.addModel'), () => openModelDrawer(provider, null))
-    const sync = smallButton(t('providers.syncModels'), async () => {
-      sync.disabled = true
-      const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
-      if (!result.ok) {
-        showApiNotice('providers', result)
-        sync.disabled = false
-        return
-      }
-      showNotice('providers', 'providers.syncDone', false, {
-        added: result.data.added,
-        total: result.data.total,
-      })
-      loadProviders()
-    })
-    actions.append(sync, add)
+    actions.append(
+      smallButton(t('providers.addModel'), () => openModelDrawer(provider, null)),
+      actionMenu([{
+        label: t('providers.syncModels'),
+        action: async () => {
+          const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
+          if (!result.ok) {
+            showApiNotice('providers', result)
+            return
+          }
+          showNotice('providers', 'providers.syncDone', false, {
+            added: result.data.added,
+            total: result.data.total,
+          })
+          loadProviders()
+        },
+      }]),
+    )
     head.append(actions)
     details.append(head)
 
@@ -1724,14 +1744,19 @@
       const cellActions = el('div', 'actions-cell')
       cellActions.append(
         smallButton(t('common.save'), () => saveModel(provider, model, { alias: alias.value.trim() })),
-        twoStepButton('providers.deleteModel', 'providers.deleteModelConfirm', async () => {
-          const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, { method: 'DELETE' })
-          if (!result.ok) {
-            showApiNotice('providers', result)
-            return
-          }
-          loadProviders()
-        }, 'danger'),
+        actionMenu([{
+          label: t('providers.deleteModel'),
+          confirmLabel: t('providers.deleteModelConfirm'),
+          danger: true,
+          action: async () => {
+            const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, { method: 'DELETE' })
+            if (!result.ok) {
+              showApiNotice('providers', result)
+              return
+            }
+            loadProviders()
+          },
+        }]),
       )
       actionsCellNode.append(cellActions)
       row.append(
@@ -2077,16 +2102,23 @@
     if (combo.Config && combo.Config.image_model) {
       chips.append(chip(t('combos.image', { value: combo.Config.image_model })))
     }
-    chips.append(smallButton(t('common.edit'), () => openComboDrawer(combo)))
-    chips.append(twoStepButton('combos.delete', 'combos.deleteConfirm', async () => {
-      const result = await api('/admin/combos/' + combo.ID, { method: 'DELETE' })
-      if (!result.ok) {
-        showApiNotice('combos', result)
-        return
-      }
-      showNotice('combos', 'common.saved', false)
-      loadCombos()
-    }, 'danger'))
+    chips.append(actionMenu([
+      { label: t('common.edit'), action: () => openComboDrawer(combo) },
+      {
+        label: t('combos.delete'),
+        confirmLabel: t('combos.deleteConfirm'),
+        danger: true,
+        action: async () => {
+          const result = await api('/admin/combos/' + combo.ID, { method: 'DELETE' })
+          if (!result.ok) {
+            showApiNotice('combos', result)
+            return
+          }
+          showNotice('combos', 'common.saved', false)
+          loadCombos()
+        },
+      },
+    ]))
     head.append(titleBlock, chips)
     card.append(head)
 
@@ -2225,34 +2257,37 @@
           })
           weight.addEventListener('input', () => { step.weight = Number(weight.value) || 1 })
           row.append(providerSelect, modelSelect, weight)
-          const actions = el('div', 'step-actions')
-          const up = el('button', 'btn mini', '↑')
-          up.type = 'button'
-          up.setAttribute('aria-label', t('combos.moveUp'))
-          up.disabled = index === 0
-          up.addEventListener('click', () => {
-            if (index === 0) return
-            const previous = steps[index - 1]
-            steps[index - 1] = steps[index]
-            steps[index] = previous
-            renderSteps()
-          })
-          const down = el('button', 'btn mini', '↓')
-          down.type = 'button'
-          down.setAttribute('aria-label', t('combos.moveDown'))
-          down.disabled = index === steps.length - 1
-          down.addEventListener('click', () => {
-            if (index === steps.length - 1) return
-            const next = steps[index + 1]
-            steps[index + 1] = steps[index]
-            steps[index] = next
-            renderSteps()
-          })
-          const remove = smallButton(t('combos.removeStep'), () => {
-            steps.splice(index, 1)
-            renderSteps()
-          }, 'danger')
-          actions.append(up, down, remove)
+          const actions = actionMenu([
+            {
+              label: t('combos.moveUp'),
+              disabled: index === 0,
+              action: () => {
+                const previous = steps[index - 1]
+                steps[index - 1] = steps[index]
+                steps[index] = previous
+                renderSteps()
+              },
+            },
+            {
+              label: t('combos.moveDown'),
+              disabled: index === steps.length - 1,
+              action: () => {
+                const next = steps[index + 1]
+                steps[index + 1] = steps[index]
+                steps[index] = next
+                renderSteps()
+              },
+            },
+            {
+              label: t('combos.removeStep'),
+              danger: true,
+              action: () => {
+                steps.splice(index, 1)
+                renderSteps()
+              },
+            },
+          ])
+          actions.classList.add('step-actions')
           stepBody.append(row, actions)
           if (strategy.value === 'fallback' && index < steps.length - 1) {
             stepBody.append(el('p', 'note', t('combos.condition') + ': ' + t('combos.nextOn')))
@@ -2330,22 +2365,32 @@
 
   function clientKeyActions(key) {
     const td = el('td')
-    const actions = el('div', 'actions-cell')
-    actions.append(
-      smallButton(t('common.edit'), () => openClientKeyDrawer(key)),
-      smallButton(t(key.Active ? 'clientKeys.revoke' : 'clientKeys.activate'), () => toggleClientKey(key)),
-      twoStepButton('clientKeys.reissue', 'clientKeys.reissueConfirm', () => reissueClientKey(key)),
-      twoStepButton('clientKeys.delete', 'clientKeys.deleteConfirm', async () => {
-        const result = await api('/admin/client-keys/' + key.ID, { method: 'DELETE' })
-        if (!result.ok) {
-          showApiNotice('client-keys', result)
-          return
-        }
-        showNotice('client-keys', 'common.saved', false)
-        loadClientKeys()
-      }, 'danger'),
-    )
-    td.append(actions)
+    td.append(actionMenu([
+      { label: t('common.edit'), action: () => openClientKeyDrawer(key) },
+      {
+        label: t(key.Active ? 'clientKeys.revoke' : 'clientKeys.activate'),
+        action: () => toggleClientKey(key),
+      },
+      {
+        label: t('clientKeys.reissue'),
+        confirmLabel: t('clientKeys.reissueConfirm'),
+        action: () => reissueClientKey(key),
+      },
+      {
+        label: t('clientKeys.delete'),
+        confirmLabel: t('clientKeys.deleteConfirm'),
+        danger: true,
+        action: async () => {
+          const result = await api('/admin/client-keys/' + key.ID, { method: 'DELETE' })
+          if (!result.ok) {
+            showApiNotice('client-keys', result)
+            return
+          }
+          showNotice('client-keys', 'common.saved', false)
+          loadClientKeys()
+        },
+      },
+    ]))
     return td
   }
 
@@ -2706,17 +2751,24 @@
     const chips = el('div', 'chips mono')
     chips.append(chip(t('proxies.strategy', { value: proxyStrategyLabel(pool.Strategy) })))
     chips.append(chip(t('proxies.interval', { value: pool.CheckIntervalSec })))
-    chips.append(smallButton(t('proxies.ping'), () => pingPool(pool)))
-    chips.append(smallButton(t('common.edit'), () => openProxyPoolDrawer(pool)))
-    chips.append(twoStepButton('proxies.delete', 'proxies.deleteConfirm', async () => {
-      const result = await api('/admin/proxy-pools/' + pool.ID, { method: 'DELETE' })
-      if (!result.ok) {
-        showApiNotice('proxies', result)
-        return
-      }
-      showNotice('proxies', 'common.saved', false)
-      loadProxies()
-    }, 'danger'))
+    chips.append(actionMenu([
+      { label: t('proxies.ping'), action: () => pingPool(pool) },
+      { label: t('common.edit'), action: () => openProxyPoolDrawer(pool) },
+      {
+        label: t('proxies.delete'),
+        confirmLabel: t('proxies.deleteConfirm'),
+        danger: true,
+        action: async () => {
+          const result = await api('/admin/proxy-pools/' + pool.ID, { method: 'DELETE' })
+          if (!result.ok) {
+            showApiNotice('proxies', result)
+            return
+          }
+          showNotice('proxies', 'common.saved', false)
+          loadProxies()
+        },
+      },
+    ]))
     head.append(titleBlock, chips)
     card.append(head)
 
@@ -2734,19 +2786,22 @@
     for (const proxy of pool.Proxies) {
       const row = el('tr')
       const actions = el('td')
-      const buttons = el('div', 'actions-cell')
-      buttons.append(
-        smallButton(t('proxies.proxyEdit'), () => openInlineProxyEditor(row, pool, proxy)),
-        twoStepButton('proxies.proxyDelete', 'proxies.proxyDeleteConfirm', async () => {
-          const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, { method: 'DELETE' })
-          if (!result.ok) {
-            showApiNotice('proxies', result)
-            return
-          }
-          loadProxies()
-        }, 'danger'),
-      )
-      actions.append(buttons)
+      actions.append(actionMenu([
+        { label: t('proxies.proxyEdit'), action: () => openInlineProxyEditor(row, pool, proxy) },
+        {
+          label: t('proxies.proxyDelete'),
+          confirmLabel: t('proxies.proxyDeleteConfirm'),
+          danger: true,
+          action: async () => {
+            const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, { method: 'DELETE' })
+            if (!result.ok) {
+              showApiNotice('proxies', result)
+              return
+            }
+            loadProxies()
+          },
+        },
+      ]))
       row.append(
         cell(proxy.ID),
         cell(String(proxy.Protocol || '').toUpperCase()),
@@ -2904,17 +2959,22 @@
       td.append(el('span', 'note mono', '-'))
       return td
     }
-    actions.append(
-      smallButton(t('common.edit'), () => openSettingDrawer(setting)),
-      twoStepButton('common.delete', 'common.confirmDelete', async () => {
-        const result = await api('/admin/settings/' + encodeURIComponent(setting.Key), { method: 'DELETE' })
-        if (!result.ok) {
-          showApiNotice('settings', result)
-          return
-        }
-        loadSettings()
-      }, 'danger'),
-    )
+    actions.append(actionMenu([
+      { label: t('common.edit'), action: () => openSettingDrawer(setting) },
+      {
+        label: t('common.delete'),
+        confirmLabel: t('common.confirmDelete'),
+        danger: true,
+        action: async () => {
+          const result = await api('/admin/settings/' + encodeURIComponent(setting.Key), { method: 'DELETE' })
+          if (!result.ok) {
+            showApiNotice('settings', result)
+            return
+          }
+          loadSettings()
+        },
+      },
+    ]))
     td.append(actions)
     return td
   }
@@ -3091,6 +3151,154 @@
       reset()
     })
     return button
+  }
+
+  let mountedActionMenu = null
+  let mountedActionMenuToggle = null
+
+  function actionMenu(items) {
+    const wrap = el('div', 'action-menu-wrap')
+    const toggle = el('button', 'action-menu-toggle')
+    toggle.type = 'button'
+    toggle.setAttribute('aria-haspopup', 'menu')
+    toggle.setAttribute('aria-expanded', 'false')
+    toggle.setAttribute('aria-label', t('common.actions'))
+    toggle.title = t('common.actions')
+    for (let i = 0; i < 3; i++) toggle.append(el('span', 'action-menu-dot'))
+    toggle.addEventListener('click', (event) => {
+      event.stopPropagation()
+      if (mountedActionMenuToggle === toggle) {
+        closeActionMenu(true)
+        return
+      }
+      openActionMenu(toggle, items)
+    })
+    wrap.append(toggle)
+    return wrap
+  }
+
+  function openActionMenu(toggle, items) {
+    closeActionMenu(false)
+    const visible = (items || []).filter(Boolean)
+    if (!visible.length) return
+
+    const menu = el('div', 'action-menu')
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-label', t('common.actions'))
+
+    for (const item of visible) {
+      const button = el('button', 'action-menu-item' + (item.danger ? ' danger' : ''))
+      button.type = 'button'
+      button.setAttribute('role', 'menuitem')
+      button.textContent = item.label
+      button.disabled = !!item.disabled
+      let armed = false
+      let timer = null
+      const reset = () => {
+        armed = false
+        button.textContent = item.label
+        button.classList.remove('armed')
+      }
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        if (item.confirmLabel && !armed) {
+          armed = true
+          button.textContent = item.confirmLabel
+          button.classList.add('armed')
+          if (timer) clearTimeout(timer)
+          timer = setTimeout(reset, 3000)
+          return
+        }
+        if (timer) clearTimeout(timer)
+        button.disabled = true
+        const returnFocus = mountedActionMenuToggle
+        closeActionMenu(false)
+        if (returnFocus && returnFocus.isConnected) returnFocus.focus()
+        try {
+          await item.action()
+        } catch {
+          // The action owns its error UI; keep the menu from leaking a rejection.
+        }
+      })
+      menu.append(button)
+    }
+
+    document.body.append(menu)
+    mountedActionMenu = menu
+    mountedActionMenuToggle = toggle
+    toggle.setAttribute('aria-expanded', 'true')
+    positionActionMenu(menu, toggle)
+    const first = menu.querySelector('.action-menu-item:not(:disabled)')
+    if (first) first.focus()
+
+    document.addEventListener('mousedown', onActionMenuOutside, true)
+    document.addEventListener('keydown', onActionMenuKey, true)
+    window.addEventListener('resize', onActionMenuClose)
+    window.addEventListener('scroll', onActionMenuClose, true)
+  }
+
+  function closeActionMenu(refocus) {
+    if (!mountedActionMenu) return
+    const menu = mountedActionMenu
+    const toggle = mountedActionMenuToggle
+    mountedActionMenu = null
+    mountedActionMenuToggle = null
+    if (toggle) toggle.setAttribute('aria-expanded', 'false')
+    menu.remove()
+    document.removeEventListener('mousedown', onActionMenuOutside, true)
+    document.removeEventListener('keydown', onActionMenuKey, true)
+    window.removeEventListener('resize', onActionMenuClose)
+    window.removeEventListener('scroll', onActionMenuClose, true)
+    if (refocus && toggle) toggle.focus()
+  }
+
+  function onActionMenuOutside(event) {
+    if (!mountedActionMenu) return
+    if (mountedActionMenu.contains(event.target)) return
+    if (mountedActionMenuToggle && mountedActionMenuToggle.contains(event.target)) return
+    closeActionMenu(false)
+  }
+
+  function onActionMenuKey(event) {
+    if (!mountedActionMenu) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeActionMenu(true)
+      return
+    }
+    if (event.key === 'Tab') {
+      closeActionMenu(false)
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const buttons = Array.from(mountedActionMenu.querySelectorAll('.action-menu-item:not(:disabled)'))
+    if (!buttons.length) return
+    event.preventDefault()
+    const current = buttons.indexOf(document.activeElement)
+    let next = 0
+    if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % buttons.length
+    else if (event.key === 'ArrowUp') next = current <= 0 ? buttons.length - 1 : current - 1
+    else if (event.key === 'End') next = buttons.length - 1
+    buttons[next].focus()
+  }
+
+  function onActionMenuClose() {
+    closeActionMenu(false)
+  }
+
+  function positionActionMenu(menu, toggle) {
+    const rect = toggle.getBoundingClientRect()
+    const bounds = menu.getBoundingClientRect()
+    const gap = 4
+    const edge = 8
+    let top = rect.bottom + gap
+    let left = rect.right - bounds.width
+    if (top + bounds.height > window.innerHeight - edge) top = rect.top - bounds.height - gap
+    top = Math.max(edge, top)
+    left = Math.max(edge, Math.min(left, window.innerWidth - bounds.width - edge))
+    menu.style.top = top + 'px'
+    menu.style.left = left + 'px'
   }
 
   async function copyToClipboard(text) {

@@ -253,6 +253,31 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .inline-form .actions { display: flex; gap: 4px; }
 .actions-cell { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 
+.action-menu-wrap { display: inline-flex; position: relative; }
+.action-menu-toggle {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 28px; height: 28px; min-height: 28px; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--border-color); background: var(--bg-main); color: var(--text-main);
+}
+.action-menu-toggle:hover, .action-menu-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.action-menu-dot { width: 3px; height: 3px; background: currentColor; display: block; }
+.action-menu {
+  position: fixed; z-index: 80; display: flex; flex-direction: column;
+  min-width: 190px; max-width: 300px; max-height: min(360px, calc(100vh - 16px)); overflow: auto;
+  background: var(--bg-surface); border: 1.5px solid var(--border-color); box-shadow: 4px 4px 0 var(--shadow-color);
+}
+.action-menu-item {
+  width: 100%; min-height: 32px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border-color);
+  background: transparent; color: var(--text-main); cursor: pointer; text-align: left; white-space: nowrap;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.action-menu-item:last-child { border-bottom: 0; }
+.action-menu-item:hover, .action-menu-item:focus-visible { background: var(--bg-elevated); }
+.action-menu-item.danger { color: var(--danger-color); }
+.action-menu-item.armed { background: var(--accent); color: var(--accent-contrast); }
+.action-menu-item.danger.armed { background: var(--danger-color); color: var(--bg-main); }
+.action-menu-item:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; }
+
 .model-row input.alias-input {
   font-family: var(--mono); font-size: 10px; padding: 3px 5px; min-height: 24px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
@@ -443,4 +468,6 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
 
 @media (pointer: coarse) {
   .btn, .nav, .filters input, .filters select, details.models-toggle summary { min-height: 44px; }
+  .action-menu-toggle { width: 44px; height: 44px; }
+  .action-menu-item { min-height: 44px; }
 }
