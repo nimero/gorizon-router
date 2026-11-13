@@ -282,10 +282,6 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .action-menu-item.danger.armed { background: var(--danger-color); color: var(--bg-main); }
 .action-menu-item:disabled { opacity: 0.45; cursor: not-allowed; background: transparent; }
 
-.model-row input.alias-input {
-  font-family: var(--mono); font-size: 10px; padding: 3px 5px; min-height: 24px;
-  background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
-}
 .modality-icons { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .modality-icon {
   display: inline-flex; align-items: center; justify-content: center;
@@ -358,6 +354,15 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
 .client-name { display: block; font-weight: 700; }
 .limits-cell span { display: block; }
 .models-cell { white-space: normal; min-width: 150px; max-width: 240px; }
+.log-row { cursor: pointer; }
+.detail-section { display: flex; flex-direction: column; gap: 6px; }
+.detail-list { margin: 0; border: 1.5px solid var(--border-color); background: var(--bg-main); }
+.detail-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; padding: 7px 9px; border-bottom: 1px solid var(--border-color); }
+.detail-row:last-child { border-bottom: 0; }
+.detail-row dt { font-family: var(--mono); font-size: 9px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
+.detail-row dd { margin: 0; font-family: var(--mono); font-size: 11px; color: var(--text-main); word-break: break-word; }
+.detail-status { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.detail-error { margin: 0; padding: 10px; border: 1.5px solid var(--danger-color); background: var(--bg-main); color: var(--danger-color); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
 .flag-stack { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 
 .status-ok { color: var(--ok-color); }
@@ -467,6 +472,7 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
   .form-grid { grid-template-columns: 1fr; }
   .drawer { width: 100%; border-left: 0; box-shadow: none; }
   .modality-grid { grid-template-columns: 1fr; }
+  .detail-row { grid-template-columns: 1fr; gap: 2px; }
   .combo-step .step-row { grid-template-columns: 1fr; }
 }
 

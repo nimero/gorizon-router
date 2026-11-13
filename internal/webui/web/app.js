@@ -77,6 +77,24 @@
       'logs.historyError': 'Could not load history. Try again.',
       'logs.historyEmpty': 'No requests yet. They will appear after the first call.',
       'logs.historyFilteredEmpty': 'No requests match these filters. Clear a filter and try again.',
+      'logs.details': 'DETAILS',
+      'logs.open': 'OPEN',
+      'logs.openAria': 'Open request #{id}',
+      'logs.detailTitle': 'REQUEST #{id}',
+      'logs.requestId': 'REQUEST ID',
+      'logs.provider': 'PROVIDER',
+      'logs.modelRequested': 'REQUESTED MODEL',
+      'logs.modelUsed': 'ACTUAL MODEL',
+      'logs.ttft': 'TTFT',
+      'logs.duration': 'TOTAL DURATION',
+      'logs.promptTokens': 'PROMPT TOKENS',
+      'logs.completionTokens': 'COMPLETION TOKENS',
+      'logs.savedTokens': 'SAVED TOKENS',
+      'logs.proxyUsed': 'PROXY USED',
+      'logs.error': 'ERROR',
+      'logs.sectionRequest': 'REQUEST',
+      'logs.sectionRouting': 'ROUTING',
+      'logs.sectionUsage': 'TOKENS AND COST',
       'filters.model': 'MODEL',
       'filters.status': 'STATUS',
       'filters.clientKey': 'CLIENT KEY ID',
@@ -437,6 +455,24 @@
       'logs.historyError': 'Не удалось загрузить историю. Повторите попытку.',
       'logs.historyEmpty': 'Запросов пока нет. Они появятся после первого вызова.',
       'logs.historyFilteredEmpty': 'Нет запросов по этим фильтрам. Сбросьте фильтр и повторите.',
+      'logs.details': 'ПОДРОБНЕЕ',
+      'logs.open': 'ОТКРЫТЬ',
+      'logs.openAria': 'Открыть запрос #{id}',
+      'logs.detailTitle': 'ЗАПРОС #{id}',
+      'logs.requestId': 'ID ЗАПРОСА',
+      'logs.provider': 'ПРОВАЙДЕР',
+      'logs.modelRequested': 'ЗАПРОШЕННАЯ МОДЕЛЬ',
+      'logs.modelUsed': 'ФАКТИЧЕСКАЯ МОДЕЛЬ',
+      'logs.ttft': 'TTFT',
+      'logs.duration': 'ОБЩЕЕ ВРЕМЯ',
+      'logs.promptTokens': 'ТОКЕНЫ ПРОМПТА',
+      'logs.completionTokens': 'ТОКЕНЫ ОТВЕТА',
+      'logs.savedTokens': 'СЭКОНОМЛЕНО ТОКЕНОВ',
+      'logs.proxyUsed': 'ИСПОЛЬЗОВАННЫЙ ПРОКСИ',
+      'logs.error': 'ОШИБКА',
+      'logs.sectionRequest': 'ЗАПРОС',
+      'logs.sectionRouting': 'МАРШРУТИЗАЦИЯ',
+      'logs.sectionUsage': 'ТОКЕНЫ И СТОИМОСТЬ',
       'filters.model': 'МОДЕЛЬ',
       'filters.status': 'СТАТУС',
       'filters.clientKey': 'ID КЛИЕНТСКОГО КЛЮЧА',
@@ -1034,7 +1070,7 @@
     $('empty').hidden = rows.children.length > 0
   }
 
-  function renderRow(entry) {
+  function renderRow(entry, withDetails) {
     const row = document.createElement('tr')
     const time = formatClock(entry.CreatedAt)
     row.title = entry.CreatedAt ? formatDateTime(entry.CreatedAt) : time
@@ -1054,7 +1090,82 @@
       cell(cost(entry), entry.CacheHit ? 'status-ok' : ''),
     )
     if (entry.ErrorMessage) row.title = entry.ErrorMessage
+    if (withDetails) {
+      const details = el('td')
+      const open = smallButton(t('logs.open'), () => openLogDetail(entry, open))
+      open.setAttribute('aria-label', t('logs.openAria', { id: entry.ID }))
+      details.append(open)
+      row.append(details)
+      row.classList.add('log-row')
+      row.addEventListener('click', (event) => {
+        if (event.target.closest('button, a')) return
+        openLogDetail(entry, open)
+      })
+    }
     return row
+  }
+
+  function openLogDetail(entry, trigger) {
+    openDrawer(t('logs.detailTitle', { id: entry.ID }), (body) => {
+      const status = el('span', 'detail-status')
+      status.append(badge(String(entry.StatusCode), statusClass(entry.StatusCode)))
+      if (entry.CacheHit) status.append(' ', badge(t('logs.cacheHit'), 'cache'))
+
+      const addSection = (titleKey, rows) => {
+        const section = el('section', 'detail-section')
+        section.append(el('h2', '', t(titleKey)))
+        const list = el('dl', 'detail-list')
+        for (const [label, value] of rows) {
+          const row = el('div', 'detail-row')
+          row.append(el('dt', '', label), detailValue(value))
+          list.append(row)
+        }
+        section.append(list)
+        body.append(section)
+      }
+
+      addSection('logs.sectionRequest', [
+        [t('logs.requestId'), entry.ID ? '#' + entry.ID : '-'],
+        [t('logs.time'), formatDateTime(entry.CreatedAt)],
+        [t('logs.status'), status],
+        [t('logs.clientKey'), nameWithID(entry.ClientKeyName, entry.ClientKeyID)],
+        [t('logs.modality'), entry.Modality || '-'],
+      ])
+      addSection('logs.sectionRouting', [
+        [t('logs.provider'), nameWithID(entry.ProviderName, entry.ProviderID)],
+        [t('logs.providerKey'), nameWithID(entry.ProviderKeyName, entry.ProviderKeyID)],
+        [t('logs.modelRequested'), entry.ModelRequested || '-'],
+        [t('logs.modelUsed'), entry.ModelUsed || '-'],
+        [t('logs.proxyUsed'), entry.ProxyUsed || '-'],
+      ])
+      addSection('logs.sectionUsage', [
+        [t('logs.ttft'), entry.TTFTms ? entry.TTFTms + t('time.ms') : '-'],
+        [t('logs.duration'), (entry.DurationMs || 0) + t('time.ms')],
+        [t('logs.promptTokens'), formatNumber(entry.PromptTokens || 0)],
+        [t('logs.completionTokens'), formatNumber(entry.CompletionTokens || 0)],
+        [t('logs.savedTokens'), formatNumber(entry.SavedTokens || 0)],
+        [t('logs.cost'), formatDecimal(entry.Cost || 0, 6)],
+      ])
+      if (entry.ErrorMessage) {
+        const section = el('section', 'detail-section')
+        section.append(el('h2', '', t('logs.error')), el('p', 'detail-error', entry.ErrorMessage))
+        body.append(section)
+      }
+    }, null, trigger)
+  }
+
+  function detailValue(value) {
+    const dd = el('dd')
+    if (value instanceof Node) dd.append(value)
+    else dd.textContent = value === undefined || value === null || value === '' ? '-' : String(value)
+    return dd
+  }
+
+  function nameWithID(name, id) {
+    if (name && id) return name + ' #' + id
+    if (name) return name
+    if (id) return '#' + id
+    return '-'
   }
 
   function cell(value, className) {
@@ -1735,16 +1846,11 @@
     const body = el('tbody')
     for (const model of models) {
       const row = el('tr', 'model-row')
-      const alias = makeInput('text', model.Alias || '')
-      alias.className = 'alias-input'
-      const state = el('button', 'toggle ' + (model.Enabled ? 'on' : ''), t(model.Enabled ? 'status.enabled' : 'status.off'))
-      state.type = 'button'
-      state.addEventListener('click', () => saveModel(provider, model, { enabled: !model.Enabled }))
+      const state = badge(t(model.Enabled ? 'status.enabled' : 'status.off'), model.Enabled ? 'status-ok' : 'status-muted')
       const actionsCellNode = el('td')
-      const cellActions = el('div', 'actions-cell')
-      cellActions.append(
-        smallButton(t('common.save'), () => saveModel(provider, model, { alias: alias.value.trim() })),
-        actionMenu([{
+      actionsCellNode.append(actionMenu([
+        { label: t('common.edit'), action: () => openModelDrawer(provider, model) },
+        {
           label: t('providers.deleteModel'),
           confirmLabel: t('providers.deleteModelConfirm'),
           danger: true,
@@ -1756,12 +1862,11 @@
             }
             loadProviders()
           },
-        }]),
-      )
-      actionsCellNode.append(cellActions)
+        },
+      ]))
       row.append(
         cell(model.ModelID),
-        cellNode(alias),
+        cell(model.Alias || '-'),
         cellNode(modalityIcons(modelModalities(model))),
         cell(model.InputPrice + ' ' + model.Currency),
         cell(model.OutputPrice + ' ' + model.Currency),
@@ -1775,32 +1880,6 @@
     wrap.append(table)
     details.append(wrap)
     return details
-  }
-
-  async function saveModel(provider, model, overrides) {
-    const payload = {
-      model_id: model.ModelID,
-      alias: model.Alias,
-      modality: model.Modality,
-      modalities: modelModalities(model),
-      input_price: model.InputPrice,
-      output_price: model.OutputPrice,
-      currency: model.Currency,
-      context_length: model.ContextLength,
-      enabled: model.Enabled,
-      ...overrides,
-    }
-    const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    })
-    if (!result.ok) {
-      showApiNotice('providers', result)
-      return false
-    }
-    showNotice('providers', 'providers.modelSaved', false)
-    loadProviders()
-    return true
   }
 
   function openModelDrawer(provider, model) {
@@ -3057,8 +3136,9 @@
     })
   }
 
-  function openDrawer(title, build, onClose) {
-    drawerReturnFocus = document.activeElement
+  function openDrawer(title, build, onClose, returnFocus) {
+    const active = document.activeElement
+    drawerReturnFocus = returnFocus || (active && !$('drawer').contains(active) ? active : null)
     drawerOnClose = onClose || null
     $('drawer-title').textContent = title
     const body = $('drawer-body')
@@ -3069,6 +3149,7 @@
     $('drawer').setAttribute('aria-hidden', 'false')
     const focusable = body.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')
     if (focusable) focusable.focus()
+    else $('drawer-close').focus()
   }
 
   function closeDrawer() {
@@ -3418,7 +3499,7 @@
     }
     const rows = $('history-rows')
     rows.textContent = ''
-    for (const entry of result.data.data || []) rows.append(renderRow(entry))
+    for (const entry of result.data.data || []) rows.append(renderRow(entry, true))
 
     const hasRows = rows.children.length > 0
     $('history-table').hidden = !hasRows
