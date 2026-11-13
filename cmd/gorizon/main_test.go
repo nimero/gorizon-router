@@ -1,0 +1,74 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gorizon-router/internal/db"
+	"gorizon-router/internal/store"
+)
+
+func TestBootstrapAdminInitializesOnlyOnce(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "main.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	ctx := context.Background()
+	if err := db.Migrate(ctx, conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	t.Setenv("GORIZON_ADMIN_PASSWORD", "first-password")
+	if err := bootstrapAdmin(ctx, conn); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	auth, err := store.LoadAdminAuth(ctx, conn)
+	if err != nil || auth == nil {
+		t.Fatalf("admin auth = %v, %v", auth, err)
+	}
+	if _, ok := auth.Login("first-password"); !ok {
+		t.Fatal("initialized password does not work")
+	}
+
+	t.Setenv("GORIZON_ADMIN_PASSWORD", "second-password")
+	if err := bootstrapAdmin(ctx, conn); err != nil {
+		t.Fatalf("second bootstrap: %v", err)
+	}
+	auth2, err := store.LoadAdminAuth(ctx, conn)
+	if err != nil || auth2 == nil {
+		t.Fatalf("reloaded admin auth = %v, %v", auth2, err)
+	}
+	if _, ok := auth2.Login("first-password"); !ok {
+		t.Fatal("bootstrap overwrote the existing password")
+	}
+	if _, ok := auth2.Login("second-password"); ok {
+		t.Fatal("bootstrap accepted the environment password over the stored one")
+	}
+}
+
+func TestSettingDurationAndEnv(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "duration.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	ctx := context.Background()
+	if err := db.Migrate(ctx, conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if got := settingDuration(ctx, conn, "cache_ttl_seconds", time.Hour); got != time.Hour {
+		t.Errorf("missing duration = %v", got)
+	}
+	if err := store.SetSetting(ctx, conn, "cache_ttl_seconds", "120"); err != nil {
+		t.Fatalf("set duration: %v", err)
+	}
+	if got := settingDuration(ctx, conn, "cache_ttl_seconds", time.Hour); got != 2*time.Minute {
+		t.Errorf("duration = %v, want 2m", got)
+	}
+	if got := env("GORIZON_TEST_UNSET", "fallback"); got != "fallback" {
+		t.Errorf("env fallback = %q", got)
+	}
+}

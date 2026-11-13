@@ -90,3 +90,14 @@ func (r *Registry) SetStatus(providerID, keyID int64, status domain.KeyStatus, c
 	}
 	return pool.SetStatus(keyID, status, cooldownUntil)
 }
+
+// Snapshots returns every live key for the runtime-state writer.
+func (r *Registry) Snapshots() []KeySnapshot {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []KeySnapshot
+	for _, pool := range r.pools {
+		out = append(out, pool.Snapshots()...)
+	}
+	return out
+}

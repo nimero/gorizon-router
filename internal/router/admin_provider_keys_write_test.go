@@ -73,13 +73,16 @@ func TestAdminProviderKeyCRUDQuotaAndPause(t *testing.T) {
 	if status, body := adminJSONRequest(t, srv.URL, http.MethodPatch, "/admin/providers/1/keys/"+strconv.FormatInt(created.ID, 10), `{"active":true}`, cookie); status != http.StatusOK {
 		t.Fatalf("resume = %d %s", status, body)
 	}
-	if status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/providers/1/keys/"+strconv.FormatInt(created.ID, 10), `{"name":"secondary-2","weight":1}`, cookie); status != http.StatusOK {
+	if status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/providers/1/keys/"+strconv.FormatInt(created.ID, 10), `{"name":"secondary-2","weight":1,"quota_requests":20,"quota_tokens":1000,"quota_window_seconds":7200}`, cookie); status != http.StatusOK {
 		t.Fatalf("update = %d %s", status, body)
 	}
 	_, providersBody = adminGet(t, srv, "/admin/providers")
 	key = providerKeyByID(t, providersBody, 1, created.ID)
 	if key == nil || key["Name"] != "secondary-2" || key["Status"] != "active" || key["KeyHint"] != "sk-...cond" {
 		t.Errorf("updated key = %+v", key)
+	}
+	if key["QuotaRequests"].(float64) != 20 || key["QuotaTokens"].(float64) != 1000 || key["QuotaWindow"].(float64) != 7200 {
+		t.Errorf("updated quota = %+v", key)
 	}
 
 	if status, body := adminJSONRequest(t, srv.URL, http.MethodDelete, "/admin/providers/1/keys/"+strconv.FormatInt(created.ID, 10), ``, cookie); status != http.StatusOK {

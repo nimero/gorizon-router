@@ -198,3 +198,36 @@ func TestConcurrentRecordObserveAndSyncAreRaceFree(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestSnapshotsRestoreAndExpireSeededWindow(t *testing.T) {
+	clk := newClock()
+	reg := quota.NewRegistry(clk.Now)
+	reg.Sync([]domain.ProviderKey{ruleKey(1, 45, 1000, 5*time.Hour)})
+	reg.Record(1, 100)
+	reg.Record(1, 200)
+	balance := 12.5
+	reg.Observe(1, quota.Observation{Balance: &balance, Currency: "USD", At: start})
+
+	snaps := reg.Snapshots()
+	if len(snaps) != 1 || snaps[0].KeyID != 1 {
+		t.Fatalf("snapshots = %+v", snaps)
+	}
+	saved := snaps[0].Snapshot
+	if saved.RequestsInWindow != 2 || saved.TokensInWindow != 300 || !saved.WindowResetsAt.Equal(start.Add(5*time.Hour)) {
+		t.Errorf("saved snapshot = %+v", saved)
+	}
+
+	restored := quota.NewRegistry(clk.Now)
+	restored.Sync([]domain.ProviderKey{ruleKey(1, 45, 1000, 5*time.Hour)})
+	restored.Restore(map[int64]quota.Snapshot{1: saved})
+	snap, _ := restored.Snapshot(1)
+	if snap.RequestsInWindow != 2 || snap.TokensInWindow != 300 || snap.Upstream.Balance == nil || *snap.Upstream.Balance != 12.5 {
+		t.Errorf("restored snapshot = %+v", snap)
+	}
+
+	clk.Advance(5*time.Hour + time.Second)
+	snap, _ = restored.Snapshot(1)
+	if snap.RequestsInWindow != 0 || snap.TokensInWindow != 0 || !snap.WindowResetsAt.IsZero() {
+		t.Errorf("expired seeded window = %+v", snap)
+	}
+}

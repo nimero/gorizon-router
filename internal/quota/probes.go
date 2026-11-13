@@ -35,6 +35,9 @@ func (p OpenRouterProbe) Probe(ctx context.Context, provider domain.Provider, ke
 		} `json:"data"`
 	}
 	url := strings.TrimRight(provider.BaseURL, "/") + "/api/v1/auth/key"
+	if strings.HasSuffix(provider.BaseURL, "/api") {
+		url = strings.TrimRight(provider.BaseURL, "/") + "/v1/auth/key"
+	}
 	if err := getJSON(ctx, p.Client, url, key, &body); err != nil {
 		return Observation{}, err
 	}

@@ -137,6 +137,7 @@ func New(d Deps) http.Handler {
 	}
 
 	mux := chi.NewRouter()
+	mux.Get("/healthz", s.handleHealthz)
 	mux.Get("/v1/models", s.withClientKey(s.handleModels))
 	for _, path := range proxyPaths {
 		mux.Post(path, s.withClientKey(s.handleProxy))

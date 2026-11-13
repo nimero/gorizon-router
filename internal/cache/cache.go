@@ -156,3 +156,31 @@ func (c *Cache) Combo(name string) (domain.Combo, bool) {
 func (c *Cache) ListCombos() []domain.Combo {
 	return c.snap.Load().combos
 }
+
+// ListProviders returns every enabled provider sorted by id.
+func (c *Cache) ListProviders() []domain.Provider {
+	snap := c.snap.Load()
+	providers := make([]domain.Provider, 0, len(snap.providers))
+	for _, provider := range snap.providers {
+		providers = append(providers, provider)
+	}
+	slices.SortFunc(providers, func(a, b domain.Provider) int { return compareInt64(a.ID, b.ID) })
+	return providers
+}
+
+// ListProviderKeys returns every configured provider key sorted by provider
+// and key id. The quota poller uses it without touching SQLite.
+func (c *Cache) ListProviderKeys() []domain.ProviderKey {
+	snap := c.snap.Load()
+	var keys []domain.ProviderKey
+	for _, providerKeys := range snap.providerKeys {
+		keys = append(keys, providerKeys...)
+	}
+	slices.SortFunc(keys, func(a, b domain.ProviderKey) int {
+		if a.ProviderID != b.ProviderID {
+			return compareInt64(a.ProviderID, b.ProviderID)
+		}
+		return compareInt64(a.ID, b.ID)
+	})
+	return keys
+}

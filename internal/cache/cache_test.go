@@ -198,3 +198,17 @@ func publicIDs(models []domain.Model) []string {
 	}
 	return ids
 }
+
+func TestListProvidersAndProviderKeys(t *testing.T) {
+	c := cache.New()
+	c.Replace(populated())
+
+	providers := c.ListProviders()
+	if len(providers) != 2 || providers[0].ID != 1 || providers[1].ID != 2 {
+		t.Errorf("providers = %+v", providers)
+	}
+	keys := c.ListProviderKeys()
+	if len(keys) != 3 || keys[0].ID != 1 || keys[1].ID != 2 || keys[2].ID != 3 {
+		t.Errorf("provider keys = %+v", keys)
+	}
+}

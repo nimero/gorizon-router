@@ -1,6 +1,8 @@
 package quota
 
 import (
+	"cmp"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,20 +18,37 @@ type Snapshot struct {
 	Upstream         Observation
 }
 
+// KeySnapshot is one key tagged for the runtime-state writer.
+type KeySnapshot struct {
+	KeyID    int64
+	Snapshot Snapshot
+}
+
 type event struct {
 	at     time.Time
 	tokens int64
 }
 
 type keyState struct {
-	rule   domain.QuotaRule
-	events []event
-	obs    Observation
+	rule           domain.QuotaRule
+	events         []event
+	seededRequests int64
+	seededTokens   int64
+	seededUntil    time.Time
+	obs            Observation
 }
 
 func (s *keyState) prune(now time.Time) {
+	if !s.seededUntil.IsZero() && !s.seededUntil.After(now) {
+		s.seededRequests = 0
+		s.seededTokens = 0
+		s.seededUntil = time.Time{}
+	}
 	if !s.rule.Valid() {
 		s.events = nil
+		s.seededRequests = 0
+		s.seededTokens = 0
+		s.seededUntil = time.Time{}
 		return
 	}
 	cutoff := now.Add(-s.rule.Window)
@@ -110,18 +129,63 @@ func (r *Registry) Snapshot(keyID int64) (Snapshot, bool) {
 	if state == nil {
 		return Snapshot{}, false
 	}
-	state.prune(now)
+	return snapshotLocked(state, now), true
+}
 
+func snapshotLocked(state *keyState, now time.Time) Snapshot {
+	state.prune(now)
 	snap := Snapshot{
 		Rule:             state.rule,
-		RequestsInWindow: int64(len(state.events)),
+		RequestsInWindow: state.seededRequests + int64(len(state.events)),
 		Upstream:         state.obs,
 	}
-	for _, e := range state.events {
-		snap.TokensInWindow += e.tokens
+	for _, event := range state.events {
+		snap.TokensInWindow += event.tokens
+	}
+	snap.TokensInWindow += state.seededTokens
+	if !state.seededUntil.IsZero() {
+		snap.WindowResetsAt = state.seededUntil
 	}
 	if len(state.events) > 0 && state.rule.Valid() {
-		snap.WindowResetsAt = state.events[0].at.Add(state.rule.Window)
+		eventReset := state.events[0].at.Add(state.rule.Window)
+		if snap.WindowResetsAt.IsZero() || eventReset.Before(snap.WindowResetsAt) {
+			snap.WindowResetsAt = eventReset
+		}
 	}
-	return snap, true
+	return snap
+}
+
+// Snapshots returns every key for the runtime-state writer, sorted by key id.
+func (r *Registry) Snapshots() []KeySnapshot {
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := make([]KeySnapshot, 0, len(r.keys))
+	for keyID, state := range r.keys {
+		out = append(out, KeySnapshot{KeyID: keyID, Snapshot: snapshotLocked(state, now)})
+	}
+	slices.SortFunc(out, func(a, b KeySnapshot) int { return cmp.Compare(a.KeyID, b.KeyID) })
+	return out
+}
+
+// Restore seeds summarized rolling-window totals saved before a restart.
+// It is called once after Sync, before the first Record.
+func (r *Registry) Restore(states map[int64]Snapshot) {
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for keyID, saved := range states {
+		state := r.keys[keyID]
+		if state == nil {
+			continue
+		}
+		state.obs = saved.Upstream
+		if !saved.WindowResetsAt.IsZero() && saved.WindowResetsAt.After(now) {
+			state.seededRequests = saved.RequestsInWindow
+			state.seededTokens = saved.TokensInWindow
+			state.seededUntil = saved.WindowResetsAt
+		}
+	}
 }

@@ -22,9 +22,10 @@ var (
 )
 
 type slot struct {
-	key     domain.ProviderKey
-	uses    int64
-	current int // smooth weighted round-robin score
+	key      domain.ProviderKey
+	uses     int64
+	lastUsed time.Time
+	current  int // smooth weighted round-robin score
 }
 
 // Pool holds the runtime state of one provider's keys. A single mutex guards
@@ -67,6 +68,7 @@ func (p *Pool) Acquire() (domain.ProviderKey, error) {
 
 	chosen := p.choose(ready)
 	chosen.uses++
+	chosen.lastUsed = now
 	return chosen.key, nil
 }
 
@@ -167,6 +169,30 @@ func (p *Pool) SetStatus(keyID int64, status domain.KeyStatus, cooldownUntil tim
 	s.key.Status = status
 	s.key.CooldownUntil = cooldownUntil
 	return true
+}
+
+// KeySnapshot is the persisted view of one key's runtime state.
+type KeySnapshot struct {
+	Key        domain.ProviderKey
+	Uses       int64
+	LastUsedAt time.Time
+}
+
+// Snapshots returns every key with expired cooldowns already thawed.
+func (p *Pool) Snapshots() []KeySnapshot {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	out := make([]KeySnapshot, 0, len(p.slots))
+	for i := range p.slots {
+		p.slots[i].key.Thaw(now)
+		out = append(out, KeySnapshot{
+			Key:        p.slots[i].key,
+			Uses:       p.slots[i].uses,
+			LastUsedAt: p.slots[i].lastUsed,
+		})
+	}
+	return out
 }
 
 // inherit carries runtime state from the previous pool into this one, so a

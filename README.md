@@ -2,13 +2,14 @@
 
 Gorizon — легковесный мультимодальный AI-прокси, менеджер квот и маршрутизатор.
 Единый бинарник, встроенный SQLite (WAL), нулевая буферизация стримов.
+Запуск: `go run ./cmd/gorizon` или `docker compose up -d --build`.
 ТЗ: `tz_ai_router.md`. Реализация идёт по фазам раздела 5 ТЗ.
 
 ## Структура (границы из ТЗ)
 
 ```
 gorizon-router/
-├── cmd/gorizon/          # точка входа (появится вместе с HTTP-сервером)
+├── cmd/gorizon/          # точка входа: ENV, воркеры, HTTP, graceful shutdown
 ├── internal/
 │   ├── adminauth/        # bcrypt + JWT HttpOnly cookie, brute-force guard
 │   ├── domain/           # чистый домен: типы, делающие невалидные состояния невозможными
@@ -29,7 +30,9 @@ gorizon-router/
 │   ├── router/           # ГРАНИЦА 4: HTTP /v1 — auth, /v1/models, потоковый прокси, Комбо
 │   ├── videotask/        # маппинг video task_id -> provider/key
 │   ├── webui/            # embed админки (HTML/CSS/JS без сборки)
-│   └── writer/           # асинхронный writer логов/квот в SQLite (фаза 4)
+│   └── runtimepersist/   # фоновый flush статусов ключей и окон квот в SQLite
+├── Dockerfile            # multi-stage: Go build -> alpine nonroot
+├── docker-compose.yml    # порт, volume ./data:/app/data, healthcheck
 └── tz_ai_router.md
 ```
 
@@ -84,12 +87,11 @@ gorizon-router/
 
 ## Известные ограничения
 
-- Runtime-состояние ключей (cooldown, dead) живёт в памяти `keypool`. До записи в `provider_keys` (воркер фазы 4) рестарт процесса вернёт ключи в `active`.
-- Runtime-состояние квот (окно, наблюдения) живёт в памяти `quota.Registry`; в `provider_keys.quota_state_json` оно пока не пишется.
+- Runtime-состояние ключей и квот пишется фоновым `runtimepersist.Writer` раз в 15 секунд. Рестарт восстанавливает статусы/cooldown и суммарные окна запросов/токенов; точная история событий окна не сохраняется.
+- Панель квот после рестарта восстанавливает суммарное окно и последнее upstream-наблюдение из `provider_keys.quota_state_json`.
 - У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
-- Web UI: все разделы работают на реальных данных и поддержаны интерактивным CRUD с немедленным hot reload. Runtime-состояние ключей/квот по-прежнему не персистится в SQLite.
-- Панель квот показывает runtime-состояние: локальное rolling window и последнее upstream-наблюдение. После рестарта окна и балансы обнуляются, пока runtime-состояние ключей/квот не пишется в SQLite.
-- Синхронизатор курсов сохраняет новые ставки в `settings`; CRUD настроек перезагружает конвертер и custom routes сразу.
+- Web UI: все разделы работают на реальных данных и поддержаны интерактивным CRUD с немедленным hot reload.
+- Синхронизатор курсов сохраняет новые ставки в `settings`; CRUD настроек перезагружает конвертер и custom routes сразу. Живой конвертер обновится после следующей загрузки конфигурации или рестарта, если курс пришёл от syncer.
 - TPM учитывает токены разобранных non-stream JSON-ответов и кэша; для SSE-стримов подсчёт токенов появится вместе с парсером usage-чанков.
 - Conditional-роутинг оценивает контекст как `bytes/4`, пока нет токенизатора.
 - Custom passthrough не делает retry: тело запроса не буферизуется и передаётся один раз.
@@ -100,3 +102,28 @@ go build ./...
 go test -race ./...
 go test -bench . -benchtime 1s ./internal/cache/
 ```
+
+## Запуск
+
+```sh
+GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
+```
+
+Переменные окружения:
+
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `GORIZON_PORT` | `8080` | HTTP-порт |
+| `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
+| `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
+| `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
+| `TZ` | системная | таймзона контейнера или процесса |
+
+Docker:
+
+```sh
+GORIZON_ADMIN_PASSWORD=change-me docker compose up -d --build
+curl http://127.0.0.1:8080/healthz
+```
+
+`./data:/app/data` сохраняет SQLite на хосте. Контейнер работает от `nonroot`, healthcheck опрашивает `/healthz`, остановка идёт через graceful shutdown с финальным flush и `PRAGMA wal_checkpoint(TRUNCATE)`.

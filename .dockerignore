@@ -1,0 +1,10 @@
+.git
+.gitignore
+data
+*.db
+*.db-wal
+*.db-shm
+*.log
+.opencode
+landing_page.html
+internal/router/preview_test.go

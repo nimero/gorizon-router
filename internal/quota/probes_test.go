@@ -144,3 +144,23 @@ func TestProbesRejectBrokenResponses(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenRouterProbeAcceptsAnAPISuffixedBase(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/auth/key" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"data":{"usage":1,"limit":5}}`))
+	}))
+	defer srv.Close()
+
+	obs, err := quota.OpenRouterProbe{Client: srv.Client()}.Probe(
+		context.Background(), pollProvider(1, "openrouter", srv.URL+"/api"), pollKey(1, 1, "sk-or"))
+	if err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	if obs.Balance == nil || math.Abs(*obs.Balance-4) > 1e-9 {
+		t.Errorf("balance = %v, want 4", obs.Balance)
+	}
+}
