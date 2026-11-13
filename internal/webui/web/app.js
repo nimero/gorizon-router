@@ -645,7 +645,7 @@
         cell(String(proxy.Protocol || '').toUpperCase()),
         cell(proxy.URL),
         cellNode(badge(proxy.Alive ? 'ALIVE' : 'DEAD', proxy.Alive ? 'status-ok' : 'status-bad')),
-        cell(proxy.LatencyMs ? proxy.LatencyMs + 'ms' : '-'),
+        cell(proxy.Alive ? (proxy.LatencyMs || 0) + 'ms' : '-'),
         cell(formatDateTime(proxy.LastCheckedAt)),
       )
       body.append(row)
