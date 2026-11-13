@@ -147,6 +147,12 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .chip.strict { border-color: var(--danger-color); color: var(--danger-color); }
 .chip.muted { color: var(--text-muted); }
 
+.language-panel { margin-bottom: 16px; }
+.language-panel .panel-head { border-bottom: 0; }
+.language-panel .chips { align-items: center; }
+.language-status { padding: 0 14px 12px; }
+.language-status.error { color: var(--danger-color); }
+
 .metric { font-size: 24px; font-weight: 700; margin: 0 0 6px; }
 .note { color: var(--text-muted); font-size: 12px; margin: 0; }
 .stack { display: grid; gap: 16px; }

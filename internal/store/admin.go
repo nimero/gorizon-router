@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -353,6 +354,31 @@ func ResetProviderKey(ctx context.Context, conn *sql.DB, providerID, keyID int64
 		return false, fmt.Errorf("store: reset provider key rows: %w", err)
 	}
 	return affected > 0, nil
+}
+
+// GetSetting returns one settings value. A missing row yields an empty string.
+func GetSetting(ctx context.Context, conn *sql.DB, key string) (string, error) {
+	var value string
+	err := conn.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("store: get setting %q: %w", key, err)
+	}
+	return value, nil
+}
+
+// SetSetting upserts one settings row.
+func SetSetting(ctx context.Context, conn *sql.DB, key, value string) error {
+	_, err := conn.ExecContext(ctx, `
+		INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, key, value)
+	if err != nil {
+		return fmt.Errorf("store: set setting %q: %w", key, err)
+	}
+	return nil
 }
 
 // ListSettings returns every setting, sorted by key.

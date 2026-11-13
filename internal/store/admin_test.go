@@ -133,6 +133,26 @@ func TestResetProviderKeyScopesByProvider(t *testing.T) {
 	}
 }
 
+func TestSettingsRoundTripAndUpsert(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+
+	missing, err := store.GetSetting(ctx, conn, "ui_language")
+	if err != nil || missing != "" {
+		t.Fatalf("missing setting = %q, %v", missing, err)
+	}
+	if err := store.SetSetting(ctx, conn, "ui_language", "en"); err != nil {
+		t.Fatalf("set en: %v", err)
+	}
+	if err := store.SetSetting(ctx, conn, "ui_language", "ru"); err != nil {
+		t.Fatalf("set ru: %v", err)
+	}
+	value, err := store.GetSetting(ctx, conn, "ui_language")
+	if err != nil || value != "ru" {
+		t.Errorf("setting = %q, %v, want ru", value, err)
+	}
+}
+
 func TestListSettingsReturnsRowsInKeyOrder(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('currency', '{"base":"USD"}')`)

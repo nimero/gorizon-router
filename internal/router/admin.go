@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/store"
 )
 
 // isAdmin reports a valid session cookie or the legacy static bearer token.
@@ -35,9 +36,16 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 
 // handleAdminSession tells the UI whether a session exists without a 401.
 func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
+	language := ""
+	if s.db != nil {
+		if value, err := store.GetSetting(r.Context(), s.db, languageSetting); err == nil {
+			language = value
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": s.isAdmin(r),
 		"login_enabled": s.adminAuth != nil || s.admin != "",
+		"language":      language,
 	})
 }
 

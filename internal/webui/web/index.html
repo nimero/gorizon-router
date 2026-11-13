@@ -13,11 +13,11 @@
   <section id="login" class="login" hidden>
     <form id="login-form" class="login-panel">
       <div class="brand"><span class="brand-mark"></span> GORIZON <span class="ver">ADMIN</span></div>
-      <label for="password">ADMIN PASSWORD</label>
+      <label for="password" data-i18n="auth.password">ADMIN PASSWORD</label>
       <input id="password" type="password" autocomplete="current-password" required>
-      <button type="submit" class="btn accent">SIGN IN</button>
+      <button type="submit" class="btn accent" data-i18n="auth.signIn">SIGN IN</button>
       <p id="login-error" class="error" role="alert" hidden>INVALID PASSWORD</p>
-      <p class="hint">Credentials live in settings: admin_password_hash, admin_jwt_secret.</p>
+      <p class="hint" data-i18n="auth.hint">Credentials live in settings: admin_password_hash, admin_jwt_secret.</p>
     </form>
   </section>
 
@@ -25,58 +25,58 @@
     <header class="topbar">
       <div class="brand"><span class="brand-mark"></span> GORIZON <span class="ver">v0.1</span></div>
       <div class="telemetry mono">
-        <span>STREAM: <span id="stream-state" class="state off">OFFLINE</span></span>
-        <span>PROXIES: <span id="proxies">0/0</span></span>
-        <span>MODELS: <span id="models">0</span></span>
-        <span>UPTIME: <span id="uptime">0s</span></span>
+        <span><span data-i18n="top.stream">STREAM</span>: <span id="stream-state" class="state off">OFFLINE</span></span>
+        <span><span data-i18n="top.proxies">PROXIES</span>: <span id="proxies">0/0</span></span>
+        <span><span data-i18n="top.models">MODELS</span>: <span id="models">0</span></span>
+        <span><span data-i18n="top.uptime">UPTIME</span>: <span id="uptime">0s</span></span>
       </div>
       <div class="top-actions">
         <button id="theme" class="btn" type="button">LIGHT</button>
-        <button id="logout" class="btn" type="button">EXIT</button>
+        <button id="logout" class="btn" type="button" data-i18n="top.exit">EXIT</button>
       </div>
     </header>
 
     <div class="shell">
-      <nav class="sidebar mono" aria-label="Sections">
-        <button class="nav active" data-section="overview" type="button">01. OVERVIEW &amp; QUOTAS</button>
-        <button class="nav" data-section="logs" type="button">02. LIVE LOGS &amp; HISTORY</button>
-        <button class="nav" data-section="providers" type="button">03. PROVIDERS &amp; KEYS</button>
-        <button class="nav" data-section="combos" type="button">04. SMART COMBOS</button>
-        <button class="nav" data-section="client-keys" type="button">05. CLIENT KEYS</button>
-        <button class="nav" data-section="proxies" type="button">06. PROXY POOLS</button>
-        <button class="nav" data-section="settings" type="button">07. SETTINGS</button>
+      <nav class="sidebar mono" aria-label="Sections" data-i18n-aria-label="nav.ariaLabel">
+        <button class="nav active" data-section="overview" type="button" data-i18n="nav.overview">01. OVERVIEW &amp; QUOTAS</button>
+        <button class="nav" data-section="logs" type="button" data-i18n="nav.logs">02. LIVE LOGS &amp; HISTORY</button>
+        <button class="nav" data-section="providers" type="button" data-i18n="nav.providers">03. PROVIDERS &amp; KEYS</button>
+        <button class="nav" data-section="combos" type="button" data-i18n="nav.combos">04. SMART COMBOS</button>
+        <button class="nav" data-section="client-keys" type="button" data-i18n="nav.clientKeys">05. CLIENT KEYS</button>
+        <button class="nav" data-section="proxies" type="button" data-i18n="nav.proxies">06. PROXY POOLS</button>
+        <button class="nav" data-section="settings" type="button" data-i18n="nav.settings">07. SETTINGS</button>
       </nav>
 
       <main class="content">
         <section id="overview" class="section">
-          <h1>OVERVIEW &amp; QUOTAS</h1>
+          <h1 data-i18n="overview.title">OVERVIEW &amp; QUOTAS</h1>
           <div class="cards">
-            <article class="card"><h2>MODELS CACHE</h2><p id="card-models" class="metric mono">0</p><p class="note">Loaded from the in-memory snapshot.</p></article>
-            <article class="card"><h2>COMBOS</h2><p id="card-combos" class="metric mono">0</p><p class="note">Virtual models routed across providers.</p></article>
-            <article class="card"><h2>ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p><p class="note">Live TCP health checks, not configured rows.</p></article>
-            <article class="card"><h2>PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note">Go process memory, live.</p></article>
+            <article class="card"><h2 data-i18n="overview.modelsCache">MODELS CACHE</h2><p id="card-models" class="metric mono">0</p><p class="note" data-i18n="overview.modelsCacheNote">Loaded from the in-memory snapshot.</p></article>
+            <article class="card"><h2 data-i18n="overview.combos">COMBOS</h2><p id="card-combos" class="metric mono">0</p><p class="note" data-i18n="overview.combosNote">Virtual models routed across providers.</p></article>
+            <article class="card"><h2 data-i18n="overview.activeProxies">ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p><p class="note" data-i18n="overview.activeProxiesNote">Live TCP health checks, not configured rows.</p></article>
+            <article class="card"><h2 data-i18n="overview.processRss">PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p><p class="note" data-i18n="overview.processRssNote">Go process memory, live.</p></article>
           </div>
           <div class="section-head">
-            <h2>RUNTIME QUOTAS</h2>
-            <span class="note">Rolling windows and upstream readings from memory. Values reset on restart.</span>
-            <button id="quotas-refresh" class="btn" type="button">REFRESH</button>
+            <h2 data-i18n="overview.quotasTitle">RUNTIME QUOTAS</h2>
+            <span class="note" data-i18n="overview.quotasNote">Rolling windows and upstream readings from memory. Values reset on restart.</span>
+            <button id="quotas-refresh" class="btn" type="button" data-i18n="common.refresh">REFRESH</button>
           </div>
-          <p id="quotas-loading" class="empty" hidden>Loading runtime quotas...</p>
-          <p id="quotas-error" class="empty error-state" hidden>Could not load runtime quotas. Check the router logs and refresh again.</p>
-          <p id="quotas-empty" class="empty" hidden>No provider keys configured. Add a key to see its quota window here.</p>
+          <p id="quotas-loading" class="empty" data-i18n="overview.quotasLoading" hidden>Loading runtime quotas...</p>
+          <p id="quotas-error" class="empty error-state" data-i18n="overview.quotasError" hidden>Could not load runtime quotas. Check the router logs and refresh again.</p>
+          <p id="quotas-empty" class="empty" data-i18n="overview.quotasEmpty" hidden>No provider keys configured. Add a key to see its quota window here.</p>
           <div id="quotas-list" class="quota-grid" hidden></div>
-          <p id="overview-error" class="empty error-state" hidden>Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.</p>
+          <p id="overview-error" class="empty error-state" data-i18n="overview.telemetryError" hidden>Telemetry unavailable. The router did not answer /admin/status; retrying every 5 seconds.</p>
         </section>
 
         <section id="logs" class="section" hidden>
-          <h1>LIVE LOGS &amp; HISTORY</h1>
+          <h1 data-i18n="logs.title">LIVE LOGS &amp; HISTORY</h1>
           <div class="toolbar">
             <div class="tabs" role="group" aria-label="Log views">
-              <button id="tab-live" class="btn tab active" type="button" aria-pressed="true">LIVE</button>
-              <button id="tab-history" class="btn tab" type="button" aria-pressed="false">HISTORY</button>
+              <button id="tab-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.live">LIVE</button>
+              <button id="tab-history" class="btn tab" type="button" aria-pressed="false" data-i18n="logs.history">HISTORY</button>
             </div>
-            <span id="live-note" class="note">Newest first. The stream keeps the last 200 rows in this view.</span>
-            <span id="history-note" class="note" hidden>Newest first from request_logs. Retention: 7 days.</span>
+            <span id="live-note" class="note" data-i18n="logs.liveNote">Newest first. The stream keeps the last 200 rows in this view.</span>
+            <span id="history-note" class="note" data-i18n="logs.historyNote" hidden>Newest first from request_logs. Retention: 7 days.</span>
           </div>
 
           <div id="live-view">
@@ -84,87 +84,87 @@
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
-                    <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT / TOTAL</th>
-                    <th>TOKENS</th><th>COST</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th><th data-i18n="logs.model">MODEL</th>
+                    <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
+                    <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th>
                   </tr>
                 </thead>
                 <tbody id="rows"></tbody>
               </table>
             </div>
-            <p id="empty" class="empty">No requests yet. Send a request through the router to see it here.</p>
+            <p id="empty" class="empty" data-i18n="logs.liveEmpty">No requests yet. Send a request through the router to see it here.</p>
           </div>
 
           <div id="history-view" hidden>
             <form id="history-filters" class="filters">
-              <label>MODEL<input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
-              <label>STATUS<input id="filter-status" type="number" inputmode="numeric" min="100" max="599" placeholder="200"></label>
-              <label>CLIENT KEY ID<input id="filter-client-key" type="number" inputmode="numeric" min="1" placeholder="1"></label>
-              <label>PROVIDER KEY ID<input id="filter-provider-key" type="number" inputmode="numeric" min="1" placeholder="10"></label>
-              <label class="check"><input id="filter-cache" type="checkbox"> CACHE HIT ONLY</label>
-              <label>LIMIT<select id="filter-limit">
+              <label><span data-i18n="filters.model">MODEL</span><input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label><span data-i18n="filters.status">STATUS</span><input id="filter-status" type="number" inputmode="numeric" min="100" max="599" placeholder="200"></label>
+              <label><span data-i18n="filters.clientKey">CLIENT KEY ID</span><input id="filter-client-key" type="number" inputmode="numeric" min="1" placeholder="1"></label>
+              <label><span data-i18n="filters.providerKey">PROVIDER KEY ID</span><input id="filter-provider-key" type="number" inputmode="numeric" min="1" placeholder="10"></label>
+              <label class="check"><input id="filter-cache" type="checkbox"> <span data-i18n="filters.cacheOnly">CACHE HIT ONLY</span></label>
+              <label><span data-i18n="filters.limit">LIMIT</span><select id="filter-limit">
                 <option value="50">50</option>
                 <option value="100">100</option>
                 <option value="200" selected>200</option>
                 <option value="500">500</option>
               </select></label>
-              <button type="submit" class="btn accent">APPLY</button>
-              <button id="history-reset" type="reset" class="btn">RESET</button>
+              <button type="submit" class="btn accent" data-i18n="common.apply">APPLY</button>
+              <button id="history-reset" type="reset" class="btn" data-i18n="common.reset">RESET</button>
             </form>
-            <p id="history-loading" class="empty" hidden>Loading request history...</p>
-            <p id="history-error" class="empty error-state" hidden>Could not load request history. Check the router logs and apply again.</p>
+            <p id="history-loading" class="empty" data-i18n="logs.historyLoading" hidden>Loading request history...</p>
+            <p id="history-error" class="empty error-state" data-i18n="logs.historyError" hidden>Could not load request history. Check the router logs and apply again.</p>
             <div id="history-table" class="table-wrap">
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th>TIME</th><th>STATUS</th><th>CLIENT KEY</th><th>MODEL</th>
-                    <th>PROVIDER KEY</th><th>MODALITY</th><th>TTFT / TOTAL</th>
-                    <th>TOKENS</th><th>COST</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th><th data-i18n="logs.model">MODEL</th>
+                    <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
+                    <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th>
                   </tr>
                 </thead>
                 <tbody id="history-rows"></tbody>
               </table>
             </div>
-            <p id="history-empty" class="empty">No logs yet. Requests appear here after the writer flushes them.</p>
+            <p id="history-empty" class="empty" data-i18n="logs.historyEmpty">No logs yet. Requests appear here after the writer flushes them.</p>
           </div>
         </section>
 
         <section id="providers" class="section" hidden>
           <div class="section-head">
-            <h1>PROVIDERS &amp; KEYS</h1>
-            <span class="note">Read-only view. Key reset is live; full CRUD comes next.</span>
+            <h1 data-i18n="providers.title">PROVIDERS &amp; KEYS</h1>
+            <span class="note" data-i18n="providers.note">Read-only view. Key reset is live; full CRUD comes next.</span>
           </div>
-          <p id="providers-loading" class="empty" hidden>Loading providers and key pools...</p>
-          <p id="providers-error" class="empty error-state" hidden>Could not load providers. Check the router logs and open the section again.</p>
-          <p id="providers-empty" class="empty" hidden>No providers configured. Add rows to the providers table to see them here.</p>
+          <p id="providers-loading" class="empty" data-i18n="providers.loading" hidden>Loading providers and key pools...</p>
+          <p id="providers-error" class="empty error-state" data-i18n="providers.error" hidden>Could not load providers. Check the router logs and open the section again.</p>
+          <p id="providers-empty" class="empty" data-i18n="providers.empty" hidden>No providers configured. Add rows to the providers table to see them here.</p>
           <div id="providers-list" class="stack" hidden></div>
         </section>
 
         <section id="combos" class="section" hidden>
           <div class="section-head">
-            <h1>SMART COMBOS</h1>
-            <span class="note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
+            <h1 data-i18n="combos.title">SMART COMBOS</h1>
+            <span class="note" data-i18n="combos.note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
           </div>
-          <p id="combos-loading" class="empty" hidden>Loading combo pipelines...</p>
-          <p id="combos-error" class="empty error-state" hidden>Could not load combos. Check the router logs and open the section again.</p>
-          <p id="combos-empty" class="empty" hidden>No combos configured. Create a combo row to route one model across providers.</p>
+          <p id="combos-loading" class="empty" data-i18n="combos.loading" hidden>Loading combo pipelines...</p>
+          <p id="combos-error" class="empty error-state" data-i18n="combos.error" hidden>Could not load combos. Check the router logs and open the section again.</p>
+          <p id="combos-empty" class="empty" data-i18n="combos.empty" hidden>No combos configured. Create a combo row to route one model across providers.</p>
           <div id="combos-list" class="stack" hidden></div>
         </section>
 
         <section id="client-keys" class="section" hidden>
           <div class="section-head">
-            <h1>CLIENT KEYS</h1>
-            <span class="note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
+            <h1 data-i18n="clientKeys.title">CLIENT KEYS</h1>
+            <span class="note" data-i18n="clientKeys.note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
           </div>
-          <p id="client-keys-loading" class="empty" hidden>Loading client keys...</p>
-          <p id="client-keys-error" class="empty error-state" hidden>Could not load client keys. Check the router logs and open the section again.</p>
-          <p id="client-keys-empty" class="empty" hidden>No client keys configured. Create one to let a client call the router.</p>
+          <p id="client-keys-loading" class="empty" data-i18n="clientKeys.loading" hidden>Loading client keys...</p>
+          <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Check the router logs and open the section again.</p>
+          <p id="client-keys-empty" class="empty" data-i18n="clientKeys.empty" hidden>No client keys configured. Create one to let a client call the router.</p>
           <div id="client-keys-table" class="table-wrap" hidden>
             <table class="grid mono">
               <thead>
                 <tr>
-                  <th>CLIENT</th><th>RPM / TPM</th><th>BUDGET</th>
-                  <th>RESET</th><th>MODELS</th><th>FLAGS</th>
+                  <th data-i18n="clientKeys.client">CLIENT</th><th data-i18n="clientKeys.limits">RPM / TPM</th><th data-i18n="clientKeys.budget">BUDGET</th>
+                  <th data-i18n="clientKeys.reset">RESET</th><th data-i18n="clientKeys.models">MODELS</th><th data-i18n="clientKeys.flags">FLAGS</th>
                 </tr>
               </thead>
               <tbody id="client-keys-rows"></tbody>
@@ -174,26 +174,39 @@
 
         <section id="proxies" class="section" hidden>
           <div class="section-head">
-            <h1>PROXY POOLS</h1>
-            <span class="note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
+            <h1 data-i18n="proxies.title">PROXY POOLS</h1>
+            <span class="note" data-i18n="proxies.note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
           </div>
-          <p id="proxies-loading" class="empty" hidden>Loading proxy pools...</p>
-          <p id="proxies-error" class="empty error-state" hidden>Could not load proxy pools. Check the router logs and open the section again.</p>
-          <p id="proxies-empty" class="empty" hidden>No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.</p>
+          <p id="proxies-loading" class="empty" data-i18n="proxies.loading" hidden>Loading proxy pools...</p>
+          <p id="proxies-error" class="empty error-state" data-i18n="proxies.error" hidden>Could not load proxy pools. Check the router logs and open the section again.</p>
+          <p id="proxies-empty" class="empty" data-i18n="proxies.empty" hidden>No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.</p>
           <div id="proxies-list" class="stack" hidden></div>
         </section>
 
         <section id="settings" class="section" hidden>
           <div class="section-head">
-            <h1>SETTINGS</h1>
-            <span class="note">Secrets are redacted on the server before they reach this page.</span>
+            <h1 data-i18n="settings.title">SETTINGS</h1>
+            <span class="note" data-i18n="settings.note">Secrets are redacted on the server before they reach this page.</span>
           </div>
-          <p id="settings-loading" class="empty" hidden>Loading settings...</p>
-          <p id="settings-error" class="empty error-state" hidden>Could not load settings. Check the router logs and open the section again.</p>
-          <p id="settings-empty" class="empty" hidden>No settings rows yet. Admin login and currency stay disabled until configured.</p>
+          <div class="panel language-panel">
+            <div class="panel-head">
+              <div>
+                <h2 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h2>
+                <p class="note" data-i18n="settings.languageNote">Stored in settings["ui_language"] and applied to every admin session.</p>
+              </div>
+              <div class="chips">
+                <button class="btn lang" data-lang="en" type="button" aria-pressed="false">ENGLISH</button>
+                <button class="btn lang" data-lang="ru" type="button" aria-pressed="false">РУССКИЙ</button>
+              </div>
+            </div>
+            <p id="language-status" class="note language-status" hidden></p>
+          </div>
+          <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
+          <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Check the router logs and open the section again.</p>
+          <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings rows yet. Admin login and currency stay disabled until configured.</p>
           <div id="settings-table" class="table-wrap" hidden>
             <table class="grid mono">
-              <thead><tr><th>KEY</th><th>VALUE</th></tr></thead>
+              <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th></tr></thead>
               <tbody id="settings-rows"></tbody>
             </table>
           </div>
@@ -204,8 +217,8 @@
     <footer class="footer mono">
       <span>RSS: <span id="foot-rss">-</span></span>
       <span>SQLITE: WAL</span>
-      <span>STREAM: <span id="foot-stream">OFFLINE</span></span>
-      <span>UPTIME: <span id="foot-uptime">-</span></span>
+      <span><span data-i18n="footer.stream">STREAM</span>: <span id="foot-stream">OFFLINE</span></span>
+      <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
     </footer>
   </div>
 

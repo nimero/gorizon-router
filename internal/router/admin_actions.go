@@ -1,6 +1,8 @@
 package router
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +12,31 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/store"
 )
+
+const languageSetting = "ui_language"
+
+// handleAdminLanguage persists the admin interface language.
+func (s *Server) handleAdminLanguage(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	var payload struct {
+		Value string `json:"value"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_language", "language body must be valid JSON")
+		return
+	}
+	if payload.Value != "en" && payload.Value != "ru" {
+		writeError(w, http.StatusBadRequest, "invalid_language", "language must be en or ru")
+		return
+	}
+	if err := store.SetSetting(r.Context(), s.db, languageSetting, payload.Value); err != nil {
+		writeError(w, http.StatusInternalServerError, "language_save_failed", "could not save the language")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "language": payload.Value})
+}
 
 func (s *Server) handleAdminKeyReset(w http.ResponseWriter, r *http.Request) {
 	if !s.adminDB(w, r) {

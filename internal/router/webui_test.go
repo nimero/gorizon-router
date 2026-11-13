@@ -71,6 +71,9 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	if strings.Contains(page, "\u2014") {
 		t.Errorf("index contains an em dash, which the design rules forbid")
 	}
+	if !strings.Contains(page, `data-i18n="nav.overview"`) || !strings.Contains(page, `data-lang="ru"`) {
+		t.Errorf("index is missing the localization hooks")
+	}
 
 	asset, err := http.Get(srv.URL + "/admin/app.css")
 	if err != nil {
@@ -94,10 +97,13 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	if script.StatusCode != http.StatusOK {
 		t.Errorf("script status = %d, want 200", script.StatusCode)
 	}
-	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings"} {
+	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings", "/admin/settings/ui_language"} {
 		if !strings.Contains(code, path) {
 			t.Errorf("script does not call %s", path)
 		}
+	}
+	if !strings.Contains(code, "ОБЗОР И КВОТЫ") || !strings.Contains(code, "ui_language") {
+		t.Errorf("script is missing the Russian dictionary or the language setting")
 	}
 	if strings.Contains(code, "\u2014") {
 		t.Errorf("script contains an em dash, which the design rules forbid")
