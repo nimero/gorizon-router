@@ -131,8 +131,14 @@
 
         <section id="providers" class="section" hidden>
           <div class="section-head">
-            <h1 data-i18n="providers.title">PROVIDERS &amp; KEYS</h1>
-            <span class="note" data-i18n="providers.note">Read-only view. Key reset is live; full CRUD comes next.</span>
+            <div class="section-title">
+              <h1 data-i18n="providers.title">PROVIDERS &amp; KEYS</h1>
+              <span class="note" data-i18n="providers.note">Read-only view. Key reset is live; full CRUD comes next.</span>
+            </div>
+            <div class="action-tools">
+              <input id="providers-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <button id="providers-create" class="btn accent" type="button" data-i18n="providers.add">[ + ADD PROVIDER ]</button>
+            </div>
           </div>
           <p id="providers-loading" class="empty" data-i18n="providers.loading" hidden>Loading providers and key pools...</p>
           <p id="providers-error" class="empty error-state" data-i18n="providers.error" hidden>Could not load providers. Check the router logs and open the section again.</p>
@@ -142,8 +148,14 @@
 
         <section id="combos" class="section" hidden>
           <div class="section-head">
-            <h1 data-i18n="combos.title">SMART COMBOS</h1>
-            <span class="note" data-i18n="combos.note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
+            <div class="section-title">
+              <h1 data-i18n="combos.title">SMART COMBOS</h1>
+              <span class="note" data-i18n="combos.note">Read-only pipeline view. Reordering and weights arrive with the write API.</span>
+            </div>
+            <div class="action-tools">
+              <input id="combos-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <button id="combos-create" class="btn accent" type="button" data-i18n="combos.add">[ + NEW COMBO ]</button>
+            </div>
           </div>
           <p id="combos-loading" class="empty" data-i18n="combos.loading" hidden>Loading combo pipelines...</p>
           <p id="combos-error" class="empty error-state" data-i18n="combos.error" hidden>Could not load combos. Check the router logs and open the section again.</p>
@@ -153,18 +165,25 @@
 
         <section id="client-keys" class="section" hidden>
           <div class="section-head">
-            <h1 data-i18n="clientKeys.title">CLIENT KEYS</h1>
-            <span class="note" data-i18n="clientKeys.note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
+            <div class="section-title">
+              <h1 data-i18n="clientKeys.title">CLIENT KEYS</h1>
+              <span class="note" data-i18n="clientKeys.note">Read-only. New sk-grzn keys and budget edits use the admin API added next.</span>
+            </div>
+            <div class="action-tools">
+              <input id="client-keys-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <button id="client-keys-create" class="btn accent" type="button" data-i18n="clientKeys.add">[ + ISSUE KEY ]</button>
+            </div>
           </div>
           <p id="client-keys-loading" class="empty" data-i18n="clientKeys.loading" hidden>Loading client keys...</p>
           <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Check the router logs and open the section again.</p>
           <p id="client-keys-empty" class="empty" data-i18n="clientKeys.empty" hidden>No client keys configured. Create one to let a client call the router.</p>
           <div id="client-keys-table" class="table-wrap" hidden>
-            <table class="grid mono">
+            <table class="grid mono compact">
               <thead>
                 <tr>
                   <th data-i18n="clientKeys.client">CLIENT</th><th data-i18n="clientKeys.limits">RPM / TPM</th><th data-i18n="clientKeys.budget">BUDGET</th>
                   <th data-i18n="clientKeys.reset">RESET</th><th data-i18n="clientKeys.models">MODELS</th><th data-i18n="clientKeys.flags">FLAGS</th>
+                  <th data-i18n="common.actions">ACTIONS</th>
                 </tr>
               </thead>
               <tbody id="client-keys-rows"></tbody>
@@ -174,8 +193,14 @@
 
         <section id="proxies" class="section" hidden>
           <div class="section-head">
-            <h1 data-i18n="proxies.title">PROXY POOLS</h1>
-            <span class="note" data-i18n="proxies.note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
+            <div class="section-title">
+              <h1 data-i18n="proxies.title">PROXY POOLS</h1>
+              <span class="note" data-i18n="proxies.note">Health is a live TCP dial. Pool health_check_url is not used yet.</span>
+            </div>
+            <div class="action-tools">
+              <input id="proxies-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <button id="proxies-create" class="btn accent" type="button" data-i18n="proxies.add">[ + CREATE POOL ]</button>
+            </div>
           </div>
           <p id="proxies-loading" class="empty" data-i18n="proxies.loading" hidden>Loading proxy pools...</p>
           <p id="proxies-error" class="empty error-state" data-i18n="proxies.error" hidden>Could not load proxy pools. Check the router logs and open the section again.</p>
@@ -185,8 +210,15 @@
 
         <section id="settings" class="section" hidden>
           <div class="section-head">
-            <h1 data-i18n="settings.title">SETTINGS</h1>
-            <span class="note" data-i18n="settings.note">Secrets are redacted on the server before they reach this page.</span>
+            <div class="section-title">
+              <h1 data-i18n="settings.title">SETTINGS</h1>
+              <span class="note" data-i18n="settings.note">Secrets are redacted on the server before they reach this page.</span>
+            </div>
+            <div class="action-tools">
+              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <button id="settings-password" class="btn" type="button" data-i18n="settings.changePassword">[ CHANGE PASSWORD ]</button>
+              <button id="settings-create" class="btn accent" type="button" data-i18n="settings.add">[ + ADD SETTING ]</button>
+            </div>
           </div>
           <div class="panel language-panel">
             <div class="panel-head">
@@ -205,8 +237,8 @@
           <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Check the router logs and open the section again.</p>
           <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings rows yet. Admin login and currency stay disabled until configured.</p>
           <div id="settings-table" class="table-wrap" hidden>
-            <table class="grid mono">
-              <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th></tr></thead>
+            <table class="grid mono compact">
+              <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
               <tbody id="settings-rows"></tbody>
             </table>
           </div>
@@ -221,6 +253,15 @@
       <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
     </footer>
   </div>
+
+  <div id="drawer-scrim" class="drawer-scrim" hidden></div>
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <header class="drawer-head">
+      <h2 id="drawer-title"></h2>
+      <button id="drawer-close" class="btn" type="button" data-i18n="common.close">CLOSE</button>
+    </header>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
 
   <script src="app.js"></script>
 </body>

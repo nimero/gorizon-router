@@ -74,6 +74,9 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	if !strings.Contains(page, `data-i18n="nav.overview"`) || !strings.Contains(page, `data-lang="ru"`) {
 		t.Errorf("index is missing the localization hooks")
 	}
+	if !strings.Contains(page, `id="drawer"`) || !strings.Contains(page, `data-i18n="providers.add"`) {
+		t.Errorf("index is missing the CRUD drawer or the action header")
+	}
 
 	asset, err := http.Get(srv.URL + "/admin/app.css")
 	if err != nil {
@@ -97,7 +100,7 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	if script.StatusCode != http.StatusOK {
 		t.Errorf("script status = %d, want 200", script.StatusCode)
 	}
-	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings", "/admin/settings/ui_language"} {
+	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings", "/admin/settings/ui_language", "/admin/password", "/admin/proxy-pools"} {
 		if !strings.Contains(code, path) {
 			t.Errorf("script does not call %s", path)
 		}

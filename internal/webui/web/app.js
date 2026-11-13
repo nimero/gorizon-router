@@ -93,7 +93,7 @@
       'filters.cacheOnly': 'CACHE HIT ONLY',
       'filters.limit': 'LIMIT',
       'providers.title': 'PROVIDERS & KEYS',
-      'providers.note': 'Read-only view. Key reset is live; full CRUD comes next.',
+      'providers.note': 'Full CRUD for providers, keys and models. Changes apply immediately.',
       'providers.loading': 'Loading providers and key pools...',
       'providers.error': 'Could not load providers. Check the router logs and open the section again.',
       'providers.empty': 'No providers configured. Add rows to the providers table to see them here.',
@@ -106,8 +106,7 @@
       'providers.key': 'KEY',
       'providers.hint': 'HINT',
       'providers.weight': 'WEIGHT',
-      'providers.cooldown': 'COOLDOWN',
-      'providers.stickyProxy': 'STICKY',
+      'providers.cooldown': 'COOLDOWN',      'providers.stickyProxy': 'STICKY',
       'providers.lastUsed': 'LAST USED',
       'providers.modelsCount': 'MODELS [{count}]',
       'providers.noModels': 'No models configured for this provider.',
@@ -119,7 +118,7 @@
       'models.context': 'CONTEXT',
       'models.state': 'STATE',
       'combos.title': 'SMART COMBOS',
-      'combos.note': 'Read-only pipeline view. Reordering and weights arrive with the write API.',
+      'combos.note': 'Pipeline editor with ordered fallback steps. Changes apply immediately.',
       'combos.loading': 'Loading combo pipelines...',
       'combos.error': 'Could not load combos. Check the router logs and open the section again.',
       'combos.empty': 'No combos configured. Create a combo row to route one model across providers.',
@@ -136,7 +135,7 @@
       'combos.strategy.cheapest_first': 'CHEAPEST FIRST',
       'combos.strategy.conditional': 'CONDITIONAL',
       'clientKeys.title': 'CLIENT KEYS',
-      'clientKeys.note': 'Read-only. New sk-grzn keys and budget edits use the admin API added next.',
+      'clientKeys.note': 'Issue, edit and revoke client keys. New keys are shown once.',
       'clientKeys.loading': 'Loading client keys...',
       'clientKeys.error': 'Could not load client keys. Check the router logs and open the section again.',
       'clientKeys.empty': 'No client keys configured. Create one to let a client call the router.',
@@ -151,7 +150,7 @@
       'clientKeys.budgetLabel': '{used} / {limit} ({percent}%)',
       'clientKeys.budgetAria': 'Budget used for {name}',
       'proxies.title': 'PROXY POOLS',
-      'proxies.note': 'Health is a live TCP dial. Pool health_check_url is not used yet.',
+      'proxies.note': 'Mass import proxies, edit pools and force a live TCP ping.',
       'proxies.loading': 'Loading proxy pools...',
       'proxies.error': 'Could not load proxy pools. Check the router logs and open the section again.',
       'proxies.empty': 'No proxy pools configured. Add a pool and proxies to route traffic through fixed IPs.',
@@ -168,7 +167,7 @@
       'proxies.interval': 'INTERVAL: {value}s',
       'proxies.noProxies': 'No proxies in this pool. Add rows to the proxies table.',
       'settings.title': 'SETTINGS',
-      'settings.note': 'Secrets are redacted on the server before they reach this page.',
+      'settings.note': 'Edit settings and change the admin password. Secrets stay redacted.',
       'settings.loading': 'Loading settings...',
       'settings.error': 'Could not load settings. Check the router logs and open the section again.',
       'settings.empty': 'No settings rows yet. Admin login and currency stay disabled until configured.',
@@ -200,6 +199,163 @@
       'time.ms': 'ms',
       'footer.stream': 'STREAM',
       'footer.uptime': 'UPTIME',
+      'common.close': 'CLOSE',
+      'common.search': 'Search...',
+      'common.noMatches': 'No matches for this filter.',
+      'common.save': 'SAVE',
+      'common.cancel': 'CANCEL',
+      'common.create': 'CREATE',
+      'common.edit': 'EDIT',
+      'common.delete': 'DELETE',
+      'common.confirmDelete': 'CONFIRM?',
+      'common.copy': 'COPY',
+      'common.copied': 'COPIED',
+      'common.done': 'DONE',
+      'common.working': 'WORKING...',
+      'common.saved': 'Saved.',
+      'common.failed': 'The request failed. Check the router logs.',
+      'common.none': 'NONE',
+      'common.all': 'ALL',
+      'common.optional': 'OPTIONAL',
+      'common.hours': 'HOURS',
+      'common.provider': 'PROVIDER',
+      'common.model': 'MODEL',
+      'common.locked': 'LOCKED',
+      'providers.add': '[ + ADD PROVIDER ]',
+      'providers.createTitle': 'NEW PROVIDER',
+      'providers.editTitle': 'EDIT PROVIDER',
+      'providers.name': 'NAME',
+      'providers.type': 'TYPE',
+      'providers.baseUrl': 'BASE URL',
+      'providers.authScheme': 'AUTH HEADER',
+      'providers.proxyPool': 'PROXY POOL',
+      'providers.rotationLabel': 'ROTATION',
+      'providers.killSwitch': 'STRICT IP LOCK',
+      'providers.killSwitchOff': 'IP LOCK OFF',
+      'providers.enabledLabel': 'ENABLED',
+      'providers.autoSync': 'AUTO SYNC MODELS',
+      'providers.apiKeys': 'API KEYS, ONE PER LINE',
+      'providers.apiKeysHint': 'Each non-empty line becomes a separate provider key.',
+      'providers.presets': 'PRESETS',
+      'providers.presetHint': 'Presets fill the base URL and auth header. Check the upstream docs before saving.',
+      'providers.killSwitchNeedsPool': 'Strict IP lock requires a proxy pool.',
+      'providers.addKey': '[ + KEY ]',
+      'providers.keyName': 'NAME',
+      'providers.keySecret': 'API KEY',
+      'providers.keyWeight': 'WEIGHT',
+      'providers.keySticky': 'STICKY PROXY',
+      'providers.keyQuota': 'REQUESTS / 5H',
+      'providers.keyQuotaWindow': 'WINDOW HOURS',
+      'providers.quotaAction': 'QUOTA',
+      'providers.pause': 'PAUSE',
+      'providers.activate': 'ON',
+      'providers.deleteProvider': 'DELETE PROVIDER',
+      'providers.deleteConfirm': 'DELETE PROVIDER?',
+      'providers.syncModels': '[ SYNC API ]',
+      'providers.addModel': '[ + MODEL ]',
+      'providers.modelId': 'MODEL ID',
+      'providers.modelAlias': 'ALIAS',
+      'providers.modelModality': 'MODALITY',
+      'providers.modelInput': 'INPUT / 1M',
+      'providers.modelOutput': 'OUTPUT / 1M',
+      'providers.modelCurrency': 'CURRENCY',
+      'providers.modelContext': 'CONTEXT',
+      'providers.modelEnabled': 'ENABLED',
+      'providers.createModel': 'NEW MODEL',
+      'providers.editModel': 'EDIT MODEL',
+      'providers.syncDone': 'SYNCED {added} NEW / {total} TOTAL',
+      'providers.keyCreated': 'Key added.',
+      'providers.providerSaved': 'Provider saved.',
+      'providers.modelSaved': 'Model saved.',
+      'providers.deleteModel': 'DELETE',
+      'providers.deleteModelConfirm': 'DELETE?',
+      'providers.stickyNone': 'NO STICKY',
+      'providers.quotaNone': 'NO LIMIT',
+      'providers.rotation.round_robin': 'ROUND ROBIN',
+      'providers.rotation.least_used': 'LEAST USED',
+      'providers.rotation.failover': 'FAILOVER',
+      'providers.auth.bearer': 'BEARER',
+      'providers.auth.x-api-key': 'X-API-KEY',
+      'providers.auth.x-goog-api-key': 'X-GOOG-API-KEY',
+      'providers.auth.none': 'NONE',
+      'combos.add': '[ + NEW COMBO ]',
+      'combos.createTitle': 'NEW COMBO',
+      'combos.editTitle': 'EDIT COMBO',
+      'combos.name': 'NAME',
+      'combos.strategyLabel': 'STRATEGY',
+      'combos.steps': 'STEPS',
+      'combos.addStep': '[ + ADD STEP ]',
+      'combos.step': 'STEP {n}',
+      'combos.provider': 'PROVIDER',
+      'combos.model': 'MODEL',
+      'combos.condition': 'CONDITION',
+      'combos.contextThreshold': 'CONTEXT THRESHOLD',
+      'combos.longContextModel': 'LONG CONTEXT MODEL',
+      'combos.imageModel': 'IMAGE MODEL',
+      'combos.moveUp': 'UP',
+      'combos.moveDown': 'DOWN',
+      'combos.removeStep': 'REMOVE',
+      'combos.delete': 'DELETE COMBO',
+      'combos.deleteConfirm': 'DELETE COMBO?',
+      'combos.needStep': 'Add at least one step.',
+      'combos.noModel': 'Choose a model.',
+      'clientKeys.add': '[ + ISSUE KEY ]',
+      'clientKeys.createTitle': 'ISSUE CLIENT KEY',
+      'clientKeys.editTitle': 'EDIT CLIENT KEY',
+      'clientKeys.name': 'NAME',
+      'clientKeys.allowedModels': 'ALLOWED MODELS',
+      'clientKeys.allowedModelsHint': 'Comma-separated public model names. Empty means all.',
+      'clientKeys.rpm': 'RPM LIMIT',
+      'clientKeys.tpm': 'TPM LIMIT',
+      'clientKeys.budgetField': 'BUDGET LIMIT',
+      'clientKeys.resetPeriod': 'RESET PERIOD',
+      'clientKeys.cache': 'RESPONSE CACHE',
+      'clientKeys.active': 'ACTIVE',
+      'clientKeys.issue': 'ISSUE',
+      'clientKeys.issuedTitle': 'KEY ISSUED',
+      'clientKeys.issuedHint': 'Copy this key now. It is shown only once.',
+      'clientKeys.copy': 'COPY KEY',
+      'clientKeys.copied': 'COPIED',
+      'clientKeys.delete': 'REVOKE',
+      'clientKeys.deleteConfirm': 'REVOKE?',
+      'clientKeys.saved': 'Client key saved.',
+      'clientKeys.noLimit': 'UNLIMITED',
+      'proxies.add': '[ + CREATE POOL ]',
+      'proxies.createTitle': 'NEW PROXY POOL',
+      'proxies.editTitle': 'EDIT PROXY POOL',
+      'proxies.name': 'NAME',
+      'proxies.strategyLabel': 'STRATEGY',
+      'proxies.healthUrl': 'HEALTH CHECK URL',
+      'proxies.intervalLabel': 'CHECK INTERVAL (SEC)',
+      'proxies.import': 'BULK IMPORT',
+      'proxies.importHint': 'One per line: protocol://user:pass@ip:port',
+      'proxies.ping': 'PING',
+      'proxies.delete': 'DELETE POOL',
+      'proxies.deleteConfirm': 'DELETE POOL?',
+      'proxies.proxyEdit': 'EDIT',
+      'proxies.proxyDelete': 'DEL',
+      'proxies.proxyDeleteConfirm': 'SURE?',
+      'proxies.url': 'PROXY URL',
+      'proxies.saved': 'Pool saved.',
+      'proxies.imported': 'IMPORTED {added}, SKIPPED {invalid}',
+      'proxies.pingDone': 'PING COMPLETE',
+      'proxies.strategy.round_robin': 'ROUND ROBIN',
+      'proxies.strategy.random': 'RANDOM',
+      'proxies.strategy.sticky': 'STICKY',
+      'settings.add': '[ + ADD SETTING ]',
+      'settings.changePassword': '[ CHANGE PASSWORD ]',
+      'settings.createTitle': 'NEW SETTING',
+      'settings.editTitle': 'EDIT SETTING',
+      'settings.delete': 'DELETE',
+      'settings.deleteConfirm': 'DELETE?',
+      'settings.passwordTitle': 'CHANGE ADMIN PASSWORD',
+      'settings.newPassword': 'NEW PASSWORD',
+      'settings.confirmPassword': 'CONFIRM PASSWORD',
+      'settings.passwordMismatch': 'Passwords do not match.',
+      'settings.passwordChanged': 'Password changed.',
+      'settings.passwordWeak': 'At least 8 characters.',
+      'settings.reserved': 'Managed by a dedicated endpoint; edit it in its own panel.',
+      'settings.saved': 'Setting saved.',
     },
     ru: {
       'app.title': 'GORIZON АДМИН',
@@ -292,7 +448,7 @@
       'filters.cacheOnly': 'ТОЛЬКО ИЗ КЭША',
       'filters.limit': 'ЛИМИТ',
       'providers.title': 'ПРОВАЙДЕРЫ И КЛЮЧИ',
-      'providers.note': 'Просмотр. Сброс ключа работает; полный CRUD дальше.',
+      'providers.note': 'Полный CRUD провайдеров, ключей и моделей. Изменения применяются сразу.',
       'providers.loading': 'Загрузка провайдеров и пулов ключей...',
       'providers.error': 'Не удалось загрузить провайдеров. Проверьте логи и откройте снова.',
       'providers.empty': 'Провайдеры не настроены. Добавьте строки в providers.',
@@ -305,7 +461,7 @@
       'providers.key': 'КЛЮЧ',
       'providers.hint': 'МАСКА',
       'providers.weight': 'ВЕС',
-      'providers.cooldown': 'ПАУЗА',
+      'providers.cooldown': 'ОХЛАЖДЕНИЕ',
       'providers.stickyProxy': 'STICKY',
       'providers.lastUsed': 'ИСПОЛЬЗОВАН',
       'providers.modelsCount': 'МОДЕЛИ [{count}]',
@@ -318,7 +474,7 @@
       'models.context': 'КОНТЕКСТ',
       'models.state': 'СОСТОЯНИЕ',
       'combos.title': 'УМНЫЕ КОМБО',
-      'combos.note': 'Просмотр pipeline. Перестановка и веса дальше.',
+      'combos.note': 'Редактор pipeline с упорядоченными шагами. Изменения применяются сразу.',
       'combos.loading': 'Загрузка комбо...',
       'combos.error': 'Не удалось загрузить комбо. Проверьте логи и откройте снова.',
       'combos.empty': 'Комбо не настроены. Создайте строку combo.',
@@ -335,7 +491,7 @@
       'combos.strategy.cheapest_first': 'СНАЧАЛА ДЕШЁВЫЕ',
       'combos.strategy.conditional': 'УСЛОВНЫЙ',
       'clientKeys.title': 'КЛИЕНТСКИЕ КЛЮЧИ',
-      'clientKeys.note': 'Просмотр. Создание sk-grzn и бюджеты дальше.',
+      'clientKeys.note': 'Выпуск, правка и отзыв клиентских ключей. Новый ключ показывается один раз.',
       'clientKeys.loading': 'Загрузка клиентских ключей...',
       'clientKeys.error': 'Не удалось загрузить клиентские ключи. Проверьте логи и откройте снова.',
       'clientKeys.empty': 'Клиентские ключи не настроены. Создайте ключ.',
@@ -350,7 +506,7 @@
       'clientKeys.budgetLabel': '{used} / {limit} ({percent}%)',
       'clientKeys.budgetAria': 'Использовано бюджета для {name}',
       'proxies.title': 'ПРОКСИ-ПУЛЫ',
-      'proxies.note': 'Health: живой TCP-диал. health_check_url пока не используется.',
+      'proxies.note': 'Массовый импорт прокси, правка пулов и принудительный TCP-пинг.',
       'proxies.loading': 'Загрузка прокси-пулов...',
       'proxies.error': 'Не удалось загрузить прокси-пулы. Проверьте логи и откройте снова.',
       'proxies.empty': 'Прокси-пулы не настроены. Добавьте пул и прокси.',
@@ -367,7 +523,7 @@
       'proxies.interval': 'ИНТЕРВАЛ: {value}с',
       'proxies.noProxies': 'В пуле нет прокси. Добавьте строки в proxies.',
       'settings.title': 'НАСТРОЙКИ',
-      'settings.note': 'Секреты скрываются на сервере.',
+      'settings.note': 'Правка настроек и смена пароля админа. Секреты остаются скрытыми.',
       'settings.loading': 'Загрузка настроек...',
       'settings.error': 'Не удалось загрузить настройки. Проверьте логи и откройте снова.',
       'settings.empty': 'Настроек пока нет. Вход и валюта отключены, пока не заданы.',
@@ -399,6 +555,163 @@
       'time.ms': 'мс',
       'footer.stream': 'ПОТОК',
       'footer.uptime': 'АПТАЙМ',
+      'common.close': 'ЗАКРЫТЬ',
+      'common.search': 'Поиск...',
+      'common.noMatches': 'Нет совпадений по фильтру.',
+      'common.save': 'СОХР',
+      'common.cancel': 'ОТМ',
+      'common.create': 'СОЗДАТЬ',
+      'common.edit': 'ИЗМ.',
+      'common.delete': 'УДАЛ.',
+      'common.confirmDelete': 'ТОЧНО?',
+      'common.copy': 'КОПИРОВАТЬ',
+      'common.copied': 'СКОПИРОВАНО',
+      'common.done': 'ГОТОВО',
+      'common.working': 'ВЫПОЛНЯЕТСЯ...',
+      'common.saved': 'Сохранено.',
+      'common.failed': 'Запрос не выполнен. Проверьте логи роутера.',
+      'common.none': 'НЕТ',
+      'common.all': 'ВСЕ',
+      'common.optional': 'ОПЦИОНАЛЬНО',
+      'common.hours': 'ЧАСЫ',
+      'common.provider': 'ПРОВАЙДЕР',
+      'common.model': 'МОДЕЛЬ',
+      'common.locked': 'ЗАЩИЩЕНО',
+      'providers.add': '[ + ДОБАВИТЬ ПРОВАЙДЕРА ]',
+      'providers.createTitle': 'НОВЫЙ ПРОВАЙДЕР',
+      'providers.editTitle': 'ИЗМЕНИТЬ ПРОВАЙДЕРА',
+      'providers.name': 'ИМЯ',
+      'providers.type': 'ТИП',
+      'providers.baseUrl': 'BASE URL',
+      'providers.authScheme': 'СХЕМА АВТОРИЗАЦИИ',
+      'providers.proxyPool': 'ПУЛ ПРОКСИ',
+      'providers.rotationLabel': 'РОТАЦИЯ',
+      'providers.killSwitch': 'СТРОГИЙ IP LOCK',
+      'providers.killSwitchOff': 'IP LOCK ВЫКЛ',
+      'providers.enabledLabel': 'ВКЛЮЧЕН',
+      'providers.autoSync': 'АВТОСИНХР. МОДЕЛЕЙ',
+      'providers.apiKeys': 'API-КЛЮЧИ, ПО ОДНОМУ В СТРОКЕ',
+      'providers.apiKeysHint': 'Каждая непустая строка станет отдельным ключом провайдера.',
+      'providers.presets': 'ПРЕСЕТЫ',
+      'providers.presetHint': 'Пресет заполняет base URL и схему авторизации. Сверьтесь с документацией провайдера.',
+      'providers.killSwitchNeedsPool': 'Строгий IP lock требует пул прокси.',
+      'providers.addKey': '[ + КЛЮЧ ]',
+      'providers.keyName': 'ИМЯ',
+      'providers.keySecret': 'API-КЛЮЧ',
+      'providers.keyWeight': 'ВЕС',
+      'providers.keySticky': 'STICKY-ПРОКСИ',
+      'providers.keyQuota': 'ЗАПРОСОВ / 5Ч',
+      'providers.keyQuotaWindow': 'ОКНО, ЧАСЫ',
+      'providers.quotaAction': 'КВОТА',
+      'providers.pause': 'ПАУЗА',
+      'providers.activate': 'ВКЛ',
+      'providers.deleteProvider': 'УДАЛИТЬ ПРОВАЙДЕРА',
+      'providers.deleteConfirm': 'УДАЛИТЬ ПРОВАЙДЕРА?',
+      'providers.syncModels': '[ СИНХР. С API ]',
+      'providers.addModel': '[ + МОДЕЛЬ ]',
+      'providers.modelId': 'ID МОДЕЛИ',
+      'providers.modelAlias': 'АЛИАС',
+      'providers.modelModality': 'МОДАЛЬНОСТЬ',
+      'providers.modelInput': 'ВХОД / 1M',
+      'providers.modelOutput': 'ВЫХОД / 1M',
+      'providers.modelCurrency': 'ВАЛЮТА',
+      'providers.modelContext': 'КОНТЕКСТ',
+      'providers.modelEnabled': 'ВКЛЮЧЕНА',
+      'providers.createModel': 'НОВАЯ МОДЕЛЬ',
+      'providers.editModel': 'ИЗМЕНИТЬ МОДЕЛЬ',
+      'providers.syncDone': 'СИНХР.: +{added} / ВСЕГО {total}',
+      'providers.keyCreated': 'Ключ добавлен.',
+      'providers.providerSaved': 'Провайдер сохранён.',
+      'providers.modelSaved': 'Модель сохранена.',
+      'providers.deleteModel': 'УДАЛ.',
+      'providers.deleteModelConfirm': 'ТОЧНО?',
+      'providers.stickyNone': 'БЕЗ STICKY',
+      'providers.quotaNone': 'БЕЗ ЛИМИТА',
+      'providers.rotation.round_robin': 'КРУГОВАЯ',
+      'providers.rotation.least_used': 'МИН. ИСПОЛЬЗОВАНИЕ',
+      'providers.rotation.failover': 'FAILOVER',
+      'providers.auth.bearer': 'BEARER',
+      'providers.auth.x-api-key': 'X-API-KEY',
+      'providers.auth.x-goog-api-key': 'X-GOOG-API-KEY',
+      'providers.auth.none': 'НЕТ',
+      'combos.add': '[ + НОВОЕ КОМБО ]',
+      'combos.createTitle': 'НОВОЕ КОМБО',
+      'combos.editTitle': 'ИЗМЕНИТЬ КОМБО',
+      'combos.name': 'ИМЯ',
+      'combos.strategyLabel': 'СТРАТЕГИЯ',
+      'combos.steps': 'ШАГИ',
+      'combos.addStep': '[ + ДОБАВИТЬ ШАГ ]',
+      'combos.step': 'ШАГ {n}',
+      'combos.provider': 'ПРОВАЙДЕР',
+      'combos.model': 'МОДЕЛЬ',
+      'combos.condition': 'УСЛОВИЕ',
+      'combos.contextThreshold': 'ПОРОГ КОНТЕКСТА',
+      'combos.longContextModel': 'МОДЕЛЬ ДЛЯ ДЛИННОГО КОНТЕКСТА',
+      'combos.imageModel': 'МОДЕЛЬ ДЛЯ ИЗОБРАЖЕНИЙ',
+      'combos.moveUp': 'ВВЕРХ',
+      'combos.moveDown': 'ВНИЗ',
+      'combos.removeStep': 'УБРАТЬ',
+      'combos.delete': 'УДАЛИТЬ КОМБО',
+      'combos.deleteConfirm': 'УДАЛИТЬ КОМБО?',
+      'combos.needStep': 'Добавьте хотя бы один шаг.',
+      'combos.noModel': 'Выберите модель.',
+      'clientKeys.add': '[ + ВЫПУСТИТЬ КЛЮЧ ]',
+      'clientKeys.createTitle': 'ВЫПУСК КЛИЕНТСКОГО КЛЮЧА',
+      'clientKeys.editTitle': 'ИЗМЕНИТЬ КЛИЕНТСКИЙ КЛЮЧ',
+      'clientKeys.name': 'ИМЯ',
+      'clientKeys.allowedModels': 'РАЗРЕШЁННЫЕ МОДЕЛИ',
+      'clientKeys.allowedModelsHint': 'Публичные имена через запятую. Пусто означает все.',
+      'clientKeys.rpm': 'ЛИМИТ RPM',
+      'clientKeys.tpm': 'ЛИМИТ TPM',
+      'clientKeys.budgetField': 'ЛИМИТ БЮДЖЕТА',
+      'clientKeys.resetPeriod': 'ПЕРИОД СБРОСА',
+      'clientKeys.cache': 'КЭШ ОТВЕТОВ',
+      'clientKeys.active': 'АКТИВЕН',
+      'clientKeys.issue': 'ВЫПУСТИТЬ',
+      'clientKeys.issuedTitle': 'КЛЮЧ ВЫПУЩЕН',
+      'clientKeys.issuedHint': 'Скопируйте ключ сейчас. Он показывается только один раз.',
+      'clientKeys.copy': 'КОПИРОВАТЬ КЛЮЧ',
+      'clientKeys.copied': 'СКОПИРОВАНО',
+      'clientKeys.delete': 'ОТОЗВАТЬ',
+      'clientKeys.deleteConfirm': 'ОТОЗВАТЬ?',
+      'clientKeys.saved': 'Ключ сохранён.',
+      'clientKeys.noLimit': 'БЕЗ ЛИМИТА',
+      'proxies.add': '[ + СОЗДАТЬ ПУЛ ]',
+      'proxies.createTitle': 'НОВЫЙ ПРОКСИ-ПУЛ',
+      'proxies.editTitle': 'ИЗМЕНИТЬ ПРОКСИ-ПУЛ',
+      'proxies.name': 'ИМЯ',
+      'proxies.strategyLabel': 'СТРАТЕГИЯ',
+      'proxies.healthUrl': 'URL ПРОВЕРКИ',
+      'proxies.intervalLabel': 'ИНТЕРВАЛ (СЕК)',
+      'proxies.import': 'МАССОВЫЙ ИМПОРТ',
+      'proxies.importHint': 'По одному в строке: protocol://user:pass@ip:port',
+      'proxies.ping': 'ПИНГ',
+      'proxies.delete': 'УДАЛИТЬ ПУЛ',
+      'proxies.deleteConfirm': 'УДАЛИТЬ ПУЛ?',
+      'proxies.proxyEdit': 'ИЗМ.',
+      'proxies.proxyDelete': 'УДАЛ.',
+      'proxies.proxyDeleteConfirm': 'ТОЧНО?',
+      'proxies.url': 'URL ПРОКСИ',
+      'proxies.saved': 'Пул сохранён.',
+      'proxies.imported': 'ИМПОРТ: {added}, ПРОПУЩЕНО: {invalid}',
+      'proxies.pingDone': 'ПИНГ ЗАВЕРШЁН',
+      'proxies.strategy.round_robin': 'КРУГОВАЯ',
+      'proxies.strategy.random': 'СЛУЧАЙНАЯ',
+      'proxies.strategy.sticky': 'STICKY',
+      'settings.add': '[ + ДОБАВИТЬ НАСТРОЙКУ ]',
+      'settings.changePassword': '[ СМЕНИТЬ ПАРОЛЬ ]',
+      'settings.createTitle': 'НОВАЯ НАСТРОЙКА',
+      'settings.editTitle': 'ИЗМЕНИТЬ НАСТРОЙКУ',
+      'settings.delete': 'УДАЛ.',
+      'settings.deleteConfirm': 'ТОЧНО?',
+      'settings.passwordTitle': 'СМЕНА ПАРОЛЯ АДМИНИСТРАТОРА',
+      'settings.newPassword': 'НОВЫЙ ПАРОЛЬ',
+      'settings.confirmPassword': 'ПОДТВЕРДИТЕ ПАРОЛЬ',
+      'settings.passwordMismatch': 'Пароли не совпадают.',
+      'settings.passwordChanged': 'Пароль изменён.',
+      'settings.passwordWeak': 'Минимум 8 символов.',
+      'settings.reserved': 'Управляется отдельной панелью.',
+      'settings.saved': 'Настройка сохранена.',
     },
   }
 
@@ -416,6 +729,15 @@
   let languageStatusKey = ''
   let languageStatusError = false
   let languageStatusTimer = null
+  let adminProviders = []
+  let adminPools = []
+  let adminProxies = []
+  let sectionData = {}
+  let sectionMatchers = {}
+  let sectionRenderers = {}
+  let drawerReturnFocus = null
+  let drawerOnClose = null
+  const noticeTimers = {}
 
   const root = document.documentElement
   const savedMode = localStorage.getItem('gorizon-theme')
@@ -786,27 +1108,190 @@
     if (panel) panel.hidden = state !== 'ready'
   }
 
-  async function loadSection(name, path, render) {
+  async function loadSection(name, path, render, match) {
     setSectionState(name, 'loading')
     const result = await api(path)
     if (!result.ok) {
       if (!result.unauthorized) setSectionState(name, 'error')
       return
     }
-    const items = result.data.data || []
+    sectionData[name] = result.data.data || []
+    sectionRenderers[name] = render
+    sectionMatchers[name] = match
+    renderStoredSection(name)
+  }
+
+  function searchValue(name) {
+    const input = $(name + '-search')
+    return input ? input.value.trim().toLowerCase() : ''
+  }
+
+  function renderStoredSection(name) {
     const target = sectionBoxes[name]
+    if (!target) return
     const rows = $(target.rows)
+    if (!rows) return
+    const data = sectionData[name] || []
+    const term = searchValue(name)
+    const match = sectionMatchers[name]
+    const items = term && match ? data.filter((item) => match(item, term)) : data
     rows.textContent = ''
-    for (const item of items) rows.append(render(item))
+    for (const item of items) rows.append(sectionRenderers[name](item))
+    const empty = $(name + '-empty')
+    if (empty) {
+      if (data.length && term && items.length === 0) {
+        empty.textContent = t('common.noMatches')
+      } else if (empty.dataset.i18n) {
+        empty.textContent = t(empty.dataset.i18n)
+      }
+    }
     setSectionState(name, items.length ? 'ready' : 'empty')
   }
 
-  const loadProviders = () => loadSection('providers', '/admin/providers', renderProvider)
+  function flattenProxies() {
+    const flat = []
+    for (const pool of adminPools) {
+      for (const proxy of pool.Proxies || []) {
+        flat.push({ ...proxy, poolID: pool.ID, poolName: pool.Name })
+      }
+    }
+    return flat
+  }
+
+  function matchProviders(provider, term) {
+    const parts = [provider.Name, provider.Type, provider.BaseURL, provider.KeyRotation, provider.AuthScheme]
+    for (const key of provider.Keys || []) parts.push(key.Name, key.KeyHint)
+    for (const model of provider.Models || []) parts.push(model.ModelID, model.Alias)
+    return parts.join(' ').toLowerCase().includes(term)
+  }
+
+  function matchCombos(combo, term) {
+    const parts = [combo.Name, String(combo.Strategy || '')]
+    for (const target of combo.Targets || []) parts.push(target.Model)
+    return parts.join(' ').toLowerCase().includes(term)
+  }
+
+  function matchClientKeys(key, term) {
+    const parts = [key.Name, key.KeyPrefix, key.ResetPeriod]
+    parts.push(...(key.AllowedModels || []))
+    return parts.join(' ').toLowerCase().includes(term)
+  }
+
+  function matchProxies(pool, term) {
+    const parts = [pool.Name, pool.Strategy, pool.HealthCheckURL]
+    for (const proxy of pool.Proxies || []) parts.push(proxy.URL, proxy.Protocol)
+    return parts.join(' ').toLowerCase().includes(term)
+  }
+
+  function matchSettings(setting, term) {
+    return String(setting.Key + ' ' + setting.Value).toLowerCase().includes(term)
+  }
+
+  async function loadProviders() {
+    setSectionState('providers', 'loading')
+    const [providersResult, poolsResult] = await Promise.all([
+      api('/admin/providers'),
+      api('/admin/proxies'),
+    ])
+    if (!providersResult.ok) {
+      if (!providersResult.unauthorized) setSectionState('providers', 'error')
+      return
+    }
+    adminProviders = providersResult.data.data || []
+    if (poolsResult.ok) {
+      adminPools = poolsResult.data.data || []
+      adminProxies = flattenProxies()
+    }
+    sectionData.providers = adminProviders
+    sectionRenderers.providers = renderProvider
+    sectionMatchers.providers = matchProviders
+    renderStoredSection('providers')
+  }
+
   const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderQuota)
-  const loadCombos = () => loadSection('combos', '/admin/combos', renderCombo)
-  const loadClientKeys = () => loadSection('client-keys', '/admin/client-keys', renderClientKey)
-  const loadProxies = () => loadSection('proxies', '/admin/proxies', renderPool)
-  const loadSettings = () => loadSection('settings', '/admin/settings', renderSetting)
+  async function loadCombos() {
+    setSectionState('combos', 'loading')
+    const [combosResult, providersResult] = await Promise.all([
+      api('/admin/combos'),
+      api('/admin/providers'),
+    ])
+    if (!combosResult.ok) {
+      if (!combosResult.unauthorized) setSectionState('combos', 'error')
+      return
+    }
+    if (providersResult.ok) adminProviders = providersResult.data.data || []
+    sectionData.combos = combosResult.data.data || []
+    sectionRenderers.combos = renderCombo
+    sectionMatchers.combos = matchCombos
+    renderStoredSection('combos')
+  }
+  const loadClientKeys = () => loadSection('client-keys', '/admin/client-keys', renderClientKey, matchClientKeys)
+  const loadProxies = () => loadSection('proxies', '/admin/proxies', renderPool, matchProxies)
+  const loadSettings = () => loadSection('settings', '/admin/settings', renderSetting, matchSettings)
+
+  const providerPresets = [
+    { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
+    { label: 'OpenAI', name: 'openai', type: 'openai', base: 'https://api.openai.com', auth: 'bearer' },
+    { label: 'Gemini', name: 'gemini', type: 'gemini', base: 'https://generativelanguage.googleapis.com', auth: 'x-goog-api-key' },
+    { label: 'DeepSeek', name: 'deepseek', type: 'deepseek', base: 'https://api.deepseek.com', auth: 'bearer' },
+    { label: 'OpenRouter', name: 'openrouter', type: 'openrouter', base: 'https://openrouter.ai/api', auth: 'bearer' },
+    { label: 'OpenCode Go', name: 'opencode-go', type: 'opencode-go', base: 'https://opencode.ai/api', auth: 'bearer' },
+    { label: 'Groq', name: 'groq', type: 'groq', base: 'https://api.groq.com/openai', auth: 'bearer' },
+    { label: 'Ollama', name: 'ollama', type: 'ollama', base: 'http://localhost:11434', auth: 'none' },
+    { label: 'Custom', name: 'custom', type: 'custom', base: '', auth: 'bearer' },
+  ]
+
+  function defaultAuthForType(providerType) {
+    if (providerType === 'anthropic') return 'x-api-key'
+    if (providerType === 'gemini') return 'x-goog-api-key'
+    if (providerType === 'ollama') return 'none'
+    return 'bearer'
+  }
+
+  function authOptions() {
+    return [
+      { value: 'bearer', label: t('providers.auth.bearer') },
+      { value: 'x-api-key', label: t('providers.auth.x-api-key') },
+      { value: 'x-goog-api-key', label: t('providers.auth.x-goog-api-key') },
+      { value: 'none', label: t('providers.auth.none') },
+    ]
+  }
+
+  function rotationOptions() {
+    return [
+      { value: 'round_robin', label: t('providers.rotation.round_robin') },
+      { value: 'least_used', label: t('providers.rotation.least_used') },
+      { value: 'failover', label: t('providers.rotation.failover') },
+    ]
+  }
+
+  function poolOptions(selected) {
+    const options = [{ value: 0, label: t('providers.direct') }]
+    for (const pool of adminPools) options.push({ value: pool.ID, label: pool.Name })
+    if (selected && !options.some((option) => Number(option.value) === Number(selected))) {
+      options.push({ value: selected, label: 'POOL ' + selected })
+    }
+    return options
+  }
+
+  function proxyOptions() {
+    const options = [{ value: 0, label: t('providers.stickyNone') }]
+    for (const proxy of adminProxies) {
+      options.push({ value: proxy.ID, label: proxy.poolName + ' // ' + proxy.URL })
+    }
+    return options
+  }
+
+  async function patchProvider(provider, patch) {
+    const result = await api('/admin/providers/' + provider.ID, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+    if (!result.ok) {
+      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+    }
+    loadProviders()
+  }
 
   function renderProvider(provider) {
     const card = el('article', 'panel')
@@ -814,28 +1299,48 @@
     const titleBlock = el('div')
     const title = el('h2', 'provider-name')
     title.append(el('span', '', provider.Name))
-    title.append(badge(provider.Enabled ? t('status.enabled') : t('status.off'), provider.Enabled ? 'status-ok' : 'status-muted'))
-    if (provider.KillSwitch) title.append(badge(t('providers.strictIpLock'), 'status-bad'))
+
+    const enabled = el('button', 'toggle ' + (provider.Enabled ? 'on' : ''), t(provider.Enabled ? 'status.enabled' : 'status.off'))
+    enabled.type = 'button'
+    enabled.setAttribute('aria-pressed', String(provider.Enabled))
+    enabled.addEventListener('click', () => patchProvider(provider, { enabled: !provider.Enabled }))
+    title.append(enabled)
+
+    const lock = el('button', 'toggle ' + (provider.KillSwitch ? 'danger' : ''), t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'))
+    lock.type = 'button'
+    lock.setAttribute('aria-pressed', String(provider.KillSwitch))
+    lock.addEventListener('click', () => patchProvider(provider, { kill_switch: !provider.KillSwitch }))
+    title.append(lock)
     titleBlock.append(title, el('p', 'note mono', provider.Type + ' // ' + provider.BaseURL))
 
     const chips = el('div', 'chips mono')
-    chips.append(chip(t('providers.rotation', { value: provider.KeyRotation })))
+    const rotationWrap = el('label', 'chip', t('providers.rotationLabel') + ' ')
+    const rotation = makeSelect(rotationOptions(), provider.KeyRotation)
+    rotation.addEventListener('change', () => patchProvider(provider, { key_rotation: rotation.value }))
+    rotationWrap.append(rotation)
+    chips.append(rotationWrap)
+
+    const poolWrap = el('label', 'chip', t('providers.proxyPool') + ' ')
+    const pool = makeSelect(poolOptions(provider.ProxyPoolID), provider.ProxyPoolID || 0)
+    pool.addEventListener('change', () => patchProvider(provider, { proxy_pool_id: Number(pool.value) }))
+    poolWrap.append(pool)
+    chips.append(poolWrap)
     chips.append(chip(t('providers.models', { value: provider.ModelCount })))
-    chips.append(chip(provider.ProxyPoolID ? t('providers.pool', { value: provider.ProxyPoolID }) : t('providers.direct'), provider.ProxyPoolID ? '' : 'muted'))
+    chips.append(smallButton(t('providers.addKey'), () => {
+      const body = card.querySelector('.provider-keys tbody')
+      if (body) openInlineKeyEditor(provider, body)
+    }))
+    chips.append(smallButton(t('common.edit'), () => openProviderDrawer(provider)))
     head.append(titleBlock, chips)
     card.append(head)
 
-    if (provider.Keys && provider.Keys.length) {
-      card.append(renderProviderKeys(provider.Keys, provider.ID))
-    } else {
-      card.append(el('p', 'empty', t('providers.noKeys')))
-    }
-    card.append(renderModels(provider.Models || []))
+    card.append(renderProviderKeys(provider.Keys || [], provider))
+    card.append(renderModels(provider))
     return card
   }
 
-  function renderProviderKeys(keys, providerID) {
-    const wrap = el('div', 'table-wrap')
+  function renderProviderKeys(keys, provider) {
+    const wrap = el('div', 'table-wrap provider-keys')
     const table = grid([
       t('providers.key'), t('providers.hint'), t('providers.weight'), t('common.status'),
       t('providers.cooldown'), t('providers.stickyProxy'), t('providers.lastUsed'), t('common.actions'),
@@ -852,8 +1357,16 @@
         cell(key.Status === 'cooldown' ? remaining(key.CooldownUntil) : '-'),
         cell(key.StickyProxyID ? key.StickyProxyID : '-'),
         cell(formatDateTime(key.LastUsedAt)),
-        actionsCell(key, providerID),
+        keyActionsCell(key, provider),
       )
+      body.append(row)
+    }
+    if (!keys.length) {
+      const row = el('tr')
+      const td = cell(t('providers.noKeys'))
+      td.colSpan = 8
+      td.className = 'note'
+      row.append(td)
       body.append(row)
     }
     table.append(body)
@@ -861,40 +1374,160 @@
     return wrap
   }
 
-  function actionsCell(key, providerID) {
+  function keyActionsCell(key, provider) {
     const td = el('td')
-    if (key.Status === 'active') {
-      td.textContent = '-'
-      return td
+    const actions = el('div', 'actions-cell')
+    const path = '/admin/providers/' + provider.ID + '/keys/' + key.ID
+
+    if (key.Status === 'cooldown' || key.Status === 'exhausted') {
+      actions.append(smallButton(t('common.resetShort'), async () => {
+        const result = await api(path + '/reset', { method: 'POST' })
+        if (!result.ok) {
+          if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+          return
+        }
+        loadProviders()
+      }))
     }
-    const button = el('button', 'btn', t('common.resetShort'))
-    button.type = 'button'
-    button.addEventListener('click', async () => {
-      button.disabled = true
-      let response
-      try {
-        response = await fetch('/admin/providers/' + providerID + '/keys/' + key.ID + '/reset', {
-          method: 'POST',
-          credentials: 'same-origin',
-        })
-      } catch {
-        button.disabled = false
-        button.textContent = t('common.retry')
+    actions.append(smallButton(
+      t(key.Status === 'disabled' ? 'providers.activate' : 'providers.pause'),
+      () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
+    ))
+    actions.append(smallButton(t('providers.quotaAction'), () => toggleQuotaEditor(td.closest('tr'), provider, key)))
+    actions.append(twoStepButton('common.delete', 'common.confirmDelete', async () => {
+      const result = await api(path, { method: 'DELETE' })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
         return
       }
-      if (response.status === 401) {
-        showLogin()
+      loadProviders()
+    }, 'danger'))
+    td.append(actions)
+    return td
+  }
+
+  async function patchKeyActive(providerID, keyID, active) {
+    const result = await api('/admin/providers/' + providerID + '/keys/' + keyID, {
+      method: 'PATCH',
+      body: JSON.stringify({ active }),
+    })
+    if (!result.ok) {
+      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+      return
+    }
+    loadProviders()
+  }
+
+  function inlineField(label, control) {
+    const field = el('div', 'field')
+    field.append(el('label', '', label), control)
+    return field
+  }
+
+  function openInlineKeyEditor(provider, tbody) {
+    const existing = tbody.querySelector('.key-add-editor')
+    if (existing) {
+      const input = existing.querySelector('input')
+      if (input) input.focus()
+      return
+    }
+    const row = el('tr', 'inline-editor key-add-editor')
+    const td = el('td')
+    td.colSpan = 8
+    const form = el('div', 'inline-form')
+    const name = makeInput('text', '', t('providers.keyName'))
+    const secret = makeInput('password', '', t('providers.keySecret'))
+    const weight = makeInput('number', '1', '1')
+    weight.min = '1'
+    const sticky = makeSelect(proxyOptions(), 0)
+    const quota = makeInput('number', '', '0')
+    quota.min = '0'
+    const actions = el('div', 'actions')
+    const cancel = smallButton(t('common.cancel'), () => row.remove())
+    const save = smallButton(t('common.save'), async () => {
+      save.disabled = true
+      const result = await api('/admin/providers/' + provider.ID + '/keys', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.value.trim(),
+          api_key: secret.value.trim(),
+          weight: Number(weight.value) || 1,
+          sticky_proxy_id: Number(sticky.value) || null,
+          quota_requests: Number(quota.value) || 0,
+          quota_window_seconds: Number(quota.value) > 0 ? 5 * 3600 : 0,
+        }),
+      })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        save.disabled = false
         return
       }
-      if (!response.ok) {
-        button.disabled = false
-        button.textContent = t('common.retry')
+      showNotice('providers', 'providers.keyCreated', false)
+      loadProviders()
+    })
+    actions.append(save, cancel)
+    form.append(
+      inlineField(t('providers.keyName'), name),
+      inlineField(t('providers.keySecret'), secret),
+      inlineField(t('providers.keyWeight'), weight),
+      inlineField(t('providers.keySticky'), sticky),
+      inlineField(t('providers.keyQuota'), quota),
+      actions,
+    )
+    td.append(form)
+    row.append(td)
+    tbody.append(row)
+    name.focus()
+  }
+
+  function toggleQuotaEditor(tr, provider, key) {
+    if (!tr) return
+    const tbody = tr.parentElement
+    const existing = tbody.querySelector('.quota-editor')
+    if (existing) existing.remove()
+    if (existing && existing.dataset.keyID === String(key.ID)) return
+
+    const row = el('tr', 'inline-editor quota-editor')
+    row.dataset.keyID = String(key.ID)
+    const td = el('td')
+    td.colSpan = 8
+    const form = el('div', 'inline-form')
+    const requests = makeInput('number', key.QuotaRequests || '', '0')
+    requests.min = '0'
+    const tokens = makeInput('number', key.QuotaTokens || '', '0')
+    tokens.min = '0'
+    const hours = makeInput('number', key.QuotaWindow ? Math.round(key.QuotaWindow / 3600) : 5, '5')
+    hours.min = '1'
+    const actions = el('div', 'actions')
+    const cancel = smallButton(t('common.cancel'), () => row.remove())
+    const save = smallButton(t('common.save'), async () => {
+      save.disabled = true
+      const result = await api('/admin/providers/' + provider.ID + '/keys/' + key.ID + '/quota', {
+        method: 'PUT',
+        body: JSON.stringify({
+          requests: Number(requests.value) || 0,
+          tokens: Number(tokens.value) || 0,
+          window_seconds: (Number(requests.value) || Number(tokens.value)) ? (Number(hours.value) || 5) * 3600 : 0,
+        }),
+      })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        save.disabled = false
         return
       }
       loadProviders()
     })
-    td.append(button)
-    return td
+    actions.append(save, cancel)
+    form.append(
+      inlineField(t('quotas.requests'), requests),
+      inlineField(t('quotas.tokens'), tokens),
+      inlineField(t('common.hours'), hours),
+      actions,
+    )
+    td.append(form)
+    row.append(td)
+    tr.after(row)
+    requests.focus()
   }
 
   function keyStatus(status) {
@@ -912,9 +1545,31 @@
     }
   }
 
-  function renderModels(models) {
+  function renderModels(provider) {
     const details = el('details', 'models-toggle')
-    details.append(el('summary', '', t('providers.modelsCount', { count: models.length })))
+    details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
+    const head = el('div', 'model-head')
+    const actions = el('div', 'chips mono')
+    const add = smallButton(t('providers.addModel'), () => openModelDrawer(provider, null))
+    const sync = smallButton(t('providers.syncModels'), async () => {
+      sync.disabled = true
+      const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        sync.disabled = false
+        return
+      }
+      showNotice('providers', 'providers.syncDone', false, {
+        added: result.data.added,
+        total: result.data.total,
+      })
+      loadProviders()
+    })
+    actions.append(sync, add)
+    head.append(actions)
+    details.append(head)
+
+    const models = provider.Models || []
     if (!models.length) {
       details.append(el('p', 'empty', t('providers.noModels')))
       return details
@@ -922,19 +1577,40 @@
     const wrap = el('div', 'table-wrap')
     const table = grid([
       t('models.model'), t('models.alias'), t('models.modality'),
-      t('models.input'), t('models.output'), t('models.context'), t('models.state'),
+      t('models.input'), t('models.output'), t('models.context'), t('models.state'), t('common.actions'),
     ])
+    table.classList.add('compact')
     const body = el('tbody')
     for (const model of models) {
-      const row = el('tr')
+      const row = el('tr', 'model-row')
+      const alias = makeInput('text', model.Alias || '')
+      alias.className = 'alias-input'
+      const state = el('button', 'toggle ' + (model.Enabled ? 'on' : ''), t(model.Enabled ? 'status.enabled' : 'status.off'))
+      state.type = 'button'
+      state.addEventListener('click', () => saveModel(provider, model, { enabled: !model.Enabled }))
+      const actionsCellNode = el('td')
+      const cellActions = el('div', 'actions-cell')
+      cellActions.append(
+        smallButton(t('common.save'), () => saveModel(provider, model, { alias: alias.value.trim() })),
+        twoStepButton('providers.deleteModel', 'providers.deleteModelConfirm', async () => {
+          const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, { method: 'DELETE' })
+          if (!result.ok) {
+            if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+            return
+          }
+          loadProviders()
+        }, 'danger'),
+      )
+      actionsCellNode.append(cellActions)
       row.append(
         cell(model.ModelID),
-        cell(model.Alias || '-'),
+        cellNode(alias),
         cell(model.Modality),
         cell(model.InputPrice + ' ' + model.Currency),
         cell(model.OutputPrice + ' ' + model.Currency),
         cell(model.ContextLength || '-'),
-        cellNode(badge(model.Enabled ? t('status.enabled') : t('status.off'), model.Enabled ? 'status-ok' : 'status-muted')),
+        cellNode(state),
+        actionsCellNode,
       )
       body.append(row)
     }
@@ -942,6 +1618,219 @@
     wrap.append(table)
     details.append(wrap)
     return details
+  }
+
+  async function saveModel(provider, model, overrides) {
+    const payload = {
+      model_id: model.ModelID,
+      alias: model.Alias,
+      modality: model.Modality,
+      input_price: model.InputPrice,
+      output_price: model.OutputPrice,
+      currency: model.Currency,
+      context_length: model.ContextLength,
+      enabled: model.Enabled,
+      ...overrides,
+    }
+    const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    if (!result.ok) {
+      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+      return false
+    }
+    showNotice('providers', 'providers.modelSaved', false)
+    loadProviders()
+    return true
+  }
+
+  function openModelDrawer(provider, model) {
+    const editing = !!model
+    openDrawer(t(editing ? 'providers.editModel' : 'providers.createModel'), (body) => {
+      const form = el('div', 'form-grid')
+      const modelID = makeInput('text', model ? model.ModelID : '')
+      const alias = makeInput('text', model ? model.Alias : '')
+      const modality = makeSelect([
+        { value: 'chat', label: 'CHAT' },
+        { value: 'embedding', label: 'EMBEDDING' },
+        { value: 'tts', label: 'TTS' },
+        { value: 'stt', label: 'STT' },
+        { value: 'image', label: 'IMAGE' },
+        { value: 'video', label: 'VIDEO' },
+        { value: 'rerank', label: 'RERANK' },
+      ], model ? model.Modality : 'chat')
+      const inputPrice = makeInput('number', model ? model.InputPrice : '0')
+      const outputPrice = makeInput('number', model ? model.OutputPrice : '0')
+      const currency = makeInput('text', model ? model.Currency : 'USD')
+      const context = makeInput('number', model ? model.ContextLength : '')
+      const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
+      form.append(
+        formField(t('providers.modelId'), modelID),
+        formField(t('providers.modelAlias'), alias),
+        formField(t('providers.modelModality'), modality),
+        formField(t('providers.modelInput'), inputPrice),
+        formField(t('providers.modelOutput'), outputPrice),
+        formField(t('providers.modelCurrency'), currency),
+        formField(t('providers.modelContext'), context),
+        enabled,
+      )
+      body.append(form)
+      const actions = el('div', 'form-actions')
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      const save = el('button', 'btn accent', t('common.save'))
+      save.type = 'button'
+      save.addEventListener('click', async () => {
+        save.disabled = true
+        const payload = {
+          model_id: modelID.value.trim(),
+          alias: alias.value.trim(),
+          modality: modality.value,
+          input_price: Number(inputPrice.value) || 0,
+          output_price: Number(outputPrice.value) || 0,
+          currency: currency.value.trim().toUpperCase() || 'USD',
+          context_length: Number(context.value) || 0,
+          enabled: enabled.input.checked,
+        }
+        const path = '/admin/providers/' + provider.ID + '/models' + (editing ? '/' + model.ID : '')
+        const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        loadProviders()
+        showNotice('providers', 'providers.modelSaved', false)
+      })
+      actions.append(save, cancel)
+      body.append(actions)
+    })
+  }
+
+  function openProviderDrawer(provider) {
+    const editing = !!provider
+    let createdID = editing ? provider.ID : 0
+    openDrawer(t(editing ? 'providers.editTitle' : 'providers.createTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const name = makeInput('text', provider ? provider.Name : '')
+      const type = makeInput('text', provider ? provider.Type : 'custom')
+      const base = makeInput('url', provider ? provider.BaseURL : '')
+      const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
+      const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
+      const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
+      const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
+      const enabled = makeCheckbox(t('providers.enabledLabel'), provider ? provider.Enabled : true)
+      const autoSync = makeCheckbox(t('providers.autoSync'), provider ? provider.AutoSyncModels : true)
+      form.append(
+        formField(t('providers.name'), name),
+        formField(t('providers.type'), type),
+        formField(t('providers.baseUrl'), base, true),
+        formField(t('providers.authScheme'), auth),
+        formField(t('providers.rotationLabel'), rotation),
+        formField(t('providers.proxyPool'), pool),
+        kill,
+        enabled,
+        autoSync,
+      )
+      body.append(form)
+
+      let keys = null
+      if (!editing) {
+        const presets = el('div', 'preset-grid')
+        for (const preset of providerPresets) {
+          presets.append(smallButton(preset.label, () => {
+            name.value = preset.name
+            type.value = preset.type
+            base.value = preset.base
+            auth.value = preset.auth
+          }))
+        }
+        body.append(el('h2', 'note', t('providers.presets')), presets)
+        body.append(el('p', 'hint-line note', t('providers.presetHint')))
+        keys = el('textarea')
+        keys.value = ''
+        body.append(formField(t('providers.apiKeys'), keys, true))
+        body.append(el('p', 'hint-line note', t('providers.apiKeysHint')))
+      }
+
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      const remove = editing ? twoStepButton('providers.deleteProvider', 'providers.deleteConfirm', async () => {
+        const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          return
+        }
+        closeDrawer()
+        loadProviders()
+      }, 'danger') : null
+      actions.append(save, cancel)
+      if (remove) actions.append(remove)
+      body.append(actions)
+
+      save.addEventListener('click', async () => {
+        if (kill.input.checked && !Number(pool.value)) {
+          showDrawerError(t('providers.killSwitchNeedsPool'))
+          return
+        }
+        save.disabled = true
+        const payload = {
+          name: name.value.trim(),
+          type: type.value.trim(),
+          base_url: base.value.trim(),
+          auth_scheme: auth.value,
+          key_rotation: rotation.value,
+          proxy_pool_id: Number(pool.value) || null,
+          kill_switch: kill.input.checked,
+          enabled: enabled.input.checked,
+          auto_sync_models: autoSync.input.checked,
+        }
+        if (!createdID) {
+          const result = await api('/admin/providers', { method: 'POST', body: JSON.stringify(payload) })
+          if (!result.ok) {
+            if (!result.unauthorized) showDrawerError(t('common.failed'))
+            save.disabled = false
+            return
+          }
+          createdID = result.data.id
+          const lines = keys.value.split('\n').map((line) => line.trim()).filter(Boolean)
+          let failed = 0
+          for (let i = 0; i < lines.length; i++) {
+            const keyResult = await api('/admin/providers/' + createdID + '/keys', {
+              method: 'POST',
+              body: JSON.stringify({ name: 'key ' + (i + 1), api_key: lines[i], weight: 1 }),
+            })
+            if (!keyResult.ok) failed++
+          }
+          loadProviders()
+          if (failed) {
+            showDrawerError(t('common.failed'))
+            save.disabled = false
+            save.textContent = t('common.save')
+            return
+          }
+          closeDrawer()
+          showNotice('providers', 'providers.providerSaved', false)
+          return
+        }
+        const result = await api('/admin/providers/' + createdID, { method: 'PUT', body: JSON.stringify(payload) })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        loadProviders()
+        showNotice('providers', 'providers.providerSaved', false)
+      })
+    })
   }
 
   function renderQuota(quota) {
@@ -1047,6 +1936,16 @@
     if (combo.Config && combo.Config.image_model) {
       chips.append(chip(t('combos.image', { value: combo.Config.image_model })))
     }
+    chips.append(smallButton(t('common.edit'), () => openComboDrawer(combo)))
+    chips.append(twoStepButton('combos.delete', 'combos.deleteConfirm', async () => {
+      const result = await api('/admin/combos/' + combo.ID, { method: 'DELETE' })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('combos', 'common.failed', true)
+        return
+      }
+      showNotice('combos', 'common.saved', false)
+      loadCombos()
+    }, 'danger'))
     head.append(titleBlock, chips)
     card.append(head)
 
@@ -1071,6 +1970,209 @@
     return card
   }
 
+  function modelPublicName(model) {
+    return model.Alias || model.ModelID
+  }
+
+  function modelsForProvider(providerID) {
+    const provider = adminProviders.find((item) => Number(item.ID) === Number(providerID))
+    return provider ? (provider.Models || []) : []
+  }
+
+  function providerForModel(modelName) {
+    for (const provider of adminProviders) {
+      for (const model of provider.Models || []) {
+        if (modelPublicName(model) === modelName) return provider.ID
+      }
+    }
+    return adminProviders.length ? adminProviders[0].ID : 0
+  }
+
+  function openComboDrawer(combo) {
+    const editing = !!combo
+    const steps = (combo && combo.Targets ? combo.Targets : []).map((target) => ({
+      providerID: providerForModel(target.Model),
+      model: target.Model,
+      weight: target.Weight || 1,
+    }))
+    if (!steps.length && adminProviders.length) {
+      const provider = adminProviders[0]
+      const model = (provider.Models || [])[0]
+      steps.push({ providerID: provider.ID, model: model ? modelPublicName(model) : '', weight: 1 })
+    }
+    openDrawer(t(editing ? 'combos.editTitle' : 'combos.createTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const name = makeInput('text', combo ? combo.Name : '')
+      const strategy = makeSelect([
+        { value: 'fallback', label: t('combos.strategy.fallback') },
+        { value: 'weighted_round_robin', label: t('combos.strategy.weighted_round_robin') },
+        { value: 'least_latency', label: t('combos.strategy.least_latency') },
+        { value: 'cheapest_first', label: t('combos.strategy.cheapest_first') },
+        { value: 'conditional', label: t('combos.strategy.conditional') },
+      ], combo ? combo.Strategy : 'fallback')
+      form.append(formField(t('combos.name'), name), formField(t('combos.strategyLabel'), strategy))
+      body.append(form)
+
+      const stepsTitle = el('h2', 'note', t('combos.steps'))
+      const stepsBox = el('div', 'combo-steps')
+      const addStep = el('button', 'btn combo-add', t('combos.addStep'))
+      addStep.type = 'button'
+      addStep.addEventListener('click', () => {
+        const provider = adminProviders[0]
+        const model = provider ? (provider.Models || [])[0] : null
+        steps.push({ providerID: provider ? provider.ID : 0, model: model ? modelPublicName(model) : '', weight: 1 })
+        renderSteps()
+      })
+      body.append(stepsTitle, stepsBox, addStep)
+
+      const configBox = el('div', 'form-grid')
+      const threshold = makeInput('number', combo && combo.Config ? combo.Config.context_threshold : '')
+      const longContext = makeSelect([], combo && combo.Config ? combo.Config.long_context_model : '')
+      const imageModel = makeSelect([], combo && combo.Config ? combo.Config.image_model : '')
+      configBox.append(
+        formField(t('combos.contextThreshold'), threshold),
+        formField(t('combos.longContextModel'), longContext),
+        formField(t('combos.imageModel'), imageModel),
+      )
+      body.append(configBox)
+
+      function refreshConditionOptions() {
+        const options = [{ value: '', label: t('common.none') }]
+        for (const step of steps) {
+          if (step.model) options.push({ value: step.model, label: step.model })
+        }
+        const longValue = longContext.value || (combo && combo.Config ? combo.Config.long_context_model : '')
+        const imageValue = imageModel.value || (combo && combo.Config ? combo.Config.image_model : '')
+        longContext.textContent = ''
+        imageModel.textContent = ''
+        for (const option of options) {
+          for (const select of [longContext, imageModel]) {
+            const node = el('option', '', option.label)
+            node.value = option.value
+            select.append(node)
+          }
+        }
+        longContext.value = options.some((option) => option.value === longValue) ? longValue : ''
+        imageModel.value = options.some((option) => option.value === imageValue) ? imageValue : ''
+      }
+
+      function renderSteps() {
+        stepsBox.textContent = ''
+        steps.forEach((step, index) => {
+          const wrapper = el('div', 'combo-step')
+          const indexNode = el('div', 'step-index', String(index + 1).padStart(2, '0'))
+          const stepBody = el('div', 'step-body')
+          const row = el('div', 'step-row')
+          const providerSelect = makeSelect(adminProviders.map((provider) => ({ value: provider.ID, label: provider.Name })), step.providerID)
+          const models = modelsForProvider(step.providerID)
+          const modelOptions = models.map((model) => ({ value: modelPublicName(model), label: modelPublicName(model) }))
+          if (step.model && !modelOptions.some((option) => option.value === step.model)) {
+            modelOptions.unshift({ value: step.model, label: step.model })
+          }
+          const modelSelect = makeSelect(modelOptions, step.model)
+          const weight = makeInput('number', step.weight, '1')
+          weight.min = '1'
+          providerSelect.addEventListener('change', () => {
+            step.providerID = Number(providerSelect.value)
+            const first = modelsForProvider(step.providerID)[0]
+            step.model = first ? modelPublicName(first) : ''
+            renderSteps()
+          })
+          modelSelect.addEventListener('change', () => {
+            step.model = modelSelect.value
+            refreshConditionOptions()
+          })
+          weight.addEventListener('input', () => { step.weight = Number(weight.value) || 1 })
+          row.append(providerSelect, modelSelect, weight)
+          const actions = el('div', 'step-actions')
+          const up = el('button', 'btn mini', '↑')
+          up.type = 'button'
+          up.setAttribute('aria-label', t('combos.moveUp'))
+          up.disabled = index === 0
+          up.addEventListener('click', () => {
+            if (index === 0) return
+            const previous = steps[index - 1]
+            steps[index - 1] = steps[index]
+            steps[index] = previous
+            renderSteps()
+          })
+          const down = el('button', 'btn mini', '↓')
+          down.type = 'button'
+          down.setAttribute('aria-label', t('combos.moveDown'))
+          down.disabled = index === steps.length - 1
+          down.addEventListener('click', () => {
+            if (index === steps.length - 1) return
+            const next = steps[index + 1]
+            steps[index + 1] = steps[index]
+            steps[index] = next
+            renderSteps()
+          })
+          const remove = smallButton(t('combos.removeStep'), () => {
+            steps.splice(index, 1)
+            renderSteps()
+          }, 'danger')
+          actions.append(up, down, remove)
+          stepBody.append(row, actions)
+          if (strategy.value === 'fallback' && index < steps.length - 1) {
+            stepBody.append(el('p', 'hint-line note', t('combos.condition') + ': ' + t('combos.nextOn')))
+          }
+          wrapper.append(indexNode, stepBody)
+          stepsBox.append(wrapper)
+        })
+        refreshConditionOptions()
+      }
+
+      strategy.addEventListener('change', () => {
+        configBox.hidden = strategy.value !== 'conditional'
+        renderSteps()
+      })
+      configBox.hidden = strategy.value !== 'conditional'
+      renderSteps()
+
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      actions.append(save, cancel)
+      body.append(actions)
+
+      save.addEventListener('click', async () => {
+        const targets = steps
+          .filter((step) => step.model)
+          .map((step) => ({ model: step.model, weight: Number(step.weight) || 1 }))
+        if (!targets.length) {
+          showDrawerError(t('combos.needStep'))
+          return
+        }
+        save.disabled = true
+        const payload = {
+          name: name.value.trim(),
+          strategy: strategy.value,
+          targets,
+          config: strategy.value === 'conditional' ? {
+            context_threshold: Number(threshold.value) || 0,
+            long_context_model: longContext.value,
+            image_model: imageModel.value,
+          } : {},
+        }
+        const result = await api('/admin/combos' + (editing ? '/' + combo.ID : ''), {
+          method: editing ? 'PUT' : 'POST',
+          body: JSON.stringify(payload),
+        })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        showNotice('combos', 'common.saved', false)
+        loadCombos()
+      })
+    })
+  }
+
   function renderClientKey(key) {
     const row = el('tr')
     row.append(
@@ -1080,8 +2182,122 @@
       cell(resetLabel(key.ResetPeriod)),
       modelsCell(key.AllowedModels || []),
       flagsCell(key),
+      clientKeyActions(key),
     )
     return row
+  }
+
+  function clientKeyActions(key) {
+    const td = el('td')
+    const actions = el('div', 'actions-cell')
+    actions.append(
+      smallButton(t('common.edit'), () => openClientKeyDrawer(key)),
+      twoStepButton('clientKeys.delete', 'clientKeys.deleteConfirm', async () => {
+        const result = await api('/admin/client-keys/' + key.ID, { method: 'DELETE' })
+        if (!result.ok) {
+          if (!result.unauthorized) showNotice('client-keys', 'common.failed', true)
+          return
+        }
+        showNotice('client-keys', 'common.saved', false)
+        loadClientKeys()
+      }, 'danger'),
+    )
+    td.append(actions)
+    return td
+  }
+
+  function openClientKeyDrawer(key) {
+    const editing = !!key
+    openDrawer(t(editing ? 'clientKeys.editTitle' : 'clientKeys.createTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const name = makeInput('text', key ? key.Name : '')
+      const allowed = makeInput('text', key ? (key.AllowedModels || []).join(', ') : '')
+      const rpm = makeInput('number', key ? key.RPMLimit : '0')
+      const tpm = makeInput('number', key ? key.TPMLimit : '0')
+      const budget = makeInput('number', key ? key.BudgetLimit : '0')
+      budget.step = '0.01'
+      const reset = makeSelect([
+        { value: 'never', label: t('reset.never') },
+        { value: 'daily', label: t('reset.daily') },
+        { value: 'monthly', label: t('reset.monthly') },
+      ], key ? key.ResetPeriod : 'never')
+      const cache = makeCheckbox(t('clientKeys.cache'), key ? key.CacheEnabled : false)
+      const active = makeCheckbox(t('clientKeys.active'), key ? key.Active : true)
+      form.append(
+        formField(t('clientKeys.name'), name),
+        formField(t('clientKeys.allowedModels'), allowed, true),
+        formField(t('clientKeys.rpm'), rpm),
+        formField(t('clientKeys.tpm'), tpm),
+        formField(t('clientKeys.budgetField'), budget),
+        formField(t('clientKeys.resetPeriod'), reset),
+        cache,
+        active,
+      )
+      body.append(form)
+      body.append(el('p', 'hint-line note', t('clientKeys.allowedModelsHint')))
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t(editing ? 'common.save' : 'clientKeys.issue'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      actions.append(save, cancel)
+      body.append(actions)
+
+      save.addEventListener('click', async () => {
+        save.disabled = true
+        const payload = {
+          name: name.value.trim(),
+          allowed_models: allowed.value.split(',').map((value) => value.trim()).filter(Boolean),
+          rpm_limit: Number(rpm.value) || 0,
+          tpm_limit: Number(tpm.value) || 0,
+          budget_limit: Number(budget.value) || 0,
+          reset_period: reset.value,
+          cache_enabled: cache.input.checked,
+          active: active.input.checked,
+        }
+        const result = await api('/admin/client-keys' + (editing ? '/' + key.ID : ''), {
+          method: editing ? 'PUT' : 'POST',
+          body: JSON.stringify(payload),
+        })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        if (editing) {
+          closeDrawer()
+          showNotice('client-keys', 'clientKeys.saved', false)
+          loadClientKeys()
+          return
+        }
+        showIssuedKey(result.data.key)
+      })
+    })
+  }
+
+  function showIssuedKey(rawKey) {
+    loadClientKeys()
+    $('drawer-title').textContent = t('clientKeys.issuedTitle')
+    const body = $('drawer-body')
+    body.textContent = ''
+    const panel = el('div', 'key-issued')
+    panel.append(el('p', 'note mono', t('clientKeys.issuedHint')), el('code', '', rawKey))
+    const actions = el('div', 'form-actions')
+    const copy = el('button', 'btn accent', t('clientKeys.copy'))
+    copy.type = 'button'
+    copy.addEventListener('click', async () => {
+      if (await copyToClipboard(rawKey)) {
+        copy.textContent = t('clientKeys.copied')
+        setTimeout(() => { copy.textContent = t('clientKeys.copy') }, 2000)
+      }
+    })
+    const done = el('button', 'btn', t('common.done'))
+    done.type = 'button'
+    done.addEventListener('click', closeDrawer)
+    actions.append(copy, done)
+    panel.append(actions)
+    body.append(panel)
   }
 
   function clientCell(key) {
@@ -1158,6 +2374,12 @@
     return td
   }
 
+  function proxyStrategyLabel(value) {
+    const key = 'proxies.strategy.' + value
+    const label = t(key)
+    return label === key ? String(value || '').toUpperCase() : label
+  }
+
   function renderPool(pool) {
     const card = el('article', 'panel')
     const head = el('header', 'panel-head')
@@ -1165,8 +2387,19 @@
     titleBlock.append(el('h2', 'provider-name', pool.Name))
     titleBlock.append(el('p', 'note mono', pool.HealthCheckURL || t('proxies.noHealthUrl')))
     const chips = el('div', 'chips mono')
-    chips.append(chip(t('proxies.strategy', { value: pool.Strategy })))
+    chips.append(chip(t('proxies.strategy', { value: proxyStrategyLabel(pool.Strategy) })))
     chips.append(chip(t('proxies.interval', { value: pool.CheckIntervalSec })))
+    chips.append(smallButton(t('proxies.ping'), () => pingPool(pool)))
+    chips.append(smallButton(t('common.edit'), () => openProxyPoolDrawer(pool)))
+    chips.append(twoStepButton('proxies.delete', 'proxies.deleteConfirm', async () => {
+      const result = await api('/admin/proxy-pools/' + pool.ID, { method: 'DELETE' })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+        return
+      }
+      showNotice('proxies', 'common.saved', false)
+      loadProxies()
+    }, 'danger'))
     head.append(titleBlock, chips)
     card.append(head)
 
@@ -1177,11 +2410,26 @@
     const wrap = el('div', 'table-wrap')
     const table = grid([
       t('proxies.id'), t('proxies.protocol'), t('proxies.endpoint'),
-      t('proxies.live'), t('proxies.latency'), t('proxies.lastCheck'),
+      t('proxies.live'), t('proxies.latency'), t('proxies.lastCheck'), t('common.actions'),
     ])
+    table.classList.add('compact')
     const body = el('tbody')
     for (const proxy of pool.Proxies) {
       const row = el('tr')
+      const actions = el('td')
+      const buttons = el('div', 'actions-cell')
+      buttons.append(
+        smallButton(t('proxies.proxyEdit'), () => openInlineProxyEditor(row, pool, proxy)),
+        twoStepButton('proxies.proxyDelete', 'proxies.proxyDeleteConfirm', async () => {
+          const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, { method: 'DELETE' })
+          if (!result.ok) {
+            if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+            return
+          }
+          loadProxies()
+        }, 'danger'),
+      )
+      actions.append(buttons)
       row.append(
         cell(proxy.ID),
         cell(String(proxy.Protocol || '').toUpperCase()),
@@ -1189,6 +2437,7 @@
         cellNode(badge(proxy.Alive ? t('proxies.alive') : t('proxies.dead'), proxy.Alive ? 'status-ok' : 'status-bad')),
         cell(proxy.Alive ? (proxy.LatencyMs || 0) + t('time.ms') : '-'),
         cell(formatDateTime(proxy.LastCheckedAt)),
+        actions,
       )
       body.append(row)
     }
@@ -1198,11 +2447,382 @@
     return card
   }
 
+  async function pingPool(pool) {
+    const result = await api('/admin/proxy-pools/' + pool.ID + '/ping', { method: 'POST' })
+    if (!result.ok) {
+      if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+      return
+    }
+    showNotice('proxies', 'proxies.pingDone', false)
+    loadProxies()
+  }
+
+  function openInlineProxyEditor(tr, pool, proxy) {
+    const tbody = tr.parentElement
+    const existing = tbody.querySelector('.proxy-editor')
+    if (existing) existing.remove()
+    const row = el('tr', 'inline-editor proxy-editor')
+    const td = el('td')
+    td.colSpan = 7
+    const form = el('div', 'inline-form')
+    const url = makeInput('text', '', 'protocol://user:pass@ip:port')
+    const actions = el('div', 'actions')
+    const cancel = smallButton(t('common.cancel'), () => row.remove())
+    const save = smallButton(t('common.save'), async () => {
+      save.disabled = true
+      const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, {
+        method: 'PUT',
+        body: JSON.stringify({ url: url.value.trim() }),
+      })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+        save.disabled = false
+        return
+      }
+      loadProxies()
+    })
+    actions.append(save, cancel)
+    form.append(inlineField(t('proxies.url'), url), actions)
+    td.append(form)
+    row.append(td)
+    tr.after(row)
+    url.focus()
+  }
+
+  function openProxyPoolDrawer(pool) {
+    const editing = !!pool
+    openDrawer(t(editing ? 'proxies.editTitle' : 'proxies.createTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const name = makeInput('text', pool ? pool.Name : '')
+      const strategy = makeSelect([
+        { value: 'round_robin', label: t('proxies.strategy.round_robin') },
+        { value: 'random', label: t('proxies.strategy.random') },
+        { value: 'sticky', label: t('proxies.strategy.sticky') },
+      ], pool ? pool.Strategy : 'round_robin')
+      const health = makeInput('url', pool ? pool.HealthCheckURL : '')
+      const interval = makeInput('number', pool ? pool.CheckIntervalSec : '60')
+      interval.min = '1'
+      const importArea = el('textarea')
+      importArea.placeholder = 'socks5://user:pass@10.0.0.1:1080\nhttp://10.0.0.2:8080'
+      form.append(
+        formField(t('proxies.name'), name),
+        formField(t('proxies.strategyLabel'), strategy),
+        formField(t('proxies.healthUrl'), health, true),
+        formField(t('proxies.intervalLabel'), interval),
+        formField(t('proxies.import'), importArea, true),
+      )
+      body.append(form)
+      body.append(el('p', 'hint-line note', t('proxies.importHint')))
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      actions.append(save, cancel)
+      body.append(actions)
+
+      save.addEventListener('click', async () => {
+        save.disabled = true
+        const payload = {
+          name: name.value.trim(),
+          strategy: strategy.value,
+          health_check_url: health.value.trim(),
+          check_interval_sec: Number(interval.value) || 60,
+        }
+        const result = await api('/admin/proxy-pools' + (editing ? '/' + pool.ID : ''), {
+          method: editing ? 'PUT' : 'POST',
+          body: JSON.stringify(payload),
+        })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        const poolID = editing ? pool.ID : result.data.id
+        let imported = null
+        if (importArea.value.trim()) {
+          const importResult = await api('/admin/proxy-pools/' + poolID + '/proxies/import', {
+            method: 'POST',
+            body: JSON.stringify({ text: importArea.value }),
+          })
+          if (!importResult.ok) {
+            if (!importResult.unauthorized) showDrawerError(t('common.failed'))
+            save.disabled = false
+            return
+          }
+          imported = importResult.data
+        }
+        closeDrawer()
+        loadProxies()
+        if (imported) {
+          showNotice('proxies', 'proxies.imported', false, {
+            added: imported.added || 0,
+            invalid: (imported.invalid || []).length,
+          })
+        } else {
+          showNotice('proxies', 'proxies.saved', false)
+        }
+      })
+    })
+  }
+
+
+
   function renderSetting(setting) {
     const row = el('tr')
     const value = setting.Value === '[redacted]' ? t('settings.redacted') : setting.Value
-    row.append(cell(setting.Key), cell(value, 'setting-value'))
+    row.append(cell(setting.Key), cell(value, 'setting-value'), settingsActions(setting))
     return row
+  }
+
+  function settingsActions(setting) {
+    const td = el('td')
+    const actions = el('div', 'actions-cell')
+    if (setting.Key === 'admin_password_hash' || setting.Key === 'admin_jwt_secret') {
+      td.append(badge(t('common.locked'), 'status-muted'))
+      return td
+    }
+    if (setting.Key === 'ui_language') {
+      td.append(el('span', 'note mono', '-'))
+      return td
+    }
+    actions.append(
+      smallButton(t('common.edit'), () => openSettingDrawer(setting)),
+      twoStepButton('common.delete', 'common.confirmDelete', async () => {
+        const result = await api('/admin/settings/' + encodeURIComponent(setting.Key), { method: 'DELETE' })
+        if (!result.ok) {
+          if (!result.unauthorized) showNotice('settings', 'common.failed', true)
+          return
+        }
+        loadSettings()
+      }, 'danger'),
+    )
+    td.append(actions)
+    return td
+  }
+
+  function openSettingDrawer(setting) {
+    const editing = !!setting
+    openDrawer(t(editing ? 'settings.editTitle' : 'settings.createTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const key = makeInput('text', setting ? setting.Key : '')
+      key.disabled = editing
+      const value = el('textarea')
+      value.value = setting ? setting.Value : ''
+      form.append(formField(t('settings.key'), key, true), formField(t('settings.value'), value, true))
+      body.append(form)
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      actions.append(save, cancel)
+      body.append(actions)
+      save.addEventListener('click', async () => {
+        save.disabled = true
+        const path = editing ? '/admin/settings/' + encodeURIComponent(setting.Key) : '/admin/settings'
+        const payload = editing ? { value: value.value } : { key: key.value.trim(), value: value.value }
+        const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        showNotice('settings', 'settings.saved', false)
+        loadSettings()
+      })
+    })
+  }
+
+  function openPasswordDrawer() {
+    openDrawer(t('settings.passwordTitle'), (body) => {
+      const form = el('div', 'form-grid')
+      const password = makeInput('password', '')
+      const confirm = makeInput('password', '')
+      form.append(
+        formField(t('settings.newPassword'), password, true),
+        formField(t('settings.confirmPassword'), confirm, true),
+      )
+      body.append(form)
+      const actions = el('div', 'form-actions')
+      const save = el('button', 'btn accent', t('common.save'))
+      save.type = 'button'
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      actions.append(save, cancel)
+      body.append(actions)
+      save.addEventListener('click', async () => {
+        if (password.value.length < 8) {
+          showDrawerError(t('settings.passwordWeak'))
+          return
+        }
+        if (password.value !== confirm.value) {
+          showDrawerError(t('settings.passwordMismatch'))
+          return
+        }
+        save.disabled = true
+        const result = await api('/admin/password', {
+          method: 'PUT',
+          body: JSON.stringify({ new_password: password.value }),
+        })
+        if (!result.ok) {
+          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        showNotice('settings', 'settings.passwordChanged', false)
+      })
+    })
+  }
+
+  function openDrawer(title, build, onClose) {
+    drawerReturnFocus = document.activeElement
+    drawerOnClose = onClose || null
+    $('drawer-title').textContent = title
+    const body = $('drawer-body')
+    body.textContent = ''
+    build(body)
+    $('drawer').hidden = false
+    $('drawer-scrim').hidden = false
+    $('drawer').setAttribute('aria-hidden', 'false')
+    const focusable = body.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')
+    if (focusable) focusable.focus()
+  }
+
+  function closeDrawer() {
+    if ($('drawer').hidden) return
+    $('drawer').hidden = true
+    $('drawer-scrim').hidden = true
+    $('drawer').setAttribute('aria-hidden', 'true')
+    $('drawer-body').textContent = ''
+    const callback = drawerOnClose
+    drawerOnClose = null
+    if (callback) callback()
+    if (drawerReturnFocus && typeof drawerReturnFocus.focus === 'function') drawerReturnFocus.focus()
+    drawerReturnFocus = null
+  }
+
+  function formField(label, control, wide) {
+    const field = el('div', 'form-field' + (wide ? ' wide' : ''))
+    field.append(el('label', '', label), control)
+    return field
+  }
+
+  function makeInput(type, value, placeholder) {
+    const input = el('input')
+    input.type = type || 'text'
+    input.value = value === undefined || value === null ? '' : String(value)
+    if (placeholder) input.placeholder = placeholder
+    return input
+  }
+
+  function makeSelect(options, value) {
+    const select = el('select')
+    for (const option of options) {
+      const node = el('option', '', option.label)
+      node.value = String(option.value)
+      select.append(node)
+    }
+    select.value = String(value)
+    return select
+  }
+
+  function makeCheckbox(label, checked) {
+    const wrap = el('label', 'check mono')
+    const input = el('input')
+    input.type = 'checkbox'
+    input.checked = !!checked
+    wrap.append(input, el('span', '', label))
+    wrap.input = input
+    return wrap
+  }
+
+  function smallButton(label, action, className) {
+    const button = el('button', 'btn mini ' + (className || ''), label)
+    button.type = 'button'
+    button.addEventListener('click', action)
+    return button
+  }
+
+  function twoStepButton(labelKey, confirmKey, action, className) {
+    const button = el('button', 'btn mini ' + (className || ''), t(labelKey))
+    button.type = 'button'
+    let armed = false
+    let timer = null
+    const reset = () => {
+      armed = false
+      button.textContent = t(labelKey)
+      button.classList.remove('danger')
+    }
+    button.addEventListener('click', async () => {
+      if (!armed) {
+        armed = true
+        button.textContent = t(confirmKey)
+        button.classList.add('danger')
+        timer = setTimeout(reset, 3000)
+        return
+      }
+      clearTimeout(timer)
+      button.disabled = true
+      await action()
+      button.disabled = false
+      reset()
+    })
+    return button
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Fall back to the selection API when the clipboard permission is absent.
+    }
+    const area = el('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.append(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  }
+
+  function showNotice(section, key, isError, vars) {
+    let node = $('notice-' + section)
+    if (!node) {
+      node = el('p', 'notice-line mono')
+      node.id = 'notice-' + section
+      const head = document.querySelector('#' + section + ' .section-head')
+      if (!head) return
+      head.after(node)
+    }
+    node.textContent = t(key, vars)
+    node.classList.toggle('error', !!isError)
+    node.hidden = false
+    if (noticeTimers[section]) clearTimeout(noticeTimers[section])
+    if (!isError) {
+      noticeTimers[section] = setTimeout(() => {
+        node.hidden = true
+      }, 4000)
+    }
+  }
+
+  function showDrawerError(message) {
+    let node = $('drawer-error')
+    if (!node) {
+      node = el('p', 'form-error')
+      node.id = 'drawer-error'
+      $('drawer-body').prepend(node)
+    }
+    node.textContent = message
+    node.hidden = false
   }
 
   function cellNode(node) {
@@ -1307,6 +2927,38 @@
   })
   $('history-reset').addEventListener('click', () => {
     setTimeout(loadHistory, 0)
+  })
+
+  ;['providers', 'combos', 'client-keys', 'proxies', 'settings'].forEach((name) => {
+    const input = $(name + '-search')
+    if (input) input.addEventListener('input', () => renderStoredSection(name))
+  })
+  $('providers-create').addEventListener('click', () => openProviderDrawer(null))
+  $('combos-create').addEventListener('click', () => openComboDrawer(null))
+  $('client-keys-create').addEventListener('click', () => openClientKeyDrawer(null))
+  $('proxies-create').addEventListener('click', () => openProxyPoolDrawer(null))
+  $('settings-create').addEventListener('click', () => openSettingDrawer(null))
+  $('settings-password').addEventListener('click', openPasswordDrawer)
+
+  $('drawer-close').addEventListener('click', closeDrawer)
+  $('drawer-scrim').addEventListener('click', closeDrawer)
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeDrawer()
+      return
+    }
+    if (event.key !== 'Tab' || $('drawer').hidden) return
+    const focusable = Array.from($('drawer').querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+    if (!focusable.length) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
   })
 
   $('login-form').addEventListener('submit', async (event) => {
