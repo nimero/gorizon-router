@@ -168,6 +168,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
 	mux.Post("/admin/client-keys", s.handleAdminClientKeyCreate)
 	mux.Put("/admin/client-keys/{keyID}", s.handleAdminClientKeyUpdate)
+	mux.Post("/admin/client-keys/{keyID}/reissue", s.handleAdminClientKeyReissue)
 	mux.Delete("/admin/client-keys/{keyID}", s.handleAdminClientKeyDelete)
 	mux.Get("/admin/combos", s.handleAdminCombos)
 	mux.Post("/admin/combos", s.handleAdminComboCreate)

@@ -108,6 +108,25 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyIn
 	return affected > 0, nil
 }
 
+// ReissueClientKey replaces the secret of an existing key and reactivates it.
+// The name, limits and budget stay in place; the old secret stops matching.
+func ReissueClientKey(ctx context.Context, conn *sql.DB, id int64, keyHash, keyPrefix string) (bool, error) {
+	if keyHash == "" || keyPrefix == "" {
+		return false, fmt.Errorf("store: reissue client key: hash and prefix are required")
+	}
+	result, err := conn.ExecContext(ctx, `
+		UPDATE client_keys SET key_hash = ?, key_prefix = ?, is_active = 1 WHERE id = ?
+	`, keyHash, keyPrefix, id)
+	if err != nil {
+		return false, fmt.Errorf("store: reissue client key: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: reissue client key rows: %w", err)
+	}
+	return affected > 0, nil
+}
+
 // DeleteClientKey removes a virtual key. Request logs keep their denormalized
 // key name, so history remains readable.
 func DeleteClientKey(ctx context.Context, conn *sql.DB, id int64) (bool, error) {

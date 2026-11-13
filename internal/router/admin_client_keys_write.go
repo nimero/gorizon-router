@@ -117,6 +117,34 @@ func (s *Server) handleAdminClientKeyUpdate(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) handleAdminClientKeyReissue(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	id, ok := adminID(w, r, "keyID")
+	if !ok {
+		return
+	}
+	raw, hash, prefix, err := issueClientKey()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "key_issue_failed", "could not generate a client key")
+		return
+	}
+	updated, err := store.ReissueClientKey(r.Context(), s.db, id, hash, prefix)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "key_reissue_failed", "could not reissue the client key")
+		return
+	}
+	if !updated {
+		writeError(w, http.StatusNotFound, "client_key_not_found", "client key not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "key": raw, "prefix": prefix})
+}
+
 func (s *Server) handleAdminClientKeyDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.adminDB(w, r) {
 		return

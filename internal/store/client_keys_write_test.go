@@ -59,3 +59,31 @@ func TestClientKeyCRUD(t *testing.T) {
 		t.Errorf("DeleteClientKey = %v, %v", deleted, err)
 	}
 }
+
+func TestReissueClientKeyRotatesSecretAndReactivates(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	id, err := store.CreateClientKey(ctx, conn, store.ClientKeyInput{
+		Name: "app", KeyHash: "hash-old", KeyPrefix: "sk-grzn-old",
+		ResetPeriod: domain.ResetNever, Active: false,
+	})
+	if err != nil {
+		t.Fatalf("CreateClientKey: %v", err)
+	}
+	updated, err := store.ReissueClientKey(ctx, conn, id, "hash-new", "sk-grzn-new")
+	if err != nil || !updated {
+		t.Fatalf("ReissueClientKey = %v, %v", updated, err)
+	}
+	var hash, prefix, name string
+	var active int
+	if err := conn.QueryRow(`SELECT name, key_hash, key_prefix, is_active FROM client_keys WHERE id = ?`, id).
+		Scan(&name, &hash, &prefix, &active); err != nil {
+		t.Fatalf("read reissued key: %v", err)
+	}
+	if name != "app" || hash != "hash-new" || prefix != "sk-grzn-new" || active != 1 {
+		t.Errorf("reissued key = %s %s %s %d", name, hash, prefix, active)
+	}
+	if updated, err := store.ReissueClientKey(ctx, conn, 999, "hash-x", "sk-grzn-x"); err != nil || updated {
+		t.Errorf("missing key reissue = %v, %v", updated, err)
+	}
+}
