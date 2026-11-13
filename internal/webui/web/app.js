@@ -3005,6 +3005,7 @@
     }
     $('password').value = ''
     refreshStatus()
+    loadQuotas()
   })
 
   $('logout').addEventListener('click', () => {
