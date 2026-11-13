@@ -288,7 +288,20 @@
       'clientKeys.editTitle': 'EDIT CLIENT KEY',
       'clientKeys.name': 'NAME',
       'clientKeys.allowedModels': 'ALLOWED MODELS',
-      'clientKeys.allowedModelsHint': 'Comma-separated model names. Leave empty to allow all.',
+      'clientKeys.pickerAll': 'ALL MODELS',
+      'clientKeys.pickerSelected': '{count} SELECTED',
+      'clientKeys.modelsSearch': 'SEARCH MODELS',
+      'clientKeys.modelsLoading': 'Loading models...',
+      'clientKeys.modelsEmpty': 'No models yet. Add a provider model first.',
+      'clientKeys.modelsNoMatch': 'No models match this search.',
+      'clientKeys.modelsClear': 'CLEAR SELECTION',
+      'clientKeys.revoke': 'REVOKE',
+      'clientKeys.activate': 'ACTIVATE',
+      'clientKeys.revoked': 'Client key revoked.',
+      'clientKeys.activated': 'Client key activated.',
+      'clientKeys.reissue': 'REISSUE',
+      'clientKeys.reissueConfirm': 'REPLACE SECRET?',
+      'clientKeys.reissued': 'Key reissued. The previous secret no longer works.',
       'clientKeys.rpm': 'RPM LIMIT',
       'clientKeys.tpm': 'TPM LIMIT',
       'clientKeys.budgetField': 'BUDGET LIMIT',
@@ -300,10 +313,11 @@
       'clientKeys.issuedHint': 'Copy this key now. It is shown only once.',
       'clientKeys.copy': 'COPY KEY',
       'clientKeys.copied': 'COPIED',
-      'clientKeys.delete': 'REVOKE',
-      'clientKeys.deleteConfirm': 'REVOKE?',
+      'clientKeys.delete': 'DELETE',
+      'clientKeys.deleteConfirm': 'DELETE?',
       'clientKeys.saved': 'Client key saved.',
       'clientKeys.noLimit': 'UNLIMITED',
+      'serverErrors.kill_switch_requires_pool': 'Assign a proxy pool before enabling IP LOCK.',
       'proxies.add': '[ + CREATE POOL ]',
       'proxies.createTitle': 'NEW PROXY POOL',
       'proxies.editTitle': 'EDIT PROXY POOL',
@@ -627,7 +641,20 @@
       'clientKeys.editTitle': 'ИЗМЕНИТЬ КЛИЕНТСКИЙ КЛЮЧ',
       'clientKeys.name': 'ИМЯ',
       'clientKeys.allowedModels': 'РАЗРЕШЁННЫЕ МОДЕЛИ',
-      'clientKeys.allowedModelsHint': 'Имена моделей через запятую. Пустое поле разрешает все.',
+      'clientKeys.pickerAll': 'ВСЕ МОДЕЛИ',
+      'clientKeys.pickerSelected': 'ВЫБРАНО: {count}',
+      'clientKeys.modelsSearch': 'ПОИСК МОДЕЛЕЙ',
+      'clientKeys.modelsLoading': 'Загрузка моделей...',
+      'clientKeys.modelsEmpty': 'Моделей пока нет. Сначала добавьте модель провайдера.',
+      'clientKeys.modelsNoMatch': 'Ничего не найдено.',
+      'clientKeys.modelsClear': 'СБРОСИТЬ ВЫБОР',
+      'clientKeys.revoke': 'ОТОЗВАТЬ',
+      'clientKeys.activate': 'АКТИВИРОВАТЬ',
+      'clientKeys.revoked': 'Ключ отозван.',
+      'clientKeys.activated': 'Ключ активирован.',
+      'clientKeys.reissue': 'ПЕРЕВЫПУСТИТЬ',
+      'clientKeys.reissueConfirm': 'ЗАМЕНИТЬ СЕКРЕТ?',
+      'clientKeys.reissued': 'Ключ перевыпущен. Старый секрет больше не работает.',
       'clientKeys.rpm': 'ЛИМИТ RPM',
       'clientKeys.tpm': 'ЛИМИТ TPM',
       'clientKeys.budgetField': 'ЛИМИТ БЮДЖЕТА',
@@ -639,10 +666,11 @@
       'clientKeys.issuedHint': 'Скопируйте ключ сейчас. Он показывается только один раз.',
       'clientKeys.copy': 'КОПИРОВАТЬ КЛЮЧ',
       'clientKeys.copied': 'СКОПИРОВАНО',
-      'clientKeys.delete': 'ОТОЗВАТЬ',
-      'clientKeys.deleteConfirm': 'ОТОЗВАТЬ?',
+      'clientKeys.delete': 'УДАЛИТЬ',
+      'clientKeys.deleteConfirm': 'УДАЛИТЬ?',
       'clientKeys.saved': 'Ключ сохранён.',
       'clientKeys.noLimit': 'БЕЗ ЛИМИТА',
+      'serverErrors.kill_switch_requires_pool': 'Назначьте пул прокси, чтобы включить IP LOCK.',
       'proxies.add': '[ + СОЗДАТЬ ПУЛ ]',
       'proxies.createTitle': 'НОВЫЙ ПРОКСИ-ПУЛ',
       'proxies.editTitle': 'ИЗМЕНИТЬ ПРОКСИ-ПУЛ',
@@ -836,7 +864,16 @@
       showLogin()
       return { ok: false, unauthorized: true }
     }
-    if (!response.ok) return { ok: false, status: response.status }
+    if (!response.ok) {
+      let error = null
+      try {
+        const payload = await response.json()
+        error = payload && payload.error ? payload.error : null
+      } catch {
+        // A failed response without a JSON body keeps the status only.
+      }
+      return { ok: false, status: response.status, error }
+    }
     try {
       return { ok: true, data: await response.json() }
     } catch {
@@ -1254,7 +1291,7 @@
       body: JSON.stringify(patch),
     })
     if (!result.ok) {
-      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+      showApiNotice('providers', result)
     }
     loadProviders()
   }
@@ -1275,7 +1312,14 @@
     const lock = el('button', 'toggle ' + (provider.KillSwitch ? 'danger' : ''), t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'))
     lock.type = 'button'
     lock.setAttribute('aria-pressed', String(provider.KillSwitch))
-    lock.addEventListener('click', () => patchProvider(provider, { kill_switch: !provider.KillSwitch }))
+    lock.addEventListener('click', () => {
+      if (!provider.KillSwitch && !provider.ProxyPoolID) {
+        openProviderDrawer(provider)
+        showDrawerError(t('providers.killSwitchNeedsPool'))
+        return
+      }
+      patchProvider(provider, { kill_switch: !provider.KillSwitch })
+    })
     title.append(lock)
     titleBlock.append(title, el('p', 'note mono', provider.Type + ' // ' + provider.BaseURL))
 
@@ -1349,7 +1393,7 @@
       actions.append(smallButton(t('common.resetShort'), async () => {
         const result = await api(path + '/reset', { method: 'POST' })
         if (!result.ok) {
-          if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+          showApiNotice('providers', result)
           return
         }
         loadProviders()
@@ -1364,7 +1408,7 @@
     actions.append(twoStepButton('common.delete', 'common.confirmDelete', async () => {
       const result = await api(path, { method: 'DELETE' })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        showApiNotice('providers', result)
         return
       }
       loadProviders()
@@ -1379,7 +1423,7 @@
       body: JSON.stringify({ active }),
     })
     if (!result.ok) {
-      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+      showApiNotice('providers', result)
       return
     }
     loadProviders()
@@ -1425,7 +1469,7 @@
         }),
       })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        showApiNotice('providers', result)
         save.disabled = false
         return
       }
@@ -1483,7 +1527,7 @@
         }),
       })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        showApiNotice('providers', result)
         save.disabled = false
         return
       }
@@ -1538,7 +1582,7 @@
         }),
       })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        showApiNotice('providers', result)
         save.disabled = false
         return
       }
@@ -1582,7 +1626,7 @@
       sync.disabled = true
       const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        showApiNotice('providers', result)
         sync.disabled = false
         return
       }
@@ -1622,7 +1666,7 @@
         twoStepButton('providers.deleteModel', 'providers.deleteModelConfirm', async () => {
           const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, { method: 'DELETE' })
           if (!result.ok) {
-            if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+            showApiNotice('providers', result)
             return
           }
           loadProviders()
@@ -1664,7 +1708,7 @@
       body: JSON.stringify(payload),
     })
     if (!result.ok) {
-      if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+      showApiNotice('providers', result)
       return false
     }
     showNotice('providers', 'providers.modelSaved', false)
@@ -1724,7 +1768,7 @@
         const path = '/admin/providers/' + provider.ID + '/models' + (editing ? '/' + model.ID : '')
         const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -1791,7 +1835,7 @@
       const remove = editing ? twoStepButton('providers.deleteProvider', 'providers.deleteConfirm', async () => {
         const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           return
         }
         closeDrawer()
@@ -1821,7 +1865,7 @@
         if (!createdID) {
           const result = await api('/admin/providers', { method: 'POST', body: JSON.stringify(payload) })
           if (!result.ok) {
-            if (!result.unauthorized) showDrawerError(t('common.failed'))
+            showApiDrawerError(result)
             save.disabled = false
             return
           }
@@ -1848,7 +1892,7 @@
         }
         const result = await api('/admin/providers/' + createdID, { method: 'PUT', body: JSON.stringify(payload) })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -1964,7 +2008,7 @@
     chips.append(twoStepButton('combos.delete', 'combos.deleteConfirm', async () => {
       const result = await api('/admin/combos/' + combo.ID, { method: 'DELETE' })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('combos', 'common.failed', true)
+        showApiNotice('combos', result)
         return
       }
       showNotice('combos', 'common.saved', false)
@@ -2186,7 +2230,7 @@
           body: JSON.stringify(payload),
         })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -2216,10 +2260,12 @@
     const actions = el('div', 'actions-cell')
     actions.append(
       smallButton(t('common.edit'), () => openClientKeyDrawer(key)),
+      smallButton(t(key.Active ? 'clientKeys.revoke' : 'clientKeys.activate'), () => toggleClientKey(key)),
+      twoStepButton('clientKeys.reissue', 'clientKeys.reissueConfirm', () => reissueClientKey(key)),
       twoStepButton('clientKeys.delete', 'clientKeys.deleteConfirm', async () => {
         const result = await api('/admin/client-keys/' + key.ID, { method: 'DELETE' })
         if (!result.ok) {
-          if (!result.unauthorized) showNotice('client-keys', 'common.failed', true)
+          showApiNotice('client-keys', result)
           return
         }
         showNotice('client-keys', 'common.saved', false)
@@ -2230,12 +2276,182 @@
     return td
   }
 
+  async function toggleClientKey(key) {
+    const result = await api('/admin/client-keys/' + key.ID, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: key.Name,
+        allowed_models: key.AllowedModels || [],
+        rpm_limit: key.RPMLimit,
+        tpm_limit: key.TPMLimit,
+        budget_limit: key.BudgetLimit,
+        reset_period: key.ResetPeriod,
+        cache_enabled: key.CacheEnabled,
+        active: !key.Active,
+      }),
+    })
+    if (!result.ok) {
+      showApiNotice('client-keys', result)
+      return
+    }
+    showNotice('client-keys', key.Active ? 'clientKeys.revoked' : 'clientKeys.activated', false)
+    loadClientKeys()
+  }
+
+  async function reissueClientKey(key) {
+    const result = await api('/admin/client-keys/' + key.ID + '/reissue', { method: 'POST' })
+    if (!result.ok) {
+      showApiNotice('client-keys', result)
+      return
+    }
+    showNotice('client-keys', 'clientKeys.reissued', false)
+    showIssuedKey(result.data.key)
+  }
+
+  let modelPickerSeq = 0
+
+  async function loadModelCatalog() {
+    const [providersResult, combosResult] = await Promise.all([api('/admin/providers'), api('/admin/combos')])
+    if (!providersResult.ok) return { ok: false, result: providersResult }
+    if (!combosResult.ok) return { ok: false, result: combosResult }
+    const names = new Set()
+    for (const provider of providersResult.data.data || []) {
+      for (const model of provider.Models || []) {
+        if (!model.Enabled) continue
+        const name = String(model.Alias || model.ModelID || '').trim()
+        if (name) names.add(name)
+      }
+    }
+    for (const combo of combosResult.data.data || []) {
+      const name = String(combo.Name || '').trim()
+      if (name) names.add(name)
+    }
+    return { ok: true, names: Array.from(names).sort((a, b) => a.localeCompare(b)) }
+  }
+
+  function makeModelPicker(selectedModels) {
+    const selected = new Set(selectedModels || [])
+    const field = el('div', 'form-field wide model-picker')
+    field.append(el('label', '', t('clientKeys.allowedModels')))
+
+    const toggle = el('button', 'model-picker-toggle')
+    toggle.type = 'button'
+    toggle.setAttribute('aria-expanded', 'false')
+    const summary = el('span', 'model-picker-summary')
+    const mark = el('span', 'model-picker-mark mono', '[+]')
+    toggle.append(summary, mark)
+
+    const panel = el('div', 'model-picker-panel')
+    panel.hidden = true
+    const panelID = 'model-picker-' + (++modelPickerSeq)
+    panel.id = panelID
+    toggle.setAttribute('aria-controls', panelID)
+
+    const search = makeInput('search', '')
+    search.className = 'model-picker-search'
+    search.placeholder = t('clientKeys.modelsSearch')
+    search.setAttribute('aria-label', t('clientKeys.modelsSearch'))
+    const list = el('div', 'model-picker-list')
+    const foot = el('div', 'model-picker-foot')
+    const clear = smallButton(t('clientKeys.modelsClear'), () => {
+      selected.clear()
+      for (const box of list.querySelectorAll('input[type="checkbox"]')) box.checked = false
+      updateSummary()
+    })
+    const done = smallButton(t('common.done'), () => setOpen(false))
+    foot.append(clear, done)
+    panel.append(search, list, foot)
+    field.append(toggle, panel)
+
+    let catalog = []
+    let loading = true
+
+    function updateSummary() {
+      summary.textContent = selected.size
+        ? t('clientKeys.pickerSelected', { count: selected.size })
+        : t('clientKeys.pickerAll')
+      clear.disabled = selected.size === 0
+    }
+
+    function renderList() {
+      list.textContent = ''
+      if (loading) {
+        list.append(el('p', 'model-picker-empty', t('clientKeys.modelsLoading')))
+        return
+      }
+      const query = search.value.trim().toLocaleLowerCase()
+      const names = catalog.slice()
+      for (const name of selected) {
+        if (!names.includes(name)) names.unshift(name)
+      }
+      const filtered = names.filter((name) => !query || name.toLocaleLowerCase().includes(query))
+      if (!filtered.length) {
+        list.append(el('p', 'model-picker-empty', query ? t('clientKeys.modelsNoMatch') : t('clientKeys.modelsEmpty')))
+        return
+      }
+      for (const name of filtered) {
+        const option = el('label', 'model-picker-option')
+        const box = el('input')
+        box.type = 'checkbox'
+        box.value = name
+        box.checked = selected.has(name)
+        box.addEventListener('change', () => {
+          if (box.checked) selected.add(name)
+          else selected.delete(name)
+          updateSummary()
+        })
+        option.append(box, el('span', 'model-picker-name', name))
+        list.append(option)
+      }
+    }
+
+    function setOpen(open) {
+      panel.hidden = !open
+      toggle.setAttribute('aria-expanded', String(open))
+      mark.textContent = open ? '[-]' : '[+]'
+      if (open) {
+        renderList()
+        search.focus()
+      }
+    }
+
+    function loadCatalog() {
+      loading = true
+      renderList()
+      loadModelCatalog().then((result) => {
+        loading = false
+        if (!result.ok) {
+          list.textContent = ''
+          list.append(el('p', 'model-picker-empty', apiErrorText(result.result, 'common.failed')))
+          list.append(smallButton(t('common.retry'), loadCatalog))
+          return
+        }
+        catalog = result.names
+        renderList()
+      })
+    }
+
+    toggle.addEventListener('click', () => setOpen(panel.hidden))
+    search.addEventListener('input', renderList)
+    search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+      toggle.focus()
+    })
+    updateSummary()
+    loadCatalog()
+
+    field.selected = selected
+    return field
+  }
+
   function openClientKeyDrawer(key) {
     const editing = !!key
     openDrawer(t(editing ? 'clientKeys.editTitle' : 'clientKeys.createTitle'), (body) => {
       const form = el('div', 'form-grid')
       const name = makeInput('text', key ? key.Name : '')
-      const allowed = makeInput('text', key ? (key.AllowedModels || []).join(', ') : '')
+      const picker = makeModelPicker(key ? (key.AllowedModels || []) : [])
       const rpm = makeInput('number', key ? key.RPMLimit : '0')
       const tpm = makeInput('number', key ? key.TPMLimit : '0')
       const budget = makeInput('number', key ? key.BudgetLimit : '0')
@@ -2249,7 +2465,7 @@
       const active = makeCheckbox(t('clientKeys.active'), key ? key.Active : true)
       form.append(
         formField(t('clientKeys.name'), name),
-        formField(t('clientKeys.allowedModels'), allowed, true),
+        picker,
         formField(t('clientKeys.rpm'), rpm),
         formField(t('clientKeys.tpm'), tpm),
         formField(t('clientKeys.budgetField'), budget),
@@ -2258,7 +2474,6 @@
         active,
       )
       body.append(form)
-      body.append(el('p', 'note', t('clientKeys.allowedModelsHint')))
       const actions = el('div', 'form-actions')
       const save = el('button', 'btn accent', t(editing ? 'common.save' : 'clientKeys.issue'))
       save.type = 'button'
@@ -2272,7 +2487,7 @@
         save.disabled = true
         const payload = {
           name: name.value.trim(),
-          allowed_models: allowed.value.split(',').map((value) => value.trim()).filter(Boolean),
+          allowed_models: Array.from(picker.selected),
           rpm_limit: Number(rpm.value) || 0,
           tpm_limit: Number(tpm.value) || 0,
           budget_limit: Number(budget.value) || 0,
@@ -2285,7 +2500,7 @@
           body: JSON.stringify(payload),
         })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -2302,7 +2517,11 @@
 
   function showIssuedKey(rawKey) {
     loadClientKeys()
+    if (!drawerReturnFocus) drawerReturnFocus = document.activeElement
     $('drawer-title').textContent = t('clientKeys.issuedTitle')
+    $('drawer').hidden = false
+    $('drawer-scrim').hidden = false
+    $('drawer').setAttribute('aria-hidden', 'false')
     const body = $('drawer-body')
     body.textContent = ''
     const panel = el('div', 'key-issued')
@@ -2322,6 +2541,7 @@
     actions.append(copy, done)
     panel.append(actions)
     body.append(panel)
+    copy.focus()
   }
 
   function clientCell(key) {
@@ -2418,7 +2638,7 @@
     chips.append(twoStepButton('proxies.delete', 'proxies.deleteConfirm', async () => {
       const result = await api('/admin/proxy-pools/' + pool.ID, { method: 'DELETE' })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+        showApiNotice('proxies', result)
         return
       }
       showNotice('proxies', 'common.saved', false)
@@ -2447,7 +2667,7 @@
         twoStepButton('proxies.proxyDelete', 'proxies.proxyDeleteConfirm', async () => {
           const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, { method: 'DELETE' })
           if (!result.ok) {
-            if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+            showApiNotice('proxies', result)
             return
           }
           loadProxies()
@@ -2474,7 +2694,7 @@
   async function pingPool(pool) {
     const result = await api('/admin/proxy-pools/' + pool.ID + '/ping', { method: 'POST' })
     if (!result.ok) {
-      if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+      showApiNotice('proxies', result)
       return
     }
     showNotice('proxies', 'proxies.pingDone', false)
@@ -2499,7 +2719,7 @@
         body: JSON.stringify({ url: url.value.trim() }),
       })
       if (!result.ok) {
-        if (!result.unauthorized) showNotice('proxies', 'common.failed', true)
+        showApiNotice('proxies', result)
         save.disabled = false
         return
       }
@@ -2527,7 +2747,7 @@
       const interval = makeInput('number', pool ? pool.CheckIntervalSec : '60')
       interval.min = '1'
       const importArea = el('textarea')
-      importArea.placeholder = 'socks5://user:pass@10.0.0.1:1080\nhttp://10.0.0.2:8080'
+      importArea.placeholder = 'socks5://user:pass@10.0.0.1:1080\nhttp://10.0.0.2:8080\nhttps://user:pass@proxy.example.com:443'
       form.append(
         formField(t('proxies.name'), name),
         formField(t('proxies.strategyLabel'), strategy),
@@ -2559,7 +2779,7 @@
           body: JSON.stringify(payload),
         })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -2571,7 +2791,7 @@
             body: JSON.stringify({ text: importArea.value }),
           })
           if (!importResult.ok) {
-            if (!importResult.unauthorized) showDrawerError(t('common.failed'))
+            showApiDrawerError(importResult)
             save.disabled = false
             return
           }
@@ -2616,7 +2836,7 @@
       twoStepButton('common.delete', 'common.confirmDelete', async () => {
         const result = await api('/admin/settings/' + encodeURIComponent(setting.Key), { method: 'DELETE' })
         if (!result.ok) {
-          if (!result.unauthorized) showNotice('settings', 'common.failed', true)
+          showApiNotice('settings', result)
           return
         }
         loadSettings()
@@ -2650,7 +2870,7 @@
         const payload = editing ? { value: value.value } : { key: key.value.trim(), value: value.value }
         const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -2694,7 +2914,7 @@
           body: JSON.stringify({ new_password: password.value }),
         })
         if (!result.ok) {
-          if (!result.unauthorized) showDrawerError(t('common.failed'))
+          showApiDrawerError(result)
           save.disabled = false
           return
         }
@@ -2819,6 +3039,10 @@
   }
 
   function showNotice(section, key, isError, vars) {
+    showNoticeMessage(section, t(key, vars), isError)
+  }
+
+  function showNoticeMessage(section, message, isError) {
     let node = $('notice-' + section)
     if (!node) {
       node = el('p', 'notice-line mono')
@@ -2827,7 +3051,7 @@
       if (!head) return
       head.after(node)
     }
-    node.textContent = t(key, vars)
+    node.textContent = message
     node.classList.toggle('error', !!isError)
     node.hidden = false
     if (noticeTimers[section]) clearTimeout(noticeTimers[section])
@@ -2836,6 +3060,30 @@
         node.hidden = true
       }, 4000)
     }
+  }
+
+  // apiErrorText prefers a translated code, then the server message, then the
+  // generic fallback. Store prefixes are stripped so the text stays readable.
+  function apiErrorText(result, fallbackKey) {
+    const code = result && result.error && result.error.code
+    if (code) {
+      const key = 'serverErrors.' + code
+      const translated = t(key)
+      if (translated !== key) return translated
+    }
+    const message = result && result.error && result.error.message
+    if (message) return String(message).replace(/^store:\s*[^:]+:\s*/, '')
+    return t(fallbackKey || 'common.failed')
+  }
+
+  function showApiNotice(section, result, fallbackKey) {
+    if (result && result.unauthorized) return
+    showNoticeMessage(section, apiErrorText(result, fallbackKey), true)
+  }
+
+  function showApiDrawerError(result, fallbackKey) {
+    if (result && result.unauthorized) return
+    showDrawerError(apiErrorText(result, fallbackKey))
   }
 
   function showDrawerError(message) {
