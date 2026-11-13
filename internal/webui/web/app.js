@@ -244,6 +244,7 @@
       'providers.keySecret': 'API KEY',
       'providers.keyWeight': 'WEIGHT',
       'providers.keySticky': 'STICKY PROXY',
+      'providers.keySecretKeep': 'leave empty to keep',
       'providers.keyQuota': 'REQUESTS / 5H',
       'providers.keyQuotaWindow': 'WINDOW HOURS',
       'providers.quotaAction': 'QUOTA',
@@ -600,6 +601,7 @@
       'providers.keySecret': 'API-КЛЮЧ',
       'providers.keyWeight': 'ВЕС',
       'providers.keySticky': 'STICKY-ПРОКСИ',
+      'providers.keySecretKeep': 'оставьте пустым, чтобы сохранить',
       'providers.keyQuota': 'ЗАПРОСОВ / 5Ч',
       'providers.keyQuotaWindow': 'ОКНО, ЧАСЫ',
       'providers.quotaAction': 'КВОТА',
@@ -1393,6 +1395,7 @@
       t(key.Status === 'disabled' ? 'providers.activate' : 'providers.pause'),
       () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
     ))
+    actions.append(smallButton(t('common.edit'), () => openInlineKeyEdit(td.closest('tr'), provider, key)))
     actions.append(smallButton(t('providers.quotaAction'), () => toggleQuotaEditor(td.closest('tr'), provider, key)))
     actions.append(twoStepButton('common.delete', 'common.confirmDelete', async () => {
       const result = await api(path, { method: 'DELETE' })
@@ -1477,6 +1480,66 @@
     td.append(form)
     row.append(td)
     tbody.append(row)
+    name.focus()
+  }
+
+  function openInlineKeyEdit(tr, provider, key) {
+    const tbody = tr.parentElement
+    tbody.querySelectorAll('.inline-editor').forEach((node) => node.remove())
+    const row = el('tr', 'inline-editor key-edit-editor')
+    const td = el('td')
+    td.colSpan = 8
+    const form = el('div', 'inline-form')
+    const name = makeInput('text', key.Name)
+    const secret = makeInput('password', '')
+    secret.placeholder = t('providers.keySecretKeep')
+    const weight = makeInput('number', key.Weight, '1')
+    weight.min = '1'
+    const sticky = makeSelect(proxyOptions(), key.StickyProxyID || 0)
+    const requests = makeInput('number', key.QuotaRequests || '', '0')
+    requests.min = '0'
+    const tokens = makeInput('number', key.QuotaTokens || '', '0')
+    tokens.min = '0'
+    const hours = makeInput('number', key.QuotaWindow ? Math.round(key.QuotaWindow / 3600) : 5, '5')
+    hours.min = '1'
+    const actions = el('div', 'actions')
+    const cancel = smallButton(t('common.cancel'), () => row.remove())
+    const save = smallButton(t('common.save'), async () => {
+      save.disabled = true
+      const result = await api('/admin/providers/' + provider.ID + '/keys/' + key.ID, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: name.value.trim(),
+          api_key: secret.value.trim(),
+          weight: Number(weight.value) || 1,
+          sticky_proxy_id: Number(sticky.value) || null,
+          quota_requests: Number(requests.value) || 0,
+          quota_tokens: Number(tokens.value) || 0,
+          quota_window_seconds: (Number(requests.value) || Number(tokens.value)) ? (Number(hours.value) || 5) * 3600 : 0,
+        }),
+      })
+      if (!result.ok) {
+        if (!result.unauthorized) showNotice('providers', 'common.failed', true)
+        save.disabled = false
+        return
+      }
+      showNotice('providers', 'providers.keyCreated', false)
+      loadProviders()
+    })
+    actions.append(save, cancel)
+    form.append(
+      inlineField(t('providers.keyName'), name),
+      inlineField(t('providers.keySecret'), secret),
+      inlineField(t('providers.keyWeight'), weight),
+      inlineField(t('providers.keySticky'), sticky),
+      inlineField(t('providers.keyQuota'), requests),
+      inlineField(t('quotas.tokens'), tokens),
+      inlineField(t('common.hours'), hours),
+      actions,
+    )
+    td.append(form)
+    row.append(td)
+    tr.after(row)
     name.focus()
   }
 
