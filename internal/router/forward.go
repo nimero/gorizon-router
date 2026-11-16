@@ -61,7 +61,9 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 // is reported and replaced with the next one before the next provider is tried.
 func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, guardFirstByte bool) (*delivery, error) {
 	for {
-		key, err := s.keys.Acquire(provider.ID)
+		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
+			return !s.quotaExhausted(candidate)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -141,6 +143,20 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			ttft:     time.Since(start),
 		}, nil
 	}
+}
+
+func (s *Server) quotaExhausted(key domain.ProviderKey) bool {
+	if s.quotas == nil || !key.Quota.Valid() {
+		return false
+	}
+	snapshot, ok := s.quotas.Snapshot(key.ID)
+	if !ok {
+		return false
+	}
+	if key.Quota.Requests > 0 && snapshot.RequestsInWindow >= key.Quota.Requests {
+		return true
+	}
+	return key.Quota.Tokens > 0 && snapshot.TokensInWindow >= key.Quota.Tokens
 }
 
 func retriableKeyStatus(status int) bool {

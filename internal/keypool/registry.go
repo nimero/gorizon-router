@@ -44,11 +44,16 @@ func (r *Registry) Sync(providers []domain.Provider, keys []domain.ProviderKey) 
 
 // Acquire picks a key for the provider.
 func (r *Registry) Acquire(providerID int64) (domain.ProviderKey, error) {
+	return r.AcquireWhere(providerID, nil)
+}
+
+// AcquireWhere picks a key that also satisfies allow.
+func (r *Registry) AcquireWhere(providerID int64, allow func(domain.ProviderKey) bool) (domain.ProviderKey, error) {
 	pool := r.pool(providerID)
 	if pool == nil {
 		return domain.ProviderKey{}, ErrUnknownProvider
 	}
-	return pool.Acquire()
+	return pool.AcquireWhere(allow)
 }
 
 // Report applies an upstream response to the key that served it.

@@ -35,6 +35,33 @@ func TestRPMRejectsTheSecondRequest(t *testing.T) {
 	}
 }
 
+func TestProviderKeyQuotaGatesRequests(t *testing.T) {
+	var calls atomic.Int64
+	upstreamKey := key(1, 1, "upstream-key")
+	upstreamKey.Quota = domain.QuotaRule{Requests: 1, Window: time.Hour}
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{upstreamKey},
+	})
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","messages":[]}`
+	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+	readBody(t, first)
+	if first.StatusCode != http.StatusOK {
+		t.Fatalf("first status = %d, want 200", first.StatusCode)
+	}
+	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+	readBody(t, second)
+	if second.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("second status = %d, want 429 after the provider key quota", second.StatusCode)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
 func TestProviderKeyQuotaWindowRecordsUsageTokens(t *testing.T) {
 	var calls atomic.Int64
 	upstreamKey := key(1, 1, "upstream-key")

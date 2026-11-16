@@ -50,6 +50,12 @@ func New(strategy domain.RotationStrategy, keys []domain.ProviderKey, now func()
 // Acquire picks the next available key by the pool's strategy and counts the
 // use. It returns a copy, so callers cannot change the pool's state.
 func (p *Pool) Acquire() (domain.ProviderKey, error) {
+	return p.AcquireWhere(nil)
+}
+
+// AcquireWhere is Acquire with an extra predicate, used to skip keys whose
+// local quota window is exhausted.
+func (p *Pool) AcquireWhere(allow func(domain.ProviderKey) bool) (domain.ProviderKey, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -58,7 +64,7 @@ func (p *Pool) Acquire() (domain.ProviderKey, error) {
 	for i := range p.slots {
 		s := &p.slots[i]
 		s.key.Thaw(now)
-		if s.key.Available(now) {
+		if s.key.Available(now) && (allow == nil || allow(s.key)) {
 			ready = append(ready, s)
 		}
 	}
