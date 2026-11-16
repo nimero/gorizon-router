@@ -3,6 +3,7 @@
 package resethint
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,8 +15,16 @@ func Parse(v string, now time.Time) (time.Duration, bool) {
 	if v == "" {
 		return 0, false
 	}
-	if secs, err := strconv.Atoi(v); err == nil {
-		return positive(time.Duration(secs) * time.Second)
+	if secs, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if secs <= 0 {
+			return 0, false
+		}
+		if secs > int64(math.MaxInt64)/int64(time.Second) {
+			// A hint this large is still a long wait; clamp instead of
+			// letting the seconds-to-nanoseconds multiplication wrap.
+			return time.Duration(math.MaxInt64), true
+		}
+		return time.Duration(secs) * time.Second, true
 	}
 	if d, err := time.ParseDuration(v); err == nil {
 		return positive(d)

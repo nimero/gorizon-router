@@ -33,3 +33,14 @@ func TestParseAcceptsTheFormsUpstreamsSend(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDoesNotWrapHugeSeconds(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	wait, ok := resethint.Parse("18446744074", now)
+	if !ok {
+		t.Fatal("huge Retry-After was rejected instead of clamped")
+	}
+	if wait < 30*time.Minute {
+		t.Fatalf("wait = %v, want a long wait, not a wrapped short one", wait)
+	}
+}
