@@ -38,6 +38,24 @@ import (
 
 const defaultFirstByteTimeout = 3 * time.Second
 
+// newUpstreamClient follows only same-origin redirects. A provider key in
+// x-api-key or x-goog-api-key would otherwise survive a cross-host redirect.
+func newUpstreamClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("router: stopped after 10 redirects")
+			}
+			origin := via[0].URL
+			if req.URL.Scheme != origin.Scheme || req.URL.Host != origin.Host {
+				return errors.New("router: upstream redirect to another origin blocked")
+			}
+			return nil
+		},
+	}
+}
+
 // Deps are the router's collaborators.
 type Deps struct {
 	Cache            *cache.Cache
@@ -127,7 +145,7 @@ func New(d Deps) http.Handler {
 		latency:     map[int64]time.Duration{},
 	}
 	if s.client == nil {
-		s.client = &http.Client{Transport: d.Proxies}
+		s.client = newUpstreamClient(d.Proxies)
 	}
 	if s.now == nil {
 		s.now = time.Now
