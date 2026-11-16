@@ -126,9 +126,11 @@ func NewState(configs []Config) *State {
 	return s
 }
 
-// Replace atomically swaps the whole topology. Entries start with alive
-// false; run a health check pass after replacing.
+// Replace atomically swaps the whole topology. An unchanged proxy keeps the
+// health observed for it; a new or edited address starts unchecked (alive
+// false), so run a health check pass after replacing.
 func (s *State) Replace(configs []Config) {
+	prev := s.idx.Load()
 	idx := &index{pools: make(map[int64]*poolState), byID: make(map[int64]*entry)}
 	for _, c := range configs {
 		u, err := url.Parse(c.URL)
@@ -144,6 +146,19 @@ func (s *State) Replace(configs []Config) {
 				continue
 			}
 			e.dialer = dialer
+		}
+		if prev != nil {
+			if old := prev.byID[c.ID]; old != nil &&
+				old.poolID == c.PoolID &&
+				old.url.String() == u.String() &&
+				old.proto == c.Protocol &&
+				old.healthCheckURL == c.HealthCheckURL {
+				e.alive.Store(old.alive.Load())
+				e.latency.Store(old.latency.Load())
+				if transport := old.rt.Load(); transport != nil {
+					e.rt.Store(transport)
+				}
+			}
 		}
 		pool := idx.pools[c.PoolID]
 		if pool == nil {

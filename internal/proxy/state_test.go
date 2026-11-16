@@ -23,6 +23,39 @@ func TestParseProtocol(t *testing.T) {
 	}
 }
 
+func TestReplacePreservesHealthOfUnchangedProxies(t *testing.T) {
+	proxyURL := startForwardProxy(t, "p1")
+	configs := []proxy.Config{
+		{ID: 1, PoolID: 1, URL: proxyURL, Protocol: proxy.ProtocolHTTP, Strategy: "round_robin"},
+	}
+	state := proxy.NewState(configs)
+	healthy(t, state)
+	if alive, ok := state.ProxyAlive(1); !ok || !alive {
+		t.Fatalf("proxy 1 alive = %v, ok = %v after the health check", alive, ok)
+	}
+
+	state.Replace(configs)
+	if alive, ok := state.ProxyAlive(1); !ok || !alive {
+		t.Errorf("unchanged proxy lost its health across Replace: alive = %v, ok = %v", alive, ok)
+	}
+}
+
+func TestReplaceResetsHealthWhenTheProxyAddressChanges(t *testing.T) {
+	firstURL := startForwardProxy(t, "p1")
+	state := proxy.NewState([]proxy.Config{
+		{ID: 1, PoolID: 1, URL: firstURL, Protocol: proxy.ProtocolHTTP, Strategy: "round_robin"},
+	})
+	healthy(t, state)
+
+	secondURL := startForwardProxy(t, "p2")
+	state.Replace([]proxy.Config{
+		{ID: 1, PoolID: 1, URL: secondURL, Protocol: proxy.ProtocolHTTP, Strategy: "round_robin"},
+	})
+	if alive, ok := state.ProxyAlive(1); !ok || alive {
+		t.Errorf("proxy kept health after its address changed: alive = %v, ok = %v", alive, ok)
+	}
+}
+
 // A route without a pool dials the origin directly.
 func TestDirectRouteReachesOrigin(t *testing.T) {
 	via := make(chan string, 4)
