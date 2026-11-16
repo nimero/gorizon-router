@@ -21,6 +21,10 @@ type Task struct {
 	CreatedAt      time.Time
 }
 
+// MaxTasksPerClient bounds the mapping rows one client key can keep; the
+// oldest rows are evicted so a long-lived key cannot grow the shared DB.
+const MaxTasksPerClient = 1000
+
 // Store persists tasks in video_tasks.
 type Store struct {
 	db *sql.DB
@@ -29,9 +33,16 @@ type Store struct {
 // NewStore returns a store over the migrated database.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
-// Save inserts or refreshes a task.
+// Save inserts or refreshes a task and keeps only the newest
+// MaxTasksPerClient rows for that client key.
 func (s *Store) Save(ctx context.Context, task Task) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("videotask: save %q: %w", task.ID, err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO video_tasks (task_id, client_key_id, provider_id, provider_key_id, upstream_task_id, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (task_id) DO UPDATE SET
@@ -40,9 +51,22 @@ func (s *Store) Save(ctx context.Context, task Task) error {
 			provider_key_id = excluded.provider_key_id,
 			upstream_task_id = excluded.upstream_task_id,
 			created_at = excluded.created_at
-	`, task.ID, task.ClientKeyID, task.ProviderID, task.ProviderKeyID, task.UpstreamTaskID, task.CreatedAt.Unix())
-	if err != nil {
+	`, task.ID, task.ClientKeyID, task.ProviderID, task.ProviderKeyID, task.UpstreamTaskID, task.CreatedAt.Unix()); err != nil {
 		return fmt.Errorf("videotask: save %q: %w", task.ID, err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM video_tasks
+		WHERE client_key_id = ? AND task_id NOT IN (
+			SELECT task_id FROM video_tasks
+			WHERE client_key_id = ?
+			ORDER BY created_at DESC, rowid DESC
+			LIMIT ?
+		)
+	`, task.ClientKeyID, task.ClientKeyID, MaxTasksPerClient); err != nil {
+		return fmt.Errorf("videotask: enforce limit for %q: %w", task.ID, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("videotask: commit %q: %w", task.ID, err)
 	}
 	return nil
 }

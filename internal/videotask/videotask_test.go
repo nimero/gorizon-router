@@ -3,6 +3,7 @@ package videotask_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -21,7 +22,63 @@ func testStore(t *testing.T) (*videotask.Store, *sql.DB) {
 	if err := db.Migrate(context.Background(), conn); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	seed := []string{
+		`INSERT INTO providers (id, name, type, base_url) VALUES (2, 'p', 'openai', 'https://api.example')`,
+		`INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (3, 2, 'k', 'sk-test')`,
+		`INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (7, 'app', 'hash-7', 'sk-grzn-test')`,
+	}
+	for _, query := range seed {
+		if _, err := conn.Exec(query); err != nil {
+			t.Fatalf("seed %q: %v", query, err)
+		}
+	}
 	return videotask.NewStore(conn), conn
+}
+
+func TestDeletingClientKeyCascadesVideoTasks(t *testing.T) {
+	store, conn := testStore(t)
+	ctx := context.Background()
+	if err := store.Save(ctx, videotask.Task{
+		ID: "task-cascade", ClientKeyID: 7, ProviderID: 2, ProviderKeyID: 3,
+		UpstreamTaskID: "up-1", CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if _, err := conn.Exec(`DELETE FROM client_keys WHERE id = 7`); err != nil {
+		t.Fatalf("delete client key: %v", err)
+	}
+	if _, ok, err := store.Get(ctx, "task-cascade"); err != nil || ok {
+		t.Errorf("task survived its client key: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestSaveKeepsOnlyTheNewestTasksPerClient(t *testing.T) {
+	store, conn := testStore(t)
+	ctx := context.Background()
+	base := time.Unix(1_700_000_000, 0).UTC()
+
+	for i := 0; i < videotask.MaxTasksPerClient+5; i++ {
+		if err := store.Save(ctx, videotask.Task{
+			ID: fmt.Sprintf("task-%04d", i), ClientKeyID: 7, ProviderID: 2, ProviderKeyID: 3,
+			UpstreamTaskID: fmt.Sprintf("up-%04d", i), CreatedAt: base.Add(time.Duration(i) * time.Second),
+		}); err != nil {
+			t.Fatalf("Save(%d): %v", i, err)
+		}
+	}
+
+	var rows int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM video_tasks WHERE client_key_id = 7`).Scan(&rows); err != nil {
+		t.Fatalf("count tasks: %v", err)
+	}
+	if rows != videotask.MaxTasksPerClient {
+		t.Errorf("tasks = %d, want %d", rows, videotask.MaxTasksPerClient)
+	}
+	if _, ok, _ := store.Get(ctx, "task-0000"); ok {
+		t.Error("oldest task survived the per-client limit")
+	}
+	if _, ok, _ := store.Get(ctx, fmt.Sprintf("task-%04d", videotask.MaxTasksPerClient+4)); !ok {
+		t.Error("newest task was evicted")
+	}
 }
 
 func TestExtractIDFromKnownShapes(t *testing.T) {

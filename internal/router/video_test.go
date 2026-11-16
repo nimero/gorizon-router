@@ -25,6 +25,17 @@ func testVideoStore(t *testing.T) *videotask.Store {
 	if err := db.Migrate(context.Background(), conn); err != nil {
 		t.Fatalf("migrate video db: %v", err)
 	}
+	seed := []string{
+		`INSERT INTO providers (id, name, type, base_url) VALUES (1, 'p', 'openai', 'https://api.example')`,
+		`INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (1, 1, 'k', 'sk-test')`,
+		`INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (1, 'app', 'hash-1', 'sk-grzn-test')`,
+		`INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (999, 'other', 'hash-999', 'sk-grzn-other')`,
+	}
+	for _, query := range seed {
+		if _, err := conn.Exec(query); err != nil {
+			t.Fatalf("seed %q: %v", query, err)
+		}
+	}
 	return videotask.NewStore(conn)
 }
 

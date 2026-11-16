@@ -11,10 +11,14 @@ import (
 // LogRetention is the strict log TTL required by the specification.
 const LogRetention = 7 * 24 * time.Hour
 
+// VideoTaskRetention keeps polling mappings long enough for slow video jobs.
+const VideoTaskRetention = 30 * 24 * time.Hour
+
 // Result reports one cleanup pass.
 type Result struct {
-	ArchivedLogs int64 // request_logs rows folded into daily_stats and deleted
-	CachePurged  int64 // response_cache rows deleted
+	ArchivedLogs     int64 // request_logs rows folded into daily_stats and deleted
+	CachePurged      int64 // response_cache rows deleted
+	VideoTasksPurged int64 // video_tasks rows older than VideoTaskRetention
 }
 
 // Clean runs one pass at the given instant in a single transaction, so a
@@ -49,10 +53,20 @@ func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 		return Result{}, fmt.Errorf("retention: count purged cache rows: %w", err)
 	}
 
+	purgedTasks, err := tx.ExecContext(ctx, `DELETE FROM video_tasks WHERE created_at < ?`,
+		now.Add(-VideoTaskRetention).Unix())
+	if err != nil {
+		return Result{}, fmt.Errorf("retention: purge old video tasks: %w", err)
+	}
+	videoTasksPurged, err := purgedTasks.RowsAffected()
+	if err != nil {
+		return Result{}, fmt.Errorf("retention: count purged video tasks: %w", err)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return Result{}, fmt.Errorf("retention: commit: %w", err)
 	}
-	return Result{ArchivedLogs: archived, CachePurged: cachePurged}, nil
+	return Result{ArchivedLogs: archived, CachePurged: cachePurged, VideoTasksPurged: videoTasksPurged}, nil
 }
 
 // foldLogsSQL adds expiring log totals into daily_stats. ON CONFLICT accumulates across passes.

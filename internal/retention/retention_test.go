@@ -40,6 +40,34 @@ func insertLog(t *testing.T, conn *sql.DB, createdAt time.Time, clientKeyID any,
 	}
 }
 
+func insertVideoTask(t *testing.T, conn *sql.DB, id string, createdAt time.Time) {
+	t.Helper()
+	if _, err := conn.Exec(`
+		INSERT INTO providers (id, name, type, base_url) VALUES (1, 'p', 'openai', 'https://api.example')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (1, 1, 'k', 'sk-test')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatalf("insert provider key: %v", err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (1, 'test', 'test-hash', 'sk-grzn-test')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatalf("insert client key: %v", err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO video_tasks (task_id, client_key_id, provider_id, provider_key_id, upstream_task_id, created_at)
+		VALUES (?, 1, 1, 1, ?, ?)
+	`, id, id, createdAt.Unix()); err != nil {
+		t.Fatalf("insert video task: %v", err)
+	}
+}
+
 func insertCache(t *testing.T, conn *sql.DB, hash string, expiresAt time.Time) {
 	t.Helper()
 	if _, err := conn.Exec(`
@@ -115,6 +143,8 @@ func TestCleanArchivesOldLogsAndPurgesCache(t *testing.T) {
 
 	insertCache(t, conn, "expired", fixedNow.Add(-time.Minute))
 	insertCache(t, conn, "live", fixedNow.Add(time.Hour))
+	insertVideoTask(t, conn, "old-video", fixedNow.Add(-31*24*time.Hour))
+	insertVideoTask(t, conn, "recent-video", fixedNow.Add(-24*time.Hour))
 
 	result, err := retention.Clean(context.Background(), conn, fixedNow)
 	if err != nil {
@@ -126,6 +156,12 @@ func TestCleanArchivesOldLogsAndPurgesCache(t *testing.T) {
 	}
 	if result.CachePurged != 1 {
 		t.Errorf("CachePurged = %d, want 1", result.CachePurged)
+	}
+	if result.VideoTasksPurged != 1 {
+		t.Errorf("VideoTasksPurged = %d, want 1", result.VideoTasksPurged)
+	}
+	if got := count(t, conn, "video_tasks"); got != 1 {
+		t.Errorf("video_tasks = %d, want the recent row", got)
 	}
 	if got := count(t, conn, "request_logs"); got != 2 {
 		t.Errorf("request_logs = %d, want 2 recent rows", got)

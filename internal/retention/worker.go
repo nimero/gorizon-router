@@ -48,10 +48,11 @@ func (w *Worker) clean(ctx context.Context) {
 		slog.Error("retention: cleanup failed", "error", err)
 		return
 	}
-	if result.ArchivedLogs > 0 || result.CachePurged > 0 {
+	if result.ArchivedLogs > 0 || result.CachePurged > 0 || result.VideoTasksPurged > 0 {
 		slog.Debug("retention: cleaned",
 			"archived_logs", result.ArchivedLogs,
 			"purged_cache", result.CachePurged,
+			"purged_video_tasks", result.VideoTasksPurged,
 		)
 	}
 }
