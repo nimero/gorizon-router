@@ -4,17 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
 	"gorizon-router/internal/adminauth"
 )
 
-// LoadAdminAuth reads settings["admin_password_hash"] (bcrypt) and
-// settings["admin_jwt_secret"]. Missing either disables admin login.
+// LoadAdminAuth reads settings["admin_password_hash"] (bcrypt),
+// settings["admin_jwt_secret"], and the persisted session generation. Missing
+// hash or secret disables admin login.
 func LoadAdminAuth(ctx context.Context, conn *sql.DB) (*adminauth.Auth, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT key, value FROM settings
-		WHERE key IN ('admin_password_hash', 'admin_jwt_secret')
+		WHERE key IN ('admin_password_hash', 'admin_jwt_secret', 'admin_session_epoch')
 	`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read admin auth settings: %w", err)
@@ -37,5 +39,9 @@ func LoadAdminAuth(ctx context.Context, conn *sql.DB) (*adminauth.Auth, error) {
 	if hash == "" || secret == "" {
 		return nil, nil
 	}
-	return adminauth.New([]byte(hash), []byte(secret), 0, time.Now), nil
+	auth := adminauth.New([]byte(hash), []byte(secret), 0, time.Now)
+	if epoch, err := strconv.ParseInt(values["admin_session_epoch"], 10, 64); err == nil && epoch > 0 {
+		auth.SetSessionVersion(epoch)
+	}
+	return auth, nil
 }

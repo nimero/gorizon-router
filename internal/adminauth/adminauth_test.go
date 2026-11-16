@@ -54,6 +54,49 @@ func TestExpiredTokenIsRejected(t *testing.T) {
 	}
 }
 
+func TestInvalidateSessionsRejectsExistingTokens(t *testing.T) {
+	auth := newAuth(t, nil)
+	oldToken, ok := auth.Login("hunter2")
+	if !ok {
+		t.Fatal("login failed")
+	}
+	if !auth.Verify(oldToken) {
+		t.Fatal("issued token did not verify")
+	}
+
+	auth.InvalidateSessions()
+	if auth.Verify(oldToken) {
+		t.Fatal("old token verified after session invalidation")
+	}
+
+	newToken, ok := auth.Login("hunter2")
+	if !ok {
+		t.Fatal("login after invalidation failed")
+	}
+	if !auth.Verify(newToken) {
+		t.Fatal("new token did not verify after session invalidation")
+	}
+}
+
+func TestSessionVersionSurvivesReload(t *testing.T) {
+	auth := newAuth(t, nil)
+	auth.SetSessionVersion(3)
+	token, ok := auth.Login("hunter2")
+	if !ok {
+		t.Fatal("login failed")
+	}
+
+	reloaded := newAuth(t, nil)
+	reloaded.SetSessionVersion(3)
+	if !reloaded.Verify(token) {
+		t.Fatal("token with the persisted session version did not verify")
+	}
+	reloaded.SetSessionVersion(4)
+	if reloaded.Verify(token) {
+		t.Fatal("token survived a newer session version")
+	}
+}
+
 func TestBruteForceWindow(t *testing.T) {
 	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }

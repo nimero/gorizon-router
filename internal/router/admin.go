@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -76,6 +77,11 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminAuth.RecordSuccess(ip)
 
+	s.setAdminCookie(w, token)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     adminauth.CookieName,
 		Value:    token,
@@ -83,6 +89,28 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(s.adminAuth.TTL().Seconds()),
+	})
+}
+
+// handleAdminLogout ends every admin session and clears the cookie. A valid
+// session is required to advance the epoch, so a cross-site request cannot
+// log the administrator out.
+func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	if s.adminAuth != nil && s.isAdmin(r) {
+		version := s.adminAuth.SessionVersion() + 1
+		if s.db != nil {
+			if err := store.SetSetting(r.Context(), s.db, "admin_session_epoch", fmt.Sprint(version)); err != nil {
+				slog.Error("admin: persist logout epoch", "error", err)
+			}
+		}
+		s.adminAuth.SetSessionVersion(version)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     adminauth.CookieName,
+		Path:     "/admin",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

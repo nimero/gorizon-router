@@ -3618,9 +3618,12 @@
     loadQuotas()
   })
 
-  $('logout').addEventListener('click', () => {
-    document.cookie = 'gorizon_admin=; Path=/admin; Max-Age=0'
-    showLogin()
+  $('logout').addEventListener('click', async () => {
+    try {
+      await api('/admin/logout', { method: 'POST' })
+    } finally {
+      showLogin()
+    }
   })
 
   const loaders = {
