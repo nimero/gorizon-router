@@ -40,24 +40,27 @@ func hashKey(raw string) string {
 }
 
 type fixtureOpts struct {
-	providers  []domain.Provider
-	models     []domain.Model
-	keys       []domain.ProviderKey
-	combos     []domain.Combo
-	client     domain.ClientKey
-	clients    []domain.ClientKey
-	proxies    *proxy.State
-	firstByte  time.Duration
-	responses  *responsecache.Cache
-	limits     *ratelimit.Registry
-	logs       *requestlog.Writer
-	money      *currency.Converter
-	video      *videotask.Store
-	routes     *customroute.Registry
-	live       *livetail.Hub
-	adminToken string
-	admin      *adminauth.Auth
-	db         *sql.DB
+	providers       []domain.Provider
+	models          []domain.Model
+	keys            []domain.ProviderKey
+	combos          []domain.Combo
+	client          domain.ClientKey
+	clients         []domain.ClientKey
+	proxies         *proxy.State
+	firstByte       time.Duration
+	upstreamTimeout time.Duration
+	headerTimeout   time.Duration
+	streamIdle      time.Duration
+	responses       *responsecache.Cache
+	limits          *ratelimit.Registry
+	logs            *requestlog.Writer
+	money           *currency.Converter
+	video           *videotask.Store
+	routes          *customroute.Registry
+	live            *livetail.Hub
+	adminToken      string
+	admin           *adminauth.Auth
+	db              *sql.DB
 }
 
 type fixture struct {
@@ -92,21 +95,24 @@ func newFixture(o fixtureOpts) *fixture {
 
 	return &fixture{
 		handler: router.New(router.Deps{
-			Cache:            c,
-			Keys:             keys,
-			Quotas:           quotas,
-			Proxies:          o.proxies,
-			FirstByteTimeout: o.firstByte,
-			Responses:        o.responses,
-			Limits:           o.limits,
-			Logs:             o.logs,
-			Money:            o.money,
-			Video:            o.video,
-			Routes:           o.routes,
-			Live:             o.live,
-			AdminToken:       o.adminToken,
-			Admin:            o.admin,
-			DB:               o.db,
+			Cache:                 c,
+			Keys:                  keys,
+			Quotas:                quotas,
+			Proxies:               o.proxies,
+			FirstByteTimeout:      o.firstByte,
+			UpstreamTimeout:       o.upstreamTimeout,
+			UpstreamHeaderTimeout: o.headerTimeout,
+			StreamIdleTimeout:     o.streamIdle,
+			Responses:             o.responses,
+			Limits:                o.limits,
+			Logs:                  o.logs,
+			Money:                 o.money,
+			Video:                 o.video,
+			Routes:                o.routes,
+			Live:                  o.live,
+			AdminToken:            o.adminToken,
+			Admin:                 o.admin,
+			DB:                    o.db,
 		}),
 		keys:   keys,
 		quotas: quotas,

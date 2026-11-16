@@ -36,7 +36,12 @@ import (
 	"gorizon-router/internal/webui"
 )
 
-const defaultFirstByteTimeout = 3 * time.Second
+const (
+	defaultFirstByteTimeout      = 3 * time.Second
+	defaultUpstreamTimeout       = 5 * time.Minute
+	defaultUpstreamHeaderTimeout = 60 * time.Second
+	defaultStreamIdleTimeout     = 90 * time.Second
+)
 
 // newUpstreamClient follows only same-origin redirects. A provider key in
 // x-api-key or x-goog-api-key would otherwise survive a cross-host redirect.
@@ -58,45 +63,51 @@ func newUpstreamClient(transport http.RoundTripper) *http.Client {
 
 // Deps are the router's collaborators.
 type Deps struct {
-	Cache            *cache.Cache
-	Keys             *keypool.Registry
-	Quotas           *quota.Registry
-	Proxies          *proxy.State
-	Client           *http.Client
-	Now              func() time.Time
-	FirstByteTimeout time.Duration
-	Responses        *responsecache.Cache
-	Limits           *ratelimit.Registry
-	Logs             *requestlog.Writer
-	Money            *currency.Converter
-	Video            *videotask.Store
-	Routes           *customroute.Registry
-	Live             *livetail.Hub
-	AdminToken       string
-	Admin            *adminauth.Auth
-	DB               *sql.DB
+	Cache                 *cache.Cache
+	Keys                  *keypool.Registry
+	Quotas                *quota.Registry
+	Proxies               *proxy.State
+	Client                *http.Client
+	Now                   func() time.Time
+	FirstByteTimeout      time.Duration
+	UpstreamTimeout       time.Duration
+	UpstreamHeaderTimeout time.Duration
+	StreamIdleTimeout     time.Duration
+	Responses             *responsecache.Cache
+	Limits                *ratelimit.Registry
+	Logs                  *requestlog.Writer
+	Money                 *currency.Converter
+	Video                 *videotask.Store
+	Routes                *customroute.Registry
+	Live                  *livetail.Hub
+	AdminToken            string
+	Admin                 *adminauth.Auth
+	DB                    *sql.DB
 }
 
 // Server serves the /v1 API.
 type Server struct {
-	cache     *cache.Cache
-	keys      *keypool.Registry
-	quotas    *quota.Registry
-	proxies   *proxy.State
-	client    *http.Client
-	now       func() time.Time
-	firstByte time.Duration
-	responses *responsecache.Cache
-	limits    *ratelimit.Registry
-	logs      *requestlog.Writer
-	money     *currency.Converter
-	video     *videotask.Store
-	routes    *customroute.Registry
-	live      *livetail.Hub
-	admin     string
-	adminAuth *adminauth.Auth
-	db        *sql.DB
-	started   time.Time
+	cache         *cache.Cache
+	keys          *keypool.Registry
+	quotas        *quota.Registry
+	proxies       *proxy.State
+	client        *http.Client
+	now           func() time.Time
+	firstByte     time.Duration
+	upstream      time.Duration
+	headerTimeout time.Duration
+	streamIdle    time.Duration
+	responses     *responsecache.Cache
+	limits        *ratelimit.Registry
+	logs          *requestlog.Writer
+	money         *currency.Converter
+	video         *videotask.Store
+	routes        *customroute.Registry
+	live          *livetail.Hub
+	admin         string
+	adminAuth     *adminauth.Auth
+	db            *sql.DB
+	started       time.Time
 
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
@@ -123,26 +134,29 @@ var proxyPaths = []string{
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
 	s := &Server{
-		cache:       d.Cache,
-		keys:        d.Keys,
-		quotas:      d.Quotas,
-		proxies:     d.Proxies,
-		client:      d.Client,
-		now:         d.Now,
-		firstByte:   d.FirstByteTimeout,
-		responses:   d.Responses,
-		limits:      d.Limits,
-		logs:        d.Logs,
-		money:       d.Money,
-		video:       d.Video,
-		routes:      d.Routes,
-		live:        d.Live,
-		admin:       d.AdminToken,
-		adminAuth:   d.Admin,
-		db:          d.DB,
-		started:     time.Now(),
-		comboWeight: map[string][]int{},
-		latency:     map[int64]time.Duration{},
+		cache:         d.Cache,
+		keys:          d.Keys,
+		quotas:        d.Quotas,
+		proxies:       d.Proxies,
+		client:        d.Client,
+		now:           d.Now,
+		firstByte:     d.FirstByteTimeout,
+		upstream:      d.UpstreamTimeout,
+		headerTimeout: d.UpstreamHeaderTimeout,
+		streamIdle:    d.StreamIdleTimeout,
+		responses:     d.Responses,
+		limits:        d.Limits,
+		logs:          d.Logs,
+		money:         d.Money,
+		video:         d.Video,
+		routes:        d.Routes,
+		live:          d.Live,
+		admin:         d.AdminToken,
+		adminAuth:     d.Admin,
+		db:            d.DB,
+		started:       time.Now(),
+		comboWeight:   map[string][]int{},
+		latency:       map[int64]time.Duration{},
 	}
 	if s.client == nil {
 		s.client = newUpstreamClient(d.Proxies)
@@ -152,6 +166,15 @@ func New(d Deps) http.Handler {
 	}
 	if s.firstByte <= 0 {
 		s.firstByte = defaultFirstByteTimeout
+	}
+	if s.upstream <= 0 {
+		s.upstream = defaultUpstreamTimeout
+	}
+	if s.headerTimeout <= 0 {
+		s.headerTimeout = defaultUpstreamHeaderTimeout
+	}
+	if s.streamIdle <= 0 {
+		s.streamIdle = defaultStreamIdleTimeout
 	}
 
 	mux := chi.NewRouter()
@@ -416,7 +439,7 @@ func statusForError(err error) int {
 		return http.StatusServiceUnavailable
 	case errors.Is(err, keypool.ErrNoKeyAvailable):
 		return http.StatusTooManyRequests
-	case errors.Is(err, errFirstByteTimeout):
+	case errors.Is(err, errFirstByteTimeout), errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	default:
 		return http.StatusBadGateway

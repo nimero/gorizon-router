@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -107,8 +108,9 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 
 	target := strings.TrimRight(provider.BaseURL, "/") +
 		strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1)
-	ctx := proxy.WithRoute(r.Context(), routeFor(provider, upstreamKey))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, bytes.NewReader(nil))
+	ctx, cancel := context.WithTimeout(r.Context(), s.upstream)
+	defer cancel()
+	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, upstreamKey)), http.MethodGet, target, bytes.NewReader(nil))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 		return

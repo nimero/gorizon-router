@@ -121,7 +121,10 @@ type State struct {
 
 // NewState builds the topology. Invalid configs are logged and skipped.
 func NewState(configs []Config) *State {
-	s := &State{direct: &http.Transport{}}
+	s := &State{direct: &http.Transport{
+		ResponseHeaderTimeout: responseHeaderTimeout,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+	}}
 	s.Replace(configs)
 	return s
 }

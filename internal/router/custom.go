@@ -1,8 +1,11 @@
 package router
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gorizon-router/internal/domain"
@@ -40,11 +43,13 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
+	ctx, cancel := context.WithCancel(r.Context())
 	req, err := http.NewRequestWithContext(
-		proxy.WithRoute(r.Context(), routeFor(provider, upstreamKey)),
+		proxy.WithRoute(ctx, routeFor(provider, upstreamKey)),
 		r.Method, target, r.Body,
 	)
 	if err != nil {
+		cancel()
 		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 		return
 	}
@@ -54,13 +59,25 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	req.Header.Del("Accept-Encoding")
 	setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
 
+	timedOut := &atomic.Bool{}
+	timer := time.AfterFunc(s.headerTimeout, func() {
+		timedOut.Store(true)
+		cancel()
+	})
 	resp, err := s.client.Do(req)
+	timer.Stop()
 	if err != nil {
+		cancel()
+		if timedOut.Load() {
+			err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
+		}
 		status := statusForError(err)
 		s.logEvent(key, "custom:"+route.Prefix, "custom", nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
+	defer cancel()
+	resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
 	defer resp.Body.Close()
 
 	s.keys.Report(provider.ID, upstreamKey.ID, resp.StatusCode, resp.Header)

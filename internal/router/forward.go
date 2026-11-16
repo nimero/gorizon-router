@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gorizon-router/internal/domain"
@@ -66,10 +67,35 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		}
 
 		start := time.Now()
-		ctx, cancel := context.WithCancel(r.Context())
+		var (
+			ctx      context.Context
+			cancel   context.CancelFunc
+			timer    *time.Timer
+			timedOut *atomic.Bool
+		)
+		if shape.Stream {
+			ctx, cancel = context.WithCancel(r.Context())
+			timeout := s.headerTimeout
+			if guardFirstByte && s.firstByte < timeout {
+				timeout = s.firstByte
+			}
+			timedOut = &atomic.Bool{}
+			timer = time.AfterFunc(timeout, func() {
+				timedOut.Store(true)
+				cancel()
+			})
+		} else {
+			ctx, cancel = context.WithTimeout(r.Context(), s.upstream)
+		}
 		resp, err := s.send(ctx, r, body, shape, provider, key)
+		if timer != nil {
+			timer.Stop()
+		}
 		if err != nil {
 			cancel()
+			if timedOut != nil && timedOut.Load() {
+				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
+			}
 			return nil, err
 		}
 
@@ -93,6 +119,10 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
 		s.quotas.Record(key.ID, 0)
 		s.recordLatency(provider.ID, time.Since(start))
+
+		if shape.Stream {
+			resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
+		}
 
 		var first []byte
 		if guardFirstByte {
@@ -274,6 +304,29 @@ func copyHeaders(dst, src http.Header) {
 func closeBody(body io.ReadCloser) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(body, 4<<10))
 	body.Close()
+}
+
+// idleBody cancels the upstream request when no bytes arrive for idle.
+type idleBody struct {
+	body  io.ReadCloser
+	timer *time.Timer
+	idle  time.Duration
+}
+
+func newIdleBody(body io.ReadCloser, idle time.Duration, cancel context.CancelFunc) *idleBody {
+	b := &idleBody{body: body, idle: idle}
+	b.timer = time.AfterFunc(idle, cancel)
+	return b
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	b.timer.Reset(b.idle)
+	return b.body.Read(p)
+}
+
+func (b *idleBody) Close() error {
+	b.timer.Stop()
+	return b.body.Close()
 }
 
 func (s *Server) recordLatency(providerID int64, d time.Duration) {
