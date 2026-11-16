@@ -12,3 +12,5 @@ coverage.*
 .DS_Store
 Thumbs.db
 landing_page.html
+docs/tz_ai_router.md
+docs/ui.md

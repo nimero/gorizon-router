@@ -5,7 +5,7 @@
 Gorizon — легковесный мультимодальный AI-прокси, менеджер квот и маршрутизатор.
 Единый бинарник, встроенный SQLite (WAL), нулевая буферизация стримов.
 Запуск: `go run ./cmd/gorizon` или `docker compose up -d --build`.
-ТЗ: `tz_ai_router.md`. Реализация идёт по фазам раздела 5 ТЗ.
+ТЗ и UI-спецификация ведутся локально в `docs/` и не входят в публичный репозиторий.
 
 ## Структура (границы из ТЗ)
 
@@ -34,8 +34,7 @@ gorizon-router/
 │   ├── webui/            # embed админки (HTML/CSS/JS без сборки)
 │   └── runtimepersist/   # фоновый flush статусов ключей и окон квот в SQLite
 ├── Dockerfile            # multi-stage: Go build -> alpine nonroot
-├── docker-compose.yml    # порт, volume ./data:/app/data, healthcheck
-└── tz_ai_router.md
+└── docker-compose.yml    # порт, volume ./data:/app/data, healthcheck
 ```
 
 ## Глоссарий домена
@@ -64,7 +63,7 @@ gorizon-router/
 | Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
 | Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
 | Currency sync | Воркер `currency.Syncer` раз в сутки забирает `{"base","rates"}` с настроенного URL и сохраняет в `settings["currency"]`; ручные курсы работают без воркера. |
-| Admin UI | `/admin/` — встроенная через `embed` админка по ui.md: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage, локализация EN/RU в `settings["ui_language"]`. Интерактивный CRUD: action headers с поиском, правый drawer 460px, пресеты провайдеров, inline-ключи и квоты, редактор комбо, массовый импорт прокси и ping. |
+| Admin UI | `/admin/` — встроенная через `embed` админка по локальной UI-спецификации: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage, локализация EN/RU в `settings["ui_language"]`. Интерактивный CRUD: action headers с поиском, правый drawer 460px, пресеты провайдеров, inline-ключи и квоты, редактор комбо, массовый импорт прокси и ping. |
 | Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`, `/admin/quotas`: только с admin-сессией. Ключи отдаются маской, proxy URL без credentials, секреты settings как `[redacted]`. |
 | Admin CRUD | `POST/PUT/PATCH/DELETE /admin/providers`, `/admin/providers/{id}/keys`, `/admin/providers/{id}/models`, `/admin/combos`, `/admin/client-keys`, `/admin/proxy-pools`, `/admin/proxy-pools/{id}/proxies`, `/admin/settings`; `POST /admin/providers/{id}/models/sync`; `PUT /admin/password`. После записи hot snapshot и keypool/quota перезагружаются без рестарта. |
 | Admin language | `PUT /admin/settings/ui_language` с `{"value":"en|ru"}`: сохраняет язык в `settings`, `/admin/session` возвращает его для начальной загрузки. |
