@@ -380,6 +380,9 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		if computed, err := responsecache.Hash(r.URL.Path, shape.Raw); err == nil {
 			hash = computed
 			if entry, hit, err := s.responses.Lookup(r.Context(), key.ID, hash); err == nil && hit {
+				if s.limits != nil {
+					s.limits.RecordTokens(key.ID, entry.PromptTokens+entry.CompletionTokens)
+				}
 				writeCached(w, shape.Stream, entry)
 				s.logEvent(key, shape.Model, modality, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
 				return
@@ -410,8 +413,19 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
 		prompt, completion = s.writeMeasured(w, delivery.resp)
 	default:
-		// The response may already be partially written; the client is gone then.
-		_ = writeResponse(w, delivery.resp, delivery.first)
+		if shape.Stream {
+			observed := newUsageReader(delivery.resp.Body)
+			observed.observe(delivery.first)
+			delivery.resp.Body = observed
+			_ = writeResponse(w, delivery.resp, delivery.first)
+			prompt, completion = observed.Tokens()
+		} else {
+			// The response may already be partially written; the client is gone then.
+			_ = writeResponse(w, delivery.resp, delivery.first)
+		}
+	}
+	if s.limits != nil {
+		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
 	s.logEvent(key, shape.Model, modality, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }

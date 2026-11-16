@@ -76,9 +76,6 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	contentType := resp.Header.Get("Content-Type")
 	encoding := resp.Header.Get("Content-Encoding")
 	prompt, completion := usageTokens(body)
-	if s.limits != nil {
-		s.limits.RecordTokens(keyID, prompt+completion)
-	}
 	if encoding == "" {
 		_ = s.responses.Store(r.Context(), responsecache.Entry{
 			ClientKeyID:      keyID,
@@ -109,6 +106,11 @@ func usageTokens(body []byte) (int64, int64) {
 		} `json:"usage"`
 	}
 	_ = json.Unmarshal(body, &payload)
+	if payload.Usage.PromptTokens == 0 && payload.Usage.CompletionTokens == 0 && len(body) > 0 {
+		// Providers without a usage block still consume tokens; keep TPM honest
+		// with the same bytes/4 estimate used for conditional routing.
+		return int64(len(body) / 4), 0
+	}
 	return payload.Usage.PromptTokens, payload.Usage.CompletionTokens
 }
 
