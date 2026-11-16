@@ -117,6 +117,7 @@ type Server struct {
 	db            *sql.DB
 	started       time.Time
 
+	reloadMu    sync.Mutex
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
 
@@ -258,6 +259,10 @@ func (s *Server) reload(ctx context.Context) error {
 	if s.db == nil {
 		return errors.New("router: reload requires a database")
 	}
+	// Serialize snapshot reads and publication: a stale read must not be
+	// published after a newer admin write and win the last-writer race.
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	cfg, err := store.LoadHotConfig(ctx, s.db)
 	if err != nil {
 		return err
