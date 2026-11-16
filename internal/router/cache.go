@@ -49,7 +49,10 @@ func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) 
 	if stream {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, "data: "+string(entry.Body)+"\n\n")
+		body := strings.ReplaceAll(string(entry.Body), "\r\n", "\n")
+		body = strings.ReplaceAll(body, "\r", "\n")
+		body = strings.ReplaceAll(body, "\n", "\ndata: ")
+		_, _ = io.WriteString(w, "data: "+body+"\n\n")
 		_, _ = io.WriteString(w, "data: [DONE]\n\n")
 		if flusher != nil {
 			flusher.Flush()
