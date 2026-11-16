@@ -293,7 +293,13 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
 			return
 		}
-		if key.BudgetExhausted() || (s.budget != nil && key.BudgetLimit > 0 && s.budget.Used(key.ID) >= key.BudgetLimit) {
+		budgetExhausted := false
+		if s.budget != nil {
+			budgetExhausted = key.BudgetLimit > 0 && s.budget.Used(key.ID) >= key.BudgetLimit
+		} else {
+			budgetExhausted = key.BudgetExhausted()
+		}
+		if budgetExhausted {
 			writeError(w, http.StatusPaymentRequired, "budget_exhausted", "client key budget exhausted")
 			return
 		}

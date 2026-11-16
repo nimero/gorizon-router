@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/ratelimit"
@@ -32,6 +33,24 @@ func TestRPMRejectsTheSecondRequest(t *testing.T) {
 	}
 	if second.Header.Get("Retry-After") != "60" {
 		t.Errorf("Retry-After = %q, want 60", second.Header.Get("Retry-After"))
+	}
+}
+
+func TestBudgetWindowResetIgnoresStaleSnapshot(t *testing.T) {
+	now := time.Now()
+	budgets := budget.New(func() time.Time { return now })
+	client := domain.ClientKey{
+		ID: 1, Name: "app", KeyHash: hashKey(testClientKey),
+		BudgetLimit: 10, BudgetUsed: 10, ResetPeriod: domain.ResetDaily,
+		BudgetWindowStart: now.Add(-24 * time.Hour),
+	}
+	budgets.Sync([]domain.ClientKey{client})
+
+	f := newFixture(fixtureOpts{client: client, budget: budgets})
+	srv := f.server(t)
+	resp := f.request(t, http.MethodGet, srv.URL+"/v1/models", nil, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200 after the daily budget window reset", resp.StatusCode)
 	}
 }
 
