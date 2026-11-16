@@ -72,6 +72,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	copyHeaders(w.Header(), delivery.resp.Header)
 	w.WriteHeader(delivery.resp.StatusCode)
 	_, _ = w.Write(responseBody)
+	s.quotas.Record(delivery.key.ID, 0)
 	s.logEvent(key, shape.Model, "video", delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }
 

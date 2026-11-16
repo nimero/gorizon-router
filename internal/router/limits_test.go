@@ -35,6 +35,33 @@ func TestRPMRejectsTheSecondRequest(t *testing.T) {
 	}
 }
 
+func TestProviderKeyQuotaWindowRecordsUsageTokens(t *testing.T) {
+	var calls atomic.Int64
+	upstreamKey := key(1, 1, "upstream-key")
+	upstreamKey.Quota = domain.QuotaRule{Requests: 10, Tokens: 1000, Window: time.Hour}
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{upstreamKey},
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, "POST", srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"chat-model","messages":[]}`), "application/json")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	snap, ok := f.quotas.Snapshot(1)
+	if !ok {
+		t.Fatal("quota snapshot missing")
+	}
+	if snap.RequestsInWindow != 1 || snap.TokensInWindow != 7 {
+		t.Errorf("window = %d requests / %d tokens, want 1/7", snap.RequestsInWindow, snap.TokensInWindow)
+	}
+}
+
 func TestPaidRequestChargesTheBudget(t *testing.T) {
 	var calls atomic.Int64
 	money, err := currency.New("USD", nil)

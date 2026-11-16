@@ -117,7 +117,6 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 
 		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
 		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
-		s.quotas.Record(key.ID, 0)
 		s.recordLatency(provider.ID, time.Since(start))
 
 		if shape.Stream {

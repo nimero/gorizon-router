@@ -427,6 +427,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	if s.limits != nil {
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
+	s.quotas.Record(delivery.key.ID, prompt+completion)
 	s.logEvent(key, shape.Model, modality, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }
 
