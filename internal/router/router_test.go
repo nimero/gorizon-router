@@ -63,6 +63,7 @@ type fixtureOpts struct {
 	adminToken      string
 	admin           *adminauth.Auth
 	cookieSecure    bool
+	customBody      int64
 	db              *sql.DB
 }
 
@@ -110,6 +111,7 @@ func newFixture(o fixtureOpts) *fixture {
 			UpstreamTimeout:       o.upstreamTimeout,
 			UpstreamHeaderTimeout: o.headerTimeout,
 			StreamIdleTimeout:     o.streamIdle,
+			CustomBodyLimit:       o.customBody,
 			Responses:             o.responses,
 			Limits:                o.limits,
 			Budget:                o.budget,

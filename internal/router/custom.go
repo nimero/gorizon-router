@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,6 +13,15 @@ import (
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 )
+
+func hasDotSegment(path string) bool {
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "." || segment == ".." {
+			return true
+		}
+	}
+	return false
+}
 
 // handleCustom forwards a registered prefix to its provider with the client's
 // auth, limits and proxy rules applied, and the body streamed untouched.
@@ -32,6 +42,10 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+route.Prefix)
 		return
 	}
+	if hasDotSegment(suffix) {
+		writeError(w, http.StatusBadRequest, "invalid_path", "custom route paths must not contain dot segments")
+		return
+	}
 	provider, ok := s.cache.Provider(route.ProviderID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "route_not_found", "provider of the custom route is gone")
@@ -40,7 +54,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	upstreamKey, err := s.keys.Acquire(provider.ID)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, "custom:"+route.Prefix, "custom", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, "custom:"+route.Prefix, "chat", nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -50,6 +64,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		target += "?" + r.URL.RawQuery
 	}
 	ctx, cancel := context.WithCancel(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, s.customBody)
 	req, err := http.NewRequestWithContext(
 		proxy.WithRoute(ctx, routeFor(provider, upstreamKey)),
 		r.Method, target, r.Body,
@@ -74,11 +89,16 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	timer.Stop()
 	if err != nil {
 		cancel()
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "custom request body exceeds the limit")
+			return
+		}
 		if timedOut.Load() {
 			err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 		}
 		status := statusForError(err)
-		s.logEvent(key, "custom:"+route.Prefix, "custom", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, "custom:"+route.Prefix, "chat", nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -92,5 +112,5 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "custom:" + route.Prefix}}
 	_ = writeResponse(w, resp, nil)
-	s.logEvent(key, "custom:"+route.Prefix, "custom", fake, resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(key, "custom:"+route.Prefix, "chat", fake, resp.StatusCode, false, 0, 0, 0, "", start)
 }

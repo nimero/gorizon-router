@@ -42,6 +42,7 @@ const (
 	defaultUpstreamTimeout       = 5 * time.Minute
 	defaultUpstreamHeaderTimeout = 60 * time.Second
 	defaultStreamIdleTimeout     = 90 * time.Second
+	defaultCustomBodyLimit       = 512 << 20
 )
 
 // newUpstreamClient follows only same-origin redirects. A provider key in
@@ -74,6 +75,7 @@ type Deps struct {
 	UpstreamTimeout       time.Duration
 	UpstreamHeaderTimeout time.Duration
 	StreamIdleTimeout     time.Duration
+	CustomBodyLimit       int64
 	Responses             *responsecache.Cache
 	Limits                *ratelimit.Registry
 	Budget                *budget.Ledger
@@ -100,6 +102,7 @@ type Server struct {
 	upstream      time.Duration
 	headerTimeout time.Duration
 	streamIdle    time.Duration
+	customBody    int64
 	responses     *responsecache.Cache
 	limits        *ratelimit.Registry
 	budget        *budget.Ledger
@@ -149,6 +152,7 @@ func New(d Deps) http.Handler {
 		upstream:      d.UpstreamTimeout,
 		headerTimeout: d.UpstreamHeaderTimeout,
 		streamIdle:    d.StreamIdleTimeout,
+		customBody:    d.CustomBodyLimit,
 		responses:     d.Responses,
 		limits:        d.Limits,
 		budget:        d.Budget,
@@ -182,6 +186,9 @@ func New(d Deps) http.Handler {
 	}
 	if s.streamIdle <= 0 {
 		s.streamIdle = defaultStreamIdleTimeout
+	}
+	if s.customBody <= 0 {
+		s.customBody = defaultCustomBodyLimit
 	}
 
 	mux := chi.NewRouter()
