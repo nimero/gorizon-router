@@ -5,7 +5,10 @@ data
 *.db-wal
 *.db-shm
 *.log
+.agents
 .opencode
+AGENTS.md
+skills-lock.json
 docs
 landing_page.html
 internal/router/preview_test.go

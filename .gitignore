@@ -14,3 +14,7 @@ Thumbs.db
 landing_page.html
 docs/tz_ai_router.md
 docs/ui.md
+.agents/
+.opencode/
+AGENTS.md
+skills-lock.json
