@@ -120,6 +120,36 @@ func TestDeleteProxyGuardsStickyBindings(t *testing.T) {
 	}
 }
 
+func TestKillSwitchProviderCannotLoseItsPool(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+
+	poolID, err := store.CreateProxyPool(ctx, conn, store.ProxyPoolInput{Name: "pool", Strategy: "round_robin", CheckIntervalSec: 30})
+	if err != nil {
+		t.Fatalf("CreateProxyPool: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO providers (id, name, type, base_url, proxy_pool_id)
+		VALUES (1, 'p', 'openai', 'https://api.example', ?)
+	`, poolID); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE providers SET kill_switch = 1 WHERE id = 1`); err != nil {
+		t.Fatalf("enable kill switch: %v", err)
+	}
+
+	if _, err := conn.ExecContext(ctx, `DELETE FROM proxy_pools WHERE id = ?`, poolID); err == nil {
+		t.Fatal("deleting the pool left a kill-switch provider without a pool")
+	}
+	var linked *int64
+	if err := conn.QueryRowContext(ctx, `SELECT proxy_pool_id FROM providers WHERE id = 1`).Scan(&linked); err != nil {
+		t.Fatalf("read provider: %v", err)
+	}
+	if linked == nil || *linked != poolID {
+		t.Errorf("provider pool = %v, want %d", linked, poolID)
+	}
+}
+
 func TestDeleteProxyPoolGuardsStickyBindings(t *testing.T) {
 	conn := logDB(t)
 	ctx := context.Background()
