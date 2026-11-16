@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"gorizon-router/internal/customroute"
@@ -51,6 +52,55 @@ func TestCustomRoutePassesPayloadThrough(t *testing.T) {
 	}
 	if gotBody != `{"payload":"as-is"}` {
 		t.Errorf("body = %q, want the payload untouched", gotBody)
+	}
+}
+
+func TestCustomRouteHonorsAllowedModels(t *testing.T) {
+	var calls atomic.Int64
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/my-service", ProviderID: 1}})
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		keys:      []domain.ProviderKey{key(1, 1, "custom-key")},
+		client: domain.ClientKey{
+			ID: 1, Name: "restricted", KeyHash: hashKey(testClientKey),
+			AllowedModels: []string{"cheap-chat"},
+		},
+		routes: routes,
+	})
+	srv := f.server(t)
+
+	denied := f.request(t, "POST", srv.URL+"/custom/my-service/v1/chat/completions",
+		strings.NewReader(`{"model":"expensive-chat"}`), "application/json")
+	readBody(t, denied)
+	if denied.StatusCode != http.StatusForbidden {
+		t.Fatalf("restricted custom route = %d, want 403", denied.StatusCode)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("restricted custom route reached the upstream %d times", calls.Load())
+	}
+
+	grantedRoutes := customroute.NewRegistry()
+	grantedRoutes.Sync([]customroute.Route{{Prefix: "/custom/my-service", ProviderID: 1}})
+	granted := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		keys:      []domain.ProviderKey{key(1, 1, "custom-key")},
+		client: domain.ClientKey{
+			ID: 1, Name: "granted", KeyHash: hashKey(testClientKey),
+			AllowedModels: []string{"custom:/custom/my-service"},
+		},
+		routes: grantedRoutes,
+	})
+	grantedServer := granted.server(t)
+	allowed := granted.request(t, "POST", grantedServer.URL+"/custom/my-service/v1/run",
+		strings.NewReader(`{"payload":"x"}`), "application/json")
+	readBody(t, allowed)
+	if allowed.StatusCode != http.StatusOK {
+		t.Errorf("granted custom route = %d, want 200", allowed.StatusCode)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("granted custom route upstream calls = %d, want 1", calls.Load())
 	}
 }
 

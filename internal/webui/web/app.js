@@ -2508,10 +2508,24 @@
   let modelPickerSeq = 0
 
   async function loadModelCatalog() {
-    const [providersResult, combosResult] = await Promise.all([api('/admin/providers'), api('/admin/combos')])
+    const [providersResult, combosResult, settingsResult] = await Promise.all([
+      api('/admin/providers'), api('/admin/combos'), api('/admin/settings'),
+    ])
     if (!providersResult.ok) return { ok: false, result: providersResult }
     if (!combosResult.ok) return { ok: false, result: combosResult }
     const names = new Set()
+    if (settingsResult.ok) {
+      for (const setting of settingsResult.data.data || []) {
+        if (setting.Key !== 'custom_routes') continue
+        try {
+          for (const route of JSON.parse(setting.Value || '[]')) {
+            if (route && route.prefix) names.add('custom:' + route.prefix)
+          }
+        } catch {
+          // A corrupt custom_routes value simply contributes no choices.
+        }
+      }
+    }
     for (const provider of providersResult.data.data || []) {
       for (const model of provider.Models || []) {
         if (!model.Enabled) continue

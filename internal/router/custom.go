@@ -26,6 +26,12 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		writeError(w, http.StatusNotFound, "route_not_found", "custom route not found")
 		return
 	}
+	// A restricted key must be granted a custom route explicitly; otherwise
+	// arbitrary passthrough would bypass the model ACL.
+	if len(key.AllowedModels) > 0 && !key.AllowsModel("custom:"+route.Prefix) {
+		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+route.Prefix)
+		return
+	}
 	provider, ok := s.cache.Provider(route.ProviderID)
 	if !ok {
 		writeError(w, http.StatusNotFound, "route_not_found", "provider of the custom route is gone")
