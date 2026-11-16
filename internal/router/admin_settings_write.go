@@ -12,7 +12,7 @@ import (
 )
 
 func reservedSetting(key string) bool {
-	return key == "admin_password_hash" || key == "admin_jwt_secret"
+	return key == "admin_password_hash" || key == "admin_jwt_secret" || key == "admin_session_epoch"
 }
 
 func (s *Server) handleAdminSettingCreate(w http.ResponseWriter, r *http.Request) {

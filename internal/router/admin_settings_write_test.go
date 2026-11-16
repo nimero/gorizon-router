@@ -25,6 +25,9 @@ func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
 	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"admin_jwt_secret","value":"x"}`, cookie); status != http.StatusForbidden {
 		t.Errorf("reserved setting = %d, want 403", status)
 	}
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"admin_session_epoch","value":"0"}`, cookie); status != http.StatusForbidden {
+		t.Errorf("session epoch setting = %d, want 403", status)
+	}
 	if status, _ := adminJSONRequest(t, srv.URL, http.MethodDelete, "/admin/settings/cache_ttl_seconds", ``, cookie); status != http.StatusOK {
 		t.Errorf("delete setting = %d", status)
 	}
