@@ -43,8 +43,15 @@ func insertLog(t *testing.T, conn *sql.DB, createdAt time.Time, clientKeyID any,
 func insertCache(t *testing.T, conn *sql.DB, hash string, expiresAt time.Time) {
 	t.Helper()
 	if _, err := conn.Exec(`
-		INSERT INTO response_cache (hash, model, modality, response_blob, created_at, expires_at)
-		VALUES (?, 'm', 'chat', x'00', ?, ?)
+		INSERT INTO client_keys (id, name, key_hash, key_prefix)
+		VALUES (1, 'test', 'test-hash', 'sk-grzn-test')
+		ON CONFLICT (id) DO NOTHING
+	`); err != nil {
+		t.Fatalf("insert client key: %v", err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO response_cache (client_key_id, hash, model, modality, response_blob, created_at, expires_at)
+		VALUES (1, ?, 'm', 'chat', x'00', ?, ?)
 	`, hash, expiresAt.Add(-time.Hour).Unix(), expiresAt.Unix()); err != nil {
 		t.Fatalf("insert cache row: %v", err)
 	}

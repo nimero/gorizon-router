@@ -45,6 +45,7 @@ type fixtureOpts struct {
 	keys       []domain.ProviderKey
 	combos     []domain.Combo
 	client     domain.ClientKey
+	clients    []domain.ClientKey
 	proxies    *proxy.State
 	firstByte  time.Duration
 	responses  *responsecache.Cache
@@ -73,15 +74,19 @@ func newFixture(o fixtureOpts) *fixture {
 	if o.client.KeyHash == "" {
 		o.client = domain.ClientKey{ID: 1, Name: "app", KeyHash: hashKey(testClientKey)}
 	}
+	clients := o.clients
+	if len(clients) == 0 {
+		clients = []domain.ClientKey{o.client}
+	}
 	c := cache.New()
-	c.Replace(cache.NewSnapshot(o.models, []domain.ClientKey{o.client}, o.keys, o.providers, o.combos))
+	c.Replace(cache.NewSnapshot(o.models, clients, o.keys, o.providers, o.combos))
 
 	keys := keypool.NewRegistry(time.Now)
 	keys.Sync(o.providers, o.keys)
 	quotas := quota.NewRegistry(time.Now)
 	quotas.Sync(o.keys)
 	if o.limits != nil {
-		o.limits.Sync([]domain.ClientKey{o.client})
+		o.limits.Sync(clients)
 	}
 
 	return &fixture{
@@ -117,11 +122,16 @@ func (f *fixture) server(t *testing.T) *httptest.Server {
 
 func (f *fixture) request(t *testing.T, method, url string, body io.Reader, contentType string) *http.Response {
 	t.Helper()
+	return f.requestWithKey(t, testClientKey, method, url, body, contentType)
+}
+
+func (f *fixture) requestWithKey(t *testing.T, rawKey, method, url string, body io.Reader, contentType string) *http.Response {
+	t.Helper()
 	req, err := http.NewRequest(method, url, body)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+testClientKey)
+	req.Header.Set("Authorization", "Bearer "+rawKey)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

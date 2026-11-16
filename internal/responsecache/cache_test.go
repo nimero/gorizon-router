@@ -3,6 +3,7 @@ package responsecache_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -20,6 +21,14 @@ func testDB(t *testing.T) *sql.DB {
 	t.Cleanup(func() { conn.Close() })
 	if err := db.Migrate(context.Background(), conn); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	for _, id := range []int64{1, 2} {
+		if _, err := conn.Exec(`
+			INSERT INTO client_keys (id, name, key_hash, key_prefix)
+			VALUES (?, ?, ?, ?)
+		`, id, "test", fmt.Sprintf("hash-%d", id), "sk-grzn-test"); err != nil {
+			t.Fatalf("insert client key %d: %v", id, err)
+		}
 	}
 	return conn
 }
@@ -167,6 +176,64 @@ func TestHashIgnoresStreamFlag(t *testing.T) {
 	}
 }
 
+func TestEntriesAreScopedToClientKey(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })
+	ctx := context.Background()
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "shared-hash", Model: "m", Modality: "chat", Body: []byte("owner-one"),
+	}); err != nil {
+		t.Fatalf("Store(1): %v", err)
+	}
+	if entry, ok, err := cache.Lookup(ctx, 2, "shared-hash"); err != nil || ok {
+		t.Fatalf("key 2 read key 1's entry: ok=%v entry=%+v err=%v", ok, entry, err)
+	}
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 2, Hash: "shared-hash", Model: "m", Modality: "chat", Body: []byte("owner-two"),
+	}); err != nil {
+		t.Fatalf("Store(2): %v", err)
+	}
+
+	one, ok, err := cache.Lookup(ctx, 1, "shared-hash")
+	if err != nil || !ok || string(one.Body) != "owner-one" {
+		t.Fatalf("key 1 entry = %+v, ok=%v, err=%v", one, ok, err)
+	}
+	two, ok, err := cache.Lookup(ctx, 2, "shared-hash")
+	if err != nil || !ok || string(two.Body) != "owner-two" {
+		t.Fatalf("key 2 entry = %+v, ok=%v, err=%v", two, ok, err)
+	}
+}
+
+func TestStoreRequiresClientKey(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })
+
+	err := cache.Store(context.Background(), responsecache.Entry{Hash: "h", Model: "m", Body: []byte("x")})
+	if err == nil {
+		t.Fatal("Store accepted an entry without a client key id")
+	}
+}
+
+func TestDeletingClientKeyDropsItsCache(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })
+	ctx := context.Background()
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h", Model: "m", Modality: "chat", Body: []byte("x"),
+	}); err != nil {
+		t.Fatalf("Store: %v", err)
+	}
+	if _, err := conn.Exec(`DELETE FROM client_keys WHERE id = 1`); err != nil {
+		t.Fatalf("delete client key: %v", err)
+	}
+	if _, ok, err := cache.Lookup(ctx, 1, "h"); err != nil || ok {
+		t.Errorf("deleted key's cache entry survived: ok=%v err=%v", ok, err)
+	}
+}
+
 func TestStoreAndLookupRoundTrip(t *testing.T) {
 	conn := testDB(t)
 	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })
@@ -174,12 +241,12 @@ func TestStoreAndLookupRoundTrip(t *testing.T) {
 
 	body := []byte(`{"id":"chatcmpl-1"}`)
 	if err := cache.Store(ctx, responsecache.Entry{
-		Hash: "hash-1", Model: "m", Modality: "chat", Body: body, PromptTokens: 5, CompletionTokens: 7,
+		ClientKeyID: 1, Hash: "hash-1", Model: "m", Modality: "chat", Body: body, PromptTokens: 5, CompletionTokens: 7,
 	}); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
 
-	entry, ok, err := cache.Lookup(ctx, "hash-1")
+	entry, ok, err := cache.Lookup(ctx, 1, "hash-1")
 	if err != nil || !ok {
 		t.Fatalf("Lookup = %v, %v", ok, err)
 	}
@@ -188,7 +255,7 @@ func TestStoreAndLookupRoundTrip(t *testing.T) {
 	}
 
 	var hits int64
-	if err := conn.QueryRow(`SELECT hit_count FROM response_cache WHERE hash = 'hash-1'`).Scan(&hits); err != nil {
+	if err := conn.QueryRow(`SELECT hit_count FROM response_cache WHERE client_key_id = 1 AND hash = 'hash-1'`).Scan(&hits); err != nil {
 		t.Fatalf("hit_count: %v", err)
 	}
 	if hits != 1 {
@@ -202,12 +269,12 @@ func TestExpiredEntryIsAMiss(t *testing.T) {
 	ctx := context.Background()
 
 	if err := cache.Store(ctx, responsecache.Entry{
-		Hash: "hash-exp", Model: "m", Modality: "chat", Body: []byte("x"),
+		ClientKeyID: 1, Hash: "hash-exp", Model: "m", Modality: "chat", Body: []byte("x"),
 		ExpiresAt: now.Add(-time.Second),
 	}); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
-	if _, ok, err := cache.Lookup(ctx, "hash-exp"); err != nil || ok {
+	if _, ok, err := cache.Lookup(ctx, 1, "hash-exp"); err != nil || ok {
 		t.Errorf("expired lookup ok=%v err=%v, want a miss", ok, err)
 	}
 }
@@ -218,17 +285,17 @@ func TestStoreRefreshesAnExistingEntry(t *testing.T) {
 	cache := responsecache.New(conn, time.Hour, func() time.Time { return current })
 	ctx := context.Background()
 
-	cache.Store(ctx, responsecache.Entry{Hash: "h", Model: "m", Modality: "chat", Body: []byte("old")})
-	cache.Lookup(ctx, "h")
+	cache.Store(ctx, responsecache.Entry{ClientKeyID: 1, Hash: "h", Model: "m", Modality: "chat", Body: []byte("old")})
+	cache.Lookup(ctx, 1, "h")
 	current = current.Add(30 * time.Minute)
-	cache.Store(ctx, responsecache.Entry{Hash: "h", Model: "m", Modality: "chat", Body: []byte("new")})
+	cache.Store(ctx, responsecache.Entry{ClientKeyID: 1, Hash: "h", Model: "m", Modality: "chat", Body: []byte("new")})
 
-	entry, ok, _ := cache.Lookup(ctx, "h")
+	entry, ok, _ := cache.Lookup(ctx, 1, "h")
 	if !ok || string(entry.Body) != "new" {
 		t.Errorf("entry = %+v, want the refreshed body", entry)
 	}
 	var hits int64
-	conn.QueryRow(`SELECT hit_count FROM response_cache WHERE hash = 'h'`).Scan(&hits)
+	conn.QueryRow(`SELECT hit_count FROM response_cache WHERE client_key_id = 1 AND hash = 'h'`).Scan(&hits)
 	if hits != 2 {
 		t.Errorf("hit_count = %d, want 2 preserved across refresh", hits)
 	}

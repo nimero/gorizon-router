@@ -15,8 +15,9 @@ import (
 	"time"
 )
 
-// Entry is one cached response.
+// Entry is one cached response owned by a single client key.
 type Entry struct {
+	ClientKeyID      int64
 	Hash             string
 	Model            string
 	Modality         string
@@ -75,8 +76,8 @@ func Hash(path string, body []byte) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Lookup returns an unexpired entry and counts the hit.
-func (c *Cache) Lookup(ctx context.Context, hash string) (Entry, bool, error) {
+// Lookup returns an unexpired entry owned by clientKeyID and counts the hit.
+func (c *Cache) Lookup(ctx context.Context, clientKeyID int64, hash string) (Entry, bool, error) {
 	var (
 		entry     Entry
 		expiresAt int64
@@ -84,17 +85,21 @@ func (c *Cache) Lookup(ctx context.Context, hash string) (Entry, bool, error) {
 	err := c.db.QueryRowContext(ctx, `
 		SELECT model, modality, content_type, response_blob, prompt_tokens, completion_tokens, expires_at
 		FROM response_cache
-		WHERE hash = ? AND expires_at > ?
-	`, hash, c.now().Unix()).Scan(&entry.Model, &entry.Modality, &entry.ContentType, &entry.Body, &entry.PromptTokens, &entry.CompletionTokens, &expiresAt)
+		WHERE client_key_id = ? AND hash = ? AND expires_at > ?
+	`, clientKeyID, hash, c.now().Unix()).Scan(&entry.Model, &entry.Modality, &entry.ContentType, &entry.Body, &entry.PromptTokens, &entry.CompletionTokens, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, false, nil
 	}
 	if err != nil {
 		return Entry{}, false, fmt.Errorf("responsecache: lookup: %w", err)
 	}
+	entry.ClientKeyID = clientKeyID
 	entry.Hash = hash
 	entry.ExpiresAt = time.Unix(expiresAt, 0).UTC()
-	if _, err := c.db.ExecContext(ctx, `UPDATE response_cache SET hit_count = hit_count + 1 WHERE hash = ?`, hash); err != nil {
+	if _, err := c.db.ExecContext(ctx, `
+		UPDATE response_cache SET hit_count = hit_count + 1
+		WHERE client_key_id = ? AND hash = ?
+	`, clientKeyID, hash); err != nil {
 		return Entry{}, false, fmt.Errorf("responsecache: count hit: %w", err)
 	}
 	return entry, true, nil
@@ -102,6 +107,9 @@ func (c *Cache) Lookup(ctx context.Context, hash string) (Entry, bool, error) {
 
 // Store writes or refreshes an entry. The TTL starts now.
 func (c *Cache) Store(ctx context.Context, entry Entry) error {
+	if entry.ClientKeyID <= 0 {
+		return errors.New("responsecache: store: client key id is required")
+	}
 	if entry.ExpiresAt.IsZero() {
 		entry.ExpiresAt = c.now().Add(c.ttl)
 	}
@@ -110,10 +118,10 @@ func (c *Cache) Store(ctx context.Context, entry Entry) error {
 	}
 	_, err := c.db.ExecContext(ctx, `
 		INSERT INTO response_cache (
-			hash, model, modality, content_type, response_blob, prompt_tokens, completion_tokens,
+			client_key_id, hash, model, modality, content_type, response_blob, prompt_tokens, completion_tokens,
 			created_at, expires_at, hit_count
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-		ON CONFLICT (hash) DO UPDATE SET
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+		ON CONFLICT (client_key_id, hash) DO UPDATE SET
 			model = excluded.model,
 			modality = excluded.modality,
 			content_type = excluded.content_type,
@@ -122,7 +130,7 @@ func (c *Cache) Store(ctx context.Context, entry Entry) error {
 			completion_tokens = excluded.completion_tokens,
 			created_at = excluded.created_at,
 			expires_at = excluded.expires_at
-	`, entry.Hash, entry.Model, entry.Modality, entry.ContentType, entry.Body, entry.PromptTokens, entry.CompletionTokens,
+	`, entry.ClientKeyID, entry.Hash, entry.Model, entry.Modality, entry.ContentType, entry.Body, entry.PromptTokens, entry.CompletionTokens,
 		c.now().Unix(), entry.ExpiresAt.Unix())
 	if err != nil {
 		return fmt.Errorf("responsecache: store: %w", err)

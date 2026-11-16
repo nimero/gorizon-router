@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 	"gorizon-router/internal/responsecache"
 )
 
-func testResponses(t *testing.T) *responsecache.Cache {
+func testResponses(t *testing.T, clientKeyIDs ...int64) *responsecache.Cache {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "cache.db"))
 	if err != nil {
@@ -26,6 +27,17 @@ func testResponses(t *testing.T) *responsecache.Cache {
 	t.Cleanup(func() { conn.Close() })
 	if err := db.Migrate(context.Background(), conn); err != nil {
 		t.Fatalf("migrate cache db: %v", err)
+	}
+	if len(clientKeyIDs) == 0 {
+		clientKeyIDs = []int64{1}
+	}
+	for _, id := range clientKeyIDs {
+		if _, err := conn.Exec(`
+			INSERT INTO client_keys (id, name, key_hash, key_prefix)
+			VALUES (?, ?, ?, ?)
+		`, id, "test", fmt.Sprintf("hash-%d", id), "sk-grzn-test"); err != nil {
+			t.Fatalf("insert client key %d: %v", id, err)
+		}
 	}
 	return responsecache.New(conn, time.Hour, time.Now)
 }
@@ -187,6 +199,64 @@ func TestStreamingReplaysCachedResponseAsSSE(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Errorf("upstream calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestResponseCacheIsScopedToClientKey(t *testing.T) {
+	var calls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"resp-%d","usage":{"prompt_tokens":1,"completion_tokens":1}}`, n)
+	}))
+	t.Cleanup(upstream.Close)
+
+	const (
+		keyA = "sk-grzn-client-a"
+		keyB = "sk-grzn-client-b"
+	)
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		clients: []domain.ClientKey{
+			{ID: 1, Name: "a", KeyHash: hashKey(keyA)},
+			{ID: 2, Name: "b", KeyHash: hashKey(keyB)},
+		},
+		responses: testResponses(t, 1, 2),
+	})
+	srv := f.server(t)
+
+	body := `{"model":"chat-model","temperature":0,"messages":[{"role":"user","content":"hi"}]}`
+	send := func(rawKey string) (*http.Response, string) {
+		t.Helper()
+		resp := f.requestWithKey(t, rawKey, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
+		return resp, readBody(t, resp)
+	}
+
+	first, firstBody := send(keyA)
+	if first.Header.Get("X-Gorizon-Cache") == "hit" {
+		t.Fatalf("first request for key A was already a hit")
+	}
+	second, secondBody := send(keyA)
+	if second.Header.Get("X-Gorizon-Cache") != "hit" || secondBody != firstBody {
+		t.Fatalf("key A did not replay its own entry: hit=%q body=%q", second.Header.Get("X-Gorizon-Cache"), secondBody)
+	}
+
+	other, otherBody := send(keyB)
+	if other.Header.Get("X-Gorizon-Cache") == "hit" {
+		t.Fatalf("key B read key A's cache entry")
+	}
+	if otherBody == firstBody {
+		t.Fatalf("key B received key A's cached body")
+	}
+	if calls.Load() != 2 {
+		t.Errorf("upstream calls = %d, want 2 (one per client key)", calls.Load())
+	}
+
+	again, againBody := send(keyA)
+	if again.Header.Get("X-Gorizon-Cache") != "hit" || againBody != firstBody {
+		t.Errorf("key B's request overwrote key A's entry: hit=%q body=%q", again.Header.Get("X-Gorizon-Cache"), againBody)
 	}
 }
 

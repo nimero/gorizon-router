@@ -81,6 +81,7 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	}
 	if encoding == "" {
 		_ = s.responses.Store(r.Context(), responsecache.Entry{
+			ClientKeyID:      keyID,
 			Hash:             hash,
 			Model:            model,
 			Modality:         modality,

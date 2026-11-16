@@ -348,7 +348,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	if cacheable {
 		if computed, err := responsecache.Hash(r.URL.Path, shape.Raw); err == nil {
 			hash = computed
-			if entry, hit, err := s.responses.Lookup(r.Context(), hash); err == nil && hit {
+			if entry, hit, err := s.responses.Lookup(r.Context(), key.ID, hash); err == nil && hit {
 				writeCached(w, shape.Stream, entry)
 				s.logEvent(key, shape.Model, modality, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
 				return

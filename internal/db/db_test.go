@@ -100,6 +100,11 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	conn := testConn(t)
 
 	ctx := context.Background()
+	var before int
+	if err := conn.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM schema_migrations`).Scan(&before); err != nil {
+		t.Fatalf("count migrations: %v", err)
+	}
 	if err := db.Migrate(ctx, conn); err != nil {
 		t.Fatalf("second migrate: %v", err)
 	}
@@ -112,8 +117,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		`SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatalf("count migrations: %v", err)
 	}
-	if applied != 5 {
-		t.Errorf("applied migrations = %d, want 5", applied)
+	if applied != before {
+		t.Errorf("applied migrations = %d, want %d after re-running", applied, before)
 	}
 }
 
