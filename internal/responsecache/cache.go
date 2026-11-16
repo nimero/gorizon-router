@@ -3,6 +3,7 @@
 package responsecache
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 )
 
@@ -43,23 +45,29 @@ func New(db *sql.DB, ttl time.Duration, now func() time.Time) *Cache {
 	return &Cache{db: db, ttl: ttl, now: now}
 }
 
-// Hash builds the cache key from the endpoint path and the normalized body:
-// JSON objects are canonicalized recursively, so field order and whitespace
-// do not matter, while unknown top-level fields are ignored.
+// Hash builds the cache key from the endpoint path and the full normalized
+// body: JSON is canonicalized recursively, so field order and whitespace do
+// not matter, but every field that can affect the response stays in the key.
 func Hash(path string, body []byte) (string, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var payload any
+	if err := dec.Decode(&payload); err != nil {
 		return "", fmt.Errorf("responsecache: normalize body: %w", err)
 	}
-	keep := make(map[string]any)
-	for _, field := range []string{
-		"model", "messages", "temperature", "tools", "input", "text", "voice", "format", "response_format",
-	} {
-		if v, ok := payload[field]; ok {
-			keep[field] = v
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return "", errors.New("responsecache: normalize body: trailing JSON value")
 		}
+		return "", fmt.Errorf("responsecache: normalize body: %w", err)
 	}
-	canonical, err := json.Marshal(keep)
+	// stream only selects the replay framing; the cached body is the same
+	// non-stream response either way.
+	if object, ok := payload.(map[string]any); ok {
+		delete(object, "stream")
+	}
+	canonical, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("responsecache: canonicalize body: %w", err)
 	}

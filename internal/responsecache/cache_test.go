@@ -59,6 +59,114 @@ func TestHashSeparatesEndpointsModelsAndPayloads(t *testing.T) {
 	}
 }
 
+func TestHashSeparatesResponseAffectingFields(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		a    string
+		b    string
+	}{
+		{
+			name: "rerank query",
+			path: "/v1/rerank",
+			a:    `{"model":"m","query":"first","documents":["doc"]}`,
+			b:    `{"model":"m","query":"second","documents":["doc"]}`,
+		},
+		{
+			name: "rerank documents",
+			path: "/v1/rerank",
+			a:    `{"model":"m","query":"q","documents":["doc a"]}`,
+			b:    `{"model":"m","query":"q","documents":["doc b"]}`,
+		},
+		{
+			name: "completions prompt",
+			path: "/v1/completions",
+			a:    `{"model":"m","prompt":"first","max_tokens":16}`,
+			b:    `{"model":"m","prompt":"second","max_tokens":16}`,
+		},
+		{
+			name: "messages system",
+			path: "/v1/messages",
+			a:    `{"model":"m","system":"first","messages":[]}`,
+			b:    `{"model":"m","system":"second","messages":[]}`,
+		},
+		{
+			name: "messages max_tokens",
+			path: "/v1/messages",
+			a:    `{"model":"m","max_tokens":16,"messages":[]}`,
+			b:    `{"model":"m","max_tokens":32,"messages":[]}`,
+		},
+		{
+			name: "embeddings dimensions",
+			path: "/v1/embeddings",
+			a:    `{"model":"m","input":"x","dimensions":256}`,
+			b:    `{"model":"m","input":"x","dimensions":1024}`,
+		},
+		{
+			name: "images size",
+			path: "/v1/images/generations",
+			a:    `{"model":"m","prompt":"x","size":"512x512"}`,
+			b:    `{"model":"m","prompt":"x","size":"1024x1024"}`,
+		},
+		{
+			name: "chat seed",
+			path: "/v1/chat/completions",
+			a:    `{"model":"m","temperature":0,"seed":1,"messages":[]}`,
+			b:    `{"model":"m","temperature":0,"seed":2,"messages":[]}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			hashA, err := responsecache.Hash(tc.path, []byte(tc.a))
+			if err != nil {
+				t.Fatalf("Hash(a): %v", err)
+			}
+			hashB, err := responsecache.Hash(tc.path, []byte(tc.b))
+			if err != nil {
+				t.Fatalf("Hash(b): %v", err)
+			}
+			if hashA == hashB {
+				t.Errorf("different %s values produced the same cache key", tc.name)
+			}
+		})
+	}
+}
+
+func TestHashKeepsIntegerPrecision(t *testing.T) {
+	a := []byte(`{"model":"m","seed":9007199254740992}`)
+	b := []byte(`{"model":"m","seed":9007199254740993}`)
+
+	hashA, err := responsecache.Hash("/v1/chat/completions", a)
+	if err != nil {
+		t.Fatalf("Hash(a): %v", err)
+	}
+	hashB, err := responsecache.Hash("/v1/chat/completions", b)
+	if err != nil {
+		t.Fatalf("Hash(b): %v", err)
+	}
+	if hashA == hashB {
+		t.Error("large integers collapsed through float64 conversion")
+	}
+}
+
+func TestHashIgnoresStreamFlag(t *testing.T) {
+	plain := []byte(`{"model":"m","temperature":0,"messages":[]}`)
+	streaming := []byte(`{"model":"m","temperature":0,"messages":[],"stream":true}`)
+
+	hashPlain, err := responsecache.Hash("/v1/chat/completions", plain)
+	if err != nil {
+		t.Fatalf("Hash(plain): %v", err)
+	}
+	hashStream, err := responsecache.Hash("/v1/chat/completions", streaming)
+	if err != nil {
+		t.Fatalf("Hash(stream): %v", err)
+	}
+	if hashPlain != hashStream {
+		t.Error("stream flag changed the cache key for the same response body")
+	}
+}
+
 func TestStoreAndLookupRoundTrip(t *testing.T) {
 	conn := testDB(t)
 	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })

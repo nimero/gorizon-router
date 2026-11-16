@@ -190,6 +190,30 @@ func TestStreamingReplaysCachedResponseAsSSE(t *testing.T) {
 	}
 }
 
+func TestRerankCacheSeparatesDifferentQueries(t *testing.T) {
+	var calls atomic.Int64
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		models:    []domain.Model{model(1, 1, "rerank-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		responses: testResponses(t),
+	})
+	srv := f.server(t)
+
+	first := `{"model":"rerank-model","query":"first","documents":["doc a"]}`
+	second := `{"model":"rerank-model","query":"second","documents":["doc b"]}`
+	for _, body := range []string{first, second} {
+		resp := f.request(t, "POST", srv.URL+"/v1/rerank", strings.NewReader(body), "application/json")
+		readBody(t, resp)
+		if resp.Header.Get("X-Gorizon-Cache") == "hit" {
+			t.Fatalf("different rerank bodies shared a cache entry")
+		}
+	}
+	if calls.Load() != 2 {
+		t.Errorf("upstream calls = %d, want 2", calls.Load())
+	}
+}
+
 func TestEmbeddingsCacheWithoutOptIn(t *testing.T) {
 	var calls atomic.Int64
 	f := newFixture(fixtureOpts{
