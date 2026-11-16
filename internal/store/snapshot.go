@@ -197,7 +197,7 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_hash, key_prefix, allowed_models_json,
-		       rpm_limit, tpm_limit, budget_limit, budget_used, reset_period,
+		       rpm_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
 		       cache_enabled, compression_config_json
 		FROM client_keys
 		WHERE is_active = 1
@@ -212,14 +212,18 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 		var (
 			k               domain.ClientKey
 			allowedJSON     sql.NullString
+			budgetWindow    int64
 			resetPeriod     string
 			cacheEnabled    int
 			compressionJSON sql.NullString
 		)
 		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON,
-			&k.RPMLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &resetPeriod,
+			&k.RPMLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &budgetWindow, &resetPeriod,
 			&cacheEnabled, &compressionJSON); err != nil {
 			return nil, fmt.Errorf("store: scan client key: %w", err)
+		}
+		if budgetWindow > 0 {
+			k.BudgetWindowStart = time.Unix(budgetWindow, 0).UTC()
 		}
 		period, err := domain.ParseResetPeriod(resetPeriod)
 		if err != nil {

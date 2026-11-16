@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/compress"
 	"gorizon-router/internal/currency"
@@ -75,6 +76,7 @@ type Deps struct {
 	StreamIdleTimeout     time.Duration
 	Responses             *responsecache.Cache
 	Limits                *ratelimit.Registry
+	Budget                *budget.Ledger
 	Logs                  *requestlog.Writer
 	Money                 *currency.Converter
 	Video                 *videotask.Store
@@ -99,6 +101,7 @@ type Server struct {
 	streamIdle    time.Duration
 	responses     *responsecache.Cache
 	limits        *ratelimit.Registry
+	budget        *budget.Ledger
 	logs          *requestlog.Writer
 	money         *currency.Converter
 	video         *videotask.Store
@@ -146,6 +149,7 @@ func New(d Deps) http.Handler {
 		streamIdle:    d.StreamIdleTimeout,
 		responses:     d.Responses,
 		limits:        d.Limits,
+		budget:        d.Budget,
 		logs:          d.Logs,
 		money:         d.Money,
 		video:         d.Video,
@@ -258,6 +262,9 @@ func (s *Server) reload(ctx context.Context) error {
 	if s.limits != nil {
 		s.limits.Sync(cfg.ClientKeys)
 	}
+	if s.budget != nil {
+		s.budget.Sync(cfg.ClientKeys)
+	}
 	if s.routes != nil {
 		routes, err := store.LoadCustomRoutes(ctx, s.db)
 		if err != nil {
@@ -286,7 +293,7 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
 			return
 		}
-		if key.BudgetExhausted() {
+		if key.BudgetExhausted() || (s.budget != nil && key.BudgetLimit > 0 && s.budget.Used(key.ID) >= key.BudgetLimit) {
 			writeError(w, http.StatusPaymentRequired, "budget_exhausted", "client key budget exhausted")
 			return
 		}

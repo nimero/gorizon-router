@@ -27,6 +27,7 @@ var migrations = []migration{
 	{version: 6, name: "0006_response_cache_client_key.sql"},
 	{version: 7, name: "0007_response_cache_budget.sql"},
 	{version: 8, name: "0008_video_tasks_lifecycle.sql"},
+	{version: 9, name: "0009_client_key_budget_window.sql"},
 }
 
 // Migrate applies pending migrations, each in its own transaction. Applied

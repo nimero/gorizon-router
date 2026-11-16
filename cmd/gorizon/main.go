@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
@@ -88,6 +89,8 @@ func run() error {
 	quotas.Restore(quotaStates)
 	limits := ratelimit.NewRegistry(time.Now)
 	limits.Sync(hotConfig.ClientKeys)
+	budgets := budget.New(time.Now)
+	budgets.Sync(hotConfig.ClientKeys)
 
 	proxyConfigs, err := store.LoadProxyState(signalCtx, conn)
 	if err != nil {
@@ -128,6 +131,7 @@ func run() error {
 		Now:       time.Now,
 		Responses: responses,
 		Limits:    limits,
+		Budget:    budgets,
 		Logs:      writer,
 		Money:     money,
 		Video:     video,
@@ -148,7 +152,7 @@ func run() error {
 		}()
 	}
 	start(writer.Run)
-	start(runtimepersist.NewWriter(conn, keys, quotas, 0).Run)
+	start(runtimepersist.NewWriter(conn, keys, quotas, budgets, 0).Run)
 	start(retention.NewWorker(conn, time.Hour).Run)
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 

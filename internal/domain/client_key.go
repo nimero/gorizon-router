@@ -1,21 +1,24 @@
 package domain
 
+import "time"
+
 // ClientKey is a virtual sk-grzn-... key issued to a Gorizon client. The raw
 // key text never reaches this struct: KeyHash is a SHA-256 hex digest used
 // for lookup, KeyPrefix is a short display form for logs and UI.
 type ClientKey struct {
-	ID            int64
-	Name          string
-	KeyHash       string
-	KeyPrefix     string
-	AllowedModels []string // empty means every model is allowed
-	RPMLimit      int64    // 0 means unlimited
-	TPMLimit      int64    // 0 means unlimited
-	BudgetLimit   float64  // 0 means unlimited, in base currency
-	BudgetUsed    float64
-	ResetPeriod   ResetPeriod
-	CacheEnabled  bool
-	Compression   CompressionConfig
+	ID                int64
+	Name              string
+	KeyHash           string
+	KeyPrefix         string
+	AllowedModels     []string // empty means every model is allowed
+	RPMLimit          int64    // 0 means unlimited
+	TPMLimit          int64    // 0 means unlimited
+	BudgetLimit       float64  // 0 means unlimited, in base currency
+	BudgetUsed        float64
+	BudgetWindowStart time.Time
+	ResetPeriod       ResetPeriod
+	CacheEnabled      bool
+	Compression       CompressionConfig
 }
 
 // AllowsModel reports whether the key may call the model or combo publicID.

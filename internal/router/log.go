@@ -33,6 +33,9 @@ func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *d
 		event.TTFTms = d.ttft.Milliseconds()
 		event.Cost = s.cost(d.model, prompt, completion)
 	}
+	if s.budget != nil && event.Cost > 0 {
+		s.budget.Add(key.ID, event.Cost)
+	}
 	if s.live != nil {
 		s.live.Publish(event)
 	}

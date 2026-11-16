@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
@@ -53,6 +54,7 @@ type fixtureOpts struct {
 	streamIdle      time.Duration
 	responses       *responsecache.Cache
 	limits          *ratelimit.Registry
+	budget          *budget.Ledger
 	logs            *requestlog.Writer
 	money           *currency.Converter
 	video           *videotask.Store
@@ -92,6 +94,10 @@ func newFixture(o fixtureOpts) *fixture {
 	if o.limits != nil {
 		o.limits.Sync(clients)
 	}
+	if o.budget == nil {
+		o.budget = budget.New(time.Now)
+		o.budget.Sync(clients)
+	}
 
 	return &fixture{
 		handler: router.New(router.Deps{
@@ -105,6 +111,7 @@ func newFixture(o fixtureOpts) *fixture {
 			StreamIdleTimeout:     o.streamIdle,
 			Responses:             o.responses,
 			Limits:                o.limits,
+			Budget:                o.budget,
 			Logs:                  o.logs,
 			Money:                 o.money,
 			Video:                 o.video,

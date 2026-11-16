@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/quota"
 )
@@ -21,6 +22,11 @@ type keyRecord struct {
 	status   string
 	cooldown int64
 	lastUsed int64
+}
+
+type budgetRecord struct {
+	used  float64
+	start int64
 }
 
 type quotaRecord struct {
@@ -39,27 +45,31 @@ type quotaRecord struct {
 
 // Writer periodically persists key lifecycle and quota state.
 type Writer struct {
-	conn      *sql.DB
-	keys      *keypool.Registry
-	quotas    *quota.Registry
-	interval  time.Duration
-	mu        sync.Mutex
-	lastKeys  map[int64]keyRecord
-	lastQuota map[int64]string
+	conn       *sql.DB
+	keys       *keypool.Registry
+	quotas     *quota.Registry
+	budgets    *budget.Ledger
+	interval   time.Duration
+	mu         sync.Mutex
+	lastKeys   map[int64]keyRecord
+	lastQuota  map[int64]string
+	lastBudget map[int64]budgetRecord
 }
 
 // NewWriter builds a runtime-state writer. The first flush persists every key.
-func NewWriter(conn *sql.DB, keys *keypool.Registry, quotas *quota.Registry, interval time.Duration) *Writer {
+func NewWriter(conn *sql.DB, keys *keypool.Registry, quotas *quota.Registry, budgets *budget.Ledger, interval time.Duration) *Writer {
 	if interval <= 0 {
 		interval = DefaultInterval
 	}
 	return &Writer{
-		conn:      conn,
-		keys:      keys,
-		quotas:    quotas,
-		interval:  interval,
-		lastKeys:  map[int64]keyRecord{},
-		lastQuota: map[int64]string{},
+		conn:       conn,
+		keys:       keys,
+		quotas:     quotas,
+		budgets:    budgets,
+		interval:   interval,
+		lastKeys:   map[int64]keyRecord{},
+		lastQuota:  map[int64]string{},
+		lastBudget: map[int64]budgetRecord{},
 	}
 }
 
@@ -112,6 +122,15 @@ func (w *Writer) Flush(ctx context.Context) error {
 			quotaRecords[snapshot.KeyID] = raw
 		}
 	}
+	budgetRecords := map[int64]budgetRecord{}
+	if w.budgets != nil {
+		for _, snapshot := range w.budgets.Snapshots() {
+			budgetRecords[snapshot.KeyID] = budgetRecord{
+				used:  snapshot.Used,
+				start: unixOrZero(snapshot.WindowStart),
+			}
+		}
+	}
 
 	tx, err := w.conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -149,6 +168,20 @@ func (w *Writer) Flush(ctx context.Context) error {
 			return err
 		}
 	}
+
+	budgetStmt, err := tx.PrepareContext(ctx, `UPDATE client_keys SET budget_used = ?, budget_window_start = ? WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer budgetStmt.Close()
+	for keyID, record := range budgetRecords {
+		if previous, ok := w.lastBudget[keyID]; ok && previous == record {
+			continue
+		}
+		if _, err := budgetStmt.ExecContext(ctx, record.used, record.start, keyID); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -157,6 +190,9 @@ func (w *Writer) Flush(ctx context.Context) error {
 	}
 	for keyID, raw := range quotaRecords {
 		w.lastQuota[keyID] = raw
+	}
+	for keyID, record := range budgetRecords {
+		w.lastBudget[keyID] = record
 	}
 	return nil
 }

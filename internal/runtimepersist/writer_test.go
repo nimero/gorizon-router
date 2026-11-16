@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gorizon-router/internal/budget"
 	"gorizon-router/internal/db"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
@@ -33,6 +34,10 @@ func TestFlushPersistsKeyAndQuotaState(t *testing.T) {
 		VALUES (1, 1, 'primary', 'sk', '{"requests":10,"tokens":1000,"window":"5h"}')`); err != nil {
 		t.Fatalf("seed key: %v", err)
 	}
+	if _, err := conn.Exec(`INSERT INTO client_keys (id, name, key_hash, key_prefix, budget_limit, budget_used)
+		VALUES (1, 'app', 'hash', 'sk-grzn-test', 10, 1)`); err != nil {
+		t.Fatalf("seed client key: %v", err)
+	}
 
 	provider := domain.Provider{ID: 1, Name: "openai", Type: "openai", BaseURL: "https://api.openai.com", KeyRotation: domain.RotationRoundRobin}
 	providerKey := domain.ProviderKey{
@@ -52,7 +57,12 @@ func TestFlushPersistsKeyAndQuotaState(t *testing.T) {
 	balance := 12.5
 	quotas.Observe(1, quota.Observation{Balance: &balance, Currency: "USD", At: time.Now()})
 
-	writer := runtimepersist.NewWriter(conn, keys, quotas, time.Hour)
+	windowStart := time.Unix(1_700_000_000, 0).UTC()
+	budgets := budget.New(time.Now)
+	budgets.Sync([]domain.ClientKey{{ID: 1, BudgetLimit: 10, BudgetUsed: 1, ResetPeriod: domain.ResetNever, BudgetWindowStart: windowStart}})
+	budgets.Add(1, 2.5)
+
+	writer := runtimepersist.NewWriter(conn, keys, quotas, budgets, time.Hour)
 	if err := writer.Flush(ctx); err != nil {
 		t.Fatalf("Flush: %v", err)
 	}
@@ -69,6 +79,15 @@ func TestFlushPersistsKeyAndQuotaState(t *testing.T) {
 	}
 	if quotaJSON == "" {
 		t.Fatal("quota state was not written")
+	}
+	var budgetUsed float64
+	var budgetStart int64
+	if err := conn.QueryRow(`SELECT budget_used, budget_window_start FROM client_keys WHERE id = 1`).
+		Scan(&budgetUsed, &budgetStart); err != nil {
+		t.Fatalf("read budget: %v", err)
+	}
+	if budgetUsed != 3.5 || budgetStart != windowStart.Unix() {
+		t.Errorf("budget = %v/%d, want 3.5/%d", budgetUsed, budgetStart, windowStart.Unix())
 	}
 
 	states, err := store.LoadQuotaStates(ctx, conn)
