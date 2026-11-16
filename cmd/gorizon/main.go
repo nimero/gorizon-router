@@ -158,9 +158,10 @@ func run() error {
 	start(retention.NewWorker(conn, time.Hour).Run)
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 
+	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second}
 	probes := map[string]quota.Probe{
-		"openrouter": quota.OpenRouterProbe{Client: &http.Client{Timeout: 10 * time.Second}},
-		"deepseek":   quota.DeepSeekProbe{Client: &http.Client{Timeout: 10 * time.Second}},
+		"openrouter": quota.OpenRouterProbe{Client: probeClient},
+		"deepseek":   quota.DeepSeekProbe{Client: probeClient},
 	}
 	poller := quota.NewPoller(quotas, probes, 0)
 	start(func(ctx context.Context) {
@@ -179,6 +180,7 @@ func run() error {
 		Addr:              ":" + env("GORIZON_PORT", "8080"),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       5 * time.Minute,
 		IdleTimeout:       120 * time.Second,
 	}
 	serverErr := make(chan error, 1)

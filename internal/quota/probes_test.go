@@ -2,14 +2,32 @@ package quota_test
 
 import (
 	"context"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 )
+
+type routeCapture struct {
+	route proxy.Route
+	seen  bool
+}
+
+func (r *routeCapture) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.route, r.seen = proxy.RouteFrom(req.Context())
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"data":{"usage":0,"limit":10}}`)),
+		Request:    req,
+	}, nil
+}
 
 func pollProvider(id int64, typ, baseURL string) domain.Provider {
 	return domain.Provider{ID: id, Name: typ, Type: typ, BaseURL: baseURL}
@@ -48,6 +66,23 @@ func TestOpenRouterProbeReadsRemainingCredit(t *testing.T) {
 	}
 	if obs.Currency != "USD" {
 		t.Errorf("currency = %q, want USD", obs.Currency)
+	}
+}
+
+func TestProbeUsesTheProviderProxyRoute(t *testing.T) {
+	capture := &routeCapture{}
+	provider := pollProvider(1, "openrouter", "http://provider.invalid")
+	poolID := int64(42)
+	provider.ProxyPoolID = &poolID
+	key := pollKey(1, 1, "sk-or")
+	stickyID := int64(7)
+	key.StickyProxyID = &stickyID
+
+	if _, err := (quota.OpenRouterProbe{Client: &http.Client{Transport: capture}}).Probe(context.Background(), provider, key); err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	if !capture.seen || capture.route.PoolID != poolID || capture.route.StickyProxyID != stickyID {
+		t.Errorf("route = %+v, seen=%v, want pool %d sticky %d", capture.route, capture.seen, poolID, stickyID)
 	}
 }
 

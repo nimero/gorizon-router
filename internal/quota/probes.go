@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/proxy"
 )
 
 // Probe reads one account's quota from a provider-specific endpoint.
@@ -28,6 +29,7 @@ type OpenRouterProbe struct {
 }
 
 func (p OpenRouterProbe) Probe(ctx context.Context, provider domain.Provider, key domain.ProviderKey) (Observation, error) {
+	ctx = proxy.WithRoute(ctx, probeRoute(provider, key))
 	var body struct {
 		Data struct {
 			Usage float64  `json:"usage"`
@@ -56,6 +58,7 @@ type DeepSeekProbe struct {
 }
 
 func (p DeepSeekProbe) Probe(ctx context.Context, provider domain.Provider, key domain.ProviderKey) (Observation, error) {
+	ctx = proxy.WithRoute(ctx, probeRoute(provider, key))
 	var body struct {
 		BalanceInfos []struct {
 			Currency     string `json:"currency"`
@@ -77,6 +80,17 @@ func (p DeepSeekProbe) Probe(ctx context.Context, provider domain.Provider, key 
 	}
 	obs := Observation{At: time.Now(), Balance: &total, Currency: info.Currency}
 	return obs, nil
+}
+
+func probeRoute(provider domain.Provider, key domain.ProviderKey) proxy.Route {
+	route := proxy.Route{ProviderID: provider.ID}
+	if provider.ProxyPoolID != nil {
+		route.PoolID = *provider.ProxyPoolID
+	}
+	if key.StickyProxyID != nil {
+		route.StickyProxyID = *key.StickyProxyID
+	}
+	return route
 }
 
 func getJSON(ctx context.Context, client *http.Client, url string, key domain.ProviderKey, dst any) error {
