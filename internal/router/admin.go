@@ -97,6 +97,10 @@ func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
 // session is required to advance the epoch, so a cross-site request cannot
 // log the administrator out.
 func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	if !sameOriginAdminRequest(r) {
+		writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")
+		return
+	}
 	if s.adminAuth != nil && s.isAdmin(r) {
 		version := s.adminAuth.SessionVersion() + 1
 		if s.db != nil {

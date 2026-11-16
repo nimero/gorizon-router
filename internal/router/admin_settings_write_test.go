@@ -6,6 +6,44 @@ import (
 	"testing"
 )
 
+func TestAdminMutationsRejectCrossOriginAndNonJSON(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/admin/settings",
+		strings.NewReader(`{"key":"audit_cors","value":"x"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://evil.example")
+	req.AddCookie(cookie)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("cross-origin request: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-origin mutation = %d, want 403", resp.StatusCode)
+	}
+
+	req, err = http.NewRequest(http.MethodPost, srv.URL+"/admin/settings",
+		strings.NewReader(`{"key":"audit_text","value":"x"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	req.AddCookie(cookie)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("text/plain request: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("text/plain mutation = %d, want 415", resp.StatusCode)
+	}
+}
+
 func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)
