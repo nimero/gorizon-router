@@ -1,4 +1,14 @@
+data/
 *.db
 *.db-wal
 *.db-shm
 *.log
+*.exe
+*.test
+*.out
+coverage.*
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+landing_page.html
