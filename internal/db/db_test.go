@@ -88,7 +88,7 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 	want := []string{
 		"client_keys", "combos", "daily_stats", "models", "provider_keys",
 		"providers", "proxies", "proxy_pools", "request_logs",
-		"response_cache", "schema_migrations", "settings", "video_tasks",
+		"response_cache", "response_cache_stats", "schema_migrations", "settings", "video_tasks",
 	}
 	slices.Sort(names)
 	if !slices.Equal(names, want) {

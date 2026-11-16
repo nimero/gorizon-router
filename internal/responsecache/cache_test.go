@@ -234,6 +234,100 @@ func TestDeletingClientKeyDropsItsCache(t *testing.T) {
 	}
 }
 
+func TestStoreEvictsOldestRowsWhenRowLimitExceeded(t *testing.T) {
+	conn := testDB(t)
+	current := now
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return current }, responsecache.Limits{MaxRows: 2, MaxBytes: 1 << 20})
+	ctx := context.Background()
+
+	for _, hash := range []string{"h1", "h2", "h3"} {
+		if err := cache.Store(ctx, responsecache.Entry{
+			ClientKeyID: 1, Hash: hash, Model: "m", Modality: "chat", Body: []byte(hash),
+		}); err != nil {
+			t.Fatalf("Store(%s): %v", hash, err)
+		}
+		current = current.Add(time.Second)
+	}
+
+	if _, ok, _ := cache.Lookup(ctx, 1, "h1"); ok {
+		t.Error("oldest entry survived the row limit")
+	}
+	for _, hash := range []string{"h2", "h3"} {
+		if _, ok, _ := cache.Lookup(ctx, 1, hash); !ok {
+			t.Errorf("entry %s was evicted, want it kept", hash)
+		}
+	}
+}
+
+func TestStoreEvictsOldestRowsWhenByteLimitExceeded(t *testing.T) {
+	conn := testDB(t)
+	current := now
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return current }, responsecache.Limits{MaxRows: 100, MaxBytes: 10})
+	ctx := context.Background()
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h1", Model: "m", Modality: "chat", Body: []byte("123456"),
+	}); err != nil {
+		t.Fatalf("Store(h1): %v", err)
+	}
+	current = current.Add(time.Second)
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h2", Model: "m", Modality: "chat", Body: []byte("123456"),
+	}); err != nil {
+		t.Fatalf("Store(h2): %v", err)
+	}
+
+	if _, ok, _ := cache.Lookup(ctx, 1, "h1"); ok {
+		t.Error("oldest entry survived the byte limit")
+	}
+	if _, ok, _ := cache.Lookup(ctx, 1, "h2"); !ok {
+		t.Error("newest entry was evicted")
+	}
+}
+
+func TestStoreRefreshUpdatesTheByteBudget(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now }, responsecache.Limits{MaxRows: 10, MaxBytes: 10})
+	ctx := context.Background()
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h1", Model: "m", Modality: "chat", Body: []byte("123456"),
+	}); err != nil {
+		t.Fatalf("Store(h1 old): %v", err)
+	}
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h1", Model: "m", Modality: "chat", Body: []byte("12"),
+	}); err != nil {
+		t.Fatalf("Store(h1 new): %v", err)
+	}
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "h2", Model: "m", Modality: "chat", Body: []byte("123456"),
+	}); err != nil {
+		t.Fatalf("Store(h2): %v", err)
+	}
+
+	for _, hash := range []string{"h1", "h2"} {
+		if _, ok, _ := cache.Lookup(ctx, 1, hash); !ok {
+			t.Errorf("entry %s was evicted; the refreshed body size was not counted", hash)
+		}
+	}
+}
+
+func TestStoreSkipsBodiesLargerThanTheCache(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now }, responsecache.Limits{MaxRows: 10, MaxBytes: 4})
+	ctx := context.Background()
+
+	if err := cache.Store(ctx, responsecache.Entry{
+		ClientKeyID: 1, Hash: "big", Model: "m", Modality: "chat", Body: []byte("12345"),
+	}); err != nil {
+		t.Fatalf("Store(big): %v", err)
+	}
+	if _, ok, _ := cache.Lookup(ctx, 1, "big"); ok {
+		t.Error("a body larger than the whole cache was stored")
+	}
+}
+
 func TestStoreAndLookupRoundTrip(t *testing.T) {
 	conn := testDB(t)
 	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })

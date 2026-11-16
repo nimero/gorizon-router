@@ -112,7 +112,10 @@ func run() error {
 	routeRegistry.Sync(routes)
 
 	ttl := settingDuration(signalCtx, conn, "cache_ttl_seconds", 24*time.Hour)
-	responses := responsecache.New(conn, ttl, time.Now)
+	responses := responsecache.New(conn, ttl, time.Now, responsecache.Limits{
+		MaxBytes: settingInt64(signalCtx, conn, "cache_max_bytes", responsecache.DefaultMaxBytes),
+		MaxRows:  int(settingInt64(signalCtx, conn, "cache_max_rows", int64(responsecache.DefaultMaxRows))),
+	})
 	live := livetail.NewHub()
 	video := videotask.NewStore(conn)
 	writer := requestlog.NewWriter(conn, 2048, 256, time.Second)
@@ -261,6 +264,18 @@ func settingDuration(ctx context.Context, conn *sql.DB, key string, fallback tim
 		return fallback
 	}
 	return time.Duration(value) * time.Second
+}
+
+func settingInt64(ctx context.Context, conn *sql.DB, key string, fallback int64) int64 {
+	raw, err := store.GetSetting(ctx, conn, key)
+	if err != nil || raw == "" {
+		return fallback
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
 }
 
 func currencySyncURL(ctx context.Context, conn *sql.DB) string {
