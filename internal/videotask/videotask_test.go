@@ -26,6 +26,7 @@ func testStore(t *testing.T) (*videotask.Store, *sql.DB) {
 		`INSERT INTO providers (id, name, type, base_url) VALUES (2, 'p', 'openai', 'https://api.example')`,
 		`INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (3, 2, 'k', 'sk-test')`,
 		`INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (7, 'app', 'hash-7', 'sk-grzn-test')`,
+		`INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (8, 'other', 'hash-8', 'sk-grzn-other')`,
 	}
 	for _, query := range seed {
 		if _, err := conn.Exec(query); err != nil {
@@ -33,6 +34,33 @@ func testStore(t *testing.T) (*videotask.Store, *sql.DB) {
 		}
 	}
 	return videotask.NewStore(conn), conn
+}
+
+func TestSaveDoesNotReassignTaskToAnotherClient(t *testing.T) {
+	store, _ := testStore(t)
+	ctx := context.Background()
+	created := time.Unix(1_700_000_000, 0).UTC()
+
+	if err := store.Save(ctx, videotask.Task{
+		ID: "shared-id", ClientKeyID: 7, ProviderID: 2, ProviderKeyID: 3,
+		UpstreamTaskID: "up-1", CreatedAt: created,
+	}); err != nil {
+		t.Fatalf("Save(owner): %v", err)
+	}
+	if err := store.Save(ctx, videotask.Task{
+		ID: "shared-id", ClientKeyID: 8, ProviderID: 2, ProviderKeyID: 3,
+		UpstreamTaskID: "up-2", CreatedAt: created.Add(time.Second),
+	}); err != nil {
+		t.Fatalf("Save(other): %v", err)
+	}
+
+	task, ok, err := store.Get(ctx, "shared-id")
+	if err != nil || !ok {
+		t.Fatalf("Get = %v, %v", ok, err)
+	}
+	if task.ClientKeyID != 7 || task.UpstreamTaskID != "up-1" {
+		t.Errorf("task = %+v, want the first owner unchanged", task)
+	}
 }
 
 func TestDeletingClientKeyCascadesVideoTasks(t *testing.T) {

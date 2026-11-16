@@ -46,11 +46,11 @@ func (s *Store) Save(ctx context.Context, task Task) error {
 		INSERT INTO video_tasks (task_id, client_key_id, provider_id, provider_key_id, upstream_task_id, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (task_id) DO UPDATE SET
-			client_key_id = excluded.client_key_id,
 			provider_id = excluded.provider_id,
 			provider_key_id = excluded.provider_key_id,
 			upstream_task_id = excluded.upstream_task_id,
 			created_at = excluded.created_at
+		WHERE video_tasks.client_key_id = excluded.client_key_id
 	`, task.ID, task.ClientKeyID, task.ProviderID, task.ProviderKeyID, task.UpstreamTaskID, task.CreatedAt.Unix()); err != nil {
 		return fmt.Errorf("videotask: save %q: %w", task.ID, err)
 	}
