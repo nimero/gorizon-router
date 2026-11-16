@@ -8,6 +8,39 @@ import (
 	"testing"
 )
 
+func TestAdminProxyDeleteRefusesStickyBindingUntilForced(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+	ctx := t.Context()
+
+	if _, err := f.db.ExecContext(ctx, `UPDATE provider_keys SET sticky_proxy_id = 1 WHERE id = 10`); err != nil {
+		t.Fatalf("pin provider key: %v", err)
+	}
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodDelete, "/admin/proxy-pools/1/proxies/1", ``, cookie)
+	if status != http.StatusConflict || !strings.Contains(body, "proxy_in_use_by_sticky_key") {
+		t.Fatalf("guarded delete = %d %s, want 409 proxy_in_use_by_sticky_key", status, body)
+	}
+	var sticky *int64
+	if err := f.db.QueryRowContext(ctx, `SELECT sticky_proxy_id FROM provider_keys WHERE id = 10`).Scan(&sticky); err != nil {
+		t.Fatalf("read sticky after refusal: %v", err)
+	}
+	if sticky == nil || *sticky != 1 {
+		t.Fatalf("sticky binding = %v after refusal, want 1", sticky)
+	}
+
+	status, body = adminJSONRequest(t, srv.URL, http.MethodDelete, "/admin/proxy-pools/1/proxies/1?force=true", ``, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("forced delete = %d %s", status, body)
+	}
+	if err := f.db.QueryRowContext(ctx, `SELECT sticky_proxy_id FROM provider_keys WHERE id = 10`).Scan(&sticky); err != nil {
+		t.Fatalf("read sticky after force: %v", err)
+	}
+	if sticky != nil {
+		t.Errorf("sticky binding = %v after force, want NULL", *sticky)
+	}
+}
+
 func TestAdminProxyPoolCRUDImportAndPing(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)

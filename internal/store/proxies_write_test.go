@@ -57,12 +57,96 @@ func TestProxyPoolCRUDImportAndPingData(t *testing.T) {
 	if ok, err := store.UpdateProxy(ctx, conn, 999, proxyID, "http://10.0.0.9:8080"); err != nil || ok {
 		t.Errorf("foreign update = %v, %v", ok, err)
 	}
-	if ok, err := store.DeleteProxy(ctx, conn, poolID, proxyID); err != nil || !ok {
+	if ok, err := store.DeleteProxy(ctx, conn, poolID, proxyID, false); err != nil || !ok {
 		t.Errorf("DeleteProxy = %v, %v", ok, err)
 	}
 
 	if deleted, err := store.DeleteProxyPool(ctx, conn, poolID); err != nil || !deleted {
 		t.Errorf("DeleteProxyPool = %v, %v", deleted, err)
+	}
+}
+
+func TestDeleteProxyGuardsStickyBindings(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+
+	poolID, err := store.CreateProxyPool(ctx, conn, store.ProxyPoolInput{Name: "pool", Strategy: "round_robin", CheckIntervalSec: 30})
+	if err != nil {
+		t.Fatalf("CreateProxyPool: %v", err)
+	}
+	proxyID, err := store.AddProxy(ctx, conn, poolID, "http://10.0.0.1:8080")
+	if err != nil {
+		t.Fatalf("AddProxy: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO providers (id, name, type, base_url, proxy_pool_id)
+		VALUES (1, 'p', 'openai', 'https://api.example', ?)
+	`, poolID); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, weight, status, sticky_proxy_id)
+		VALUES (10, 1, 'k', 'secret', 1, 'active', ?)
+	`, proxyID); err != nil {
+		t.Fatalf("insert provider key: %v", err)
+	}
+
+	if deleted, err := store.DeleteProxy(ctx, conn, poolID, proxyID, false); !errors.Is(err, store.ErrProxyInUseByStickyKey) || deleted {
+		t.Fatalf("guarded DeleteProxy = %v, %v, want ErrProxyInUseByStickyKey", deleted, err)
+	}
+	var sticky *int64
+	if err := conn.QueryRowContext(ctx, `SELECT sticky_proxy_id FROM provider_keys WHERE id = 10`).Scan(&sticky); err != nil {
+		t.Fatalf("read sticky: %v", err)
+	}
+	if sticky == nil || *sticky != proxyID {
+		t.Fatalf("sticky binding = %v after refused delete", sticky)
+	}
+
+	if deleted, err := store.DeleteProxy(ctx, conn, poolID, proxyID, true); err != nil || !deleted {
+		t.Fatalf("force DeleteProxy = %v, %v", deleted, err)
+	}
+	if err := conn.QueryRowContext(ctx, `SELECT sticky_proxy_id FROM provider_keys WHERE id = 10`).Scan(&sticky); err != nil {
+		t.Fatalf("read sticky after force: %v", err)
+	}
+	if sticky != nil {
+		t.Errorf("sticky binding = %v after force delete, want NULL", *sticky)
+	}
+	var proxies int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM proxies WHERE id = ?`, proxyID).Scan(&proxies); err != nil {
+		t.Fatalf("count proxies: %v", err)
+	}
+	if proxies != 0 {
+		t.Errorf("proxy rows = %d after force delete", proxies)
+	}
+}
+
+func TestDeleteProxyPoolGuardsStickyBindings(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+
+	poolID, err := store.CreateProxyPool(ctx, conn, store.ProxyPoolInput{Name: "pool", Strategy: "round_robin", CheckIntervalSec: 30})
+	if err != nil {
+		t.Fatalf("CreateProxyPool: %v", err)
+	}
+	proxyID, err := store.AddProxy(ctx, conn, poolID, "http://10.0.0.1:8080")
+	if err != nil {
+		t.Fatalf("AddProxy: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO providers (id, name, type, base_url, proxy_pool_id)
+		VALUES (1, 'p', 'openai', 'https://api.example', ?)
+	`, poolID); err != nil {
+		t.Fatalf("insert provider: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, weight, status, sticky_proxy_id)
+		VALUES (10, 1, 'k', 'secret', 1, 'active', ?)
+	`, proxyID); err != nil {
+		t.Fatalf("insert provider key: %v", err)
+	}
+
+	if deleted, err := store.DeleteProxyPool(ctx, conn, poolID); !errors.Is(err, store.ErrPoolInUseByStickyKey) || deleted {
+		t.Fatalf("guarded DeleteProxyPool = %v, %v, want ErrPoolInUseByStickyKey", deleted, err)
 	}
 }
 

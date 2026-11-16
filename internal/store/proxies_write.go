@@ -3,12 +3,21 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"gorizon-router/internal/proxy"
 )
+
+// ErrProxyInUseByStickyKey refuses to change a key's pinned egress proxy
+// without an explicit force.
+var ErrProxyInUseByStickyKey = errors.New("store: proxy is pinned by a provider key")
+
+// ErrPoolInUseByStickyKey refuses to delete a pool that still holds a pinned
+// proxy; every proxy in it would disappear and silently unbind the key.
+var ErrPoolInUseByStickyKey = errors.New("store: proxy pool has a proxy pinned by a provider key")
 
 // ProxyPoolInput is one proxy pool from the drawer.
 type ProxyPoolInput struct {
@@ -92,11 +101,18 @@ func UpdateProxyPool(ctx context.Context, conn *sql.DB, id int64, in ProxyPoolIn
 }
 
 // DeleteProxyPool removes a pool. Providers assigned to it fall back to direct
-// because of the ON DELETE SET NULL foreign key, except a kill-switch provider,
-// which must not silently lose its strict IP lock.
+// because of the ON DELETE SET NULL foreign key, except a kill-switch provider
+// or a provider key with a pinned proxy, which must not silently lose their
+// egress identity.
 func DeleteProxyPool(ctx context.Context, conn *sql.DB, id int64) (bool, error) {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("store: delete proxy pool: %w", err)
+	}
+	defer tx.Rollback()
+
 	var guarded int
-	if err := conn.QueryRowContext(ctx, `
+	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM providers WHERE proxy_pool_id = ? AND kill_switch = 1
 	`, id).Scan(&guarded); err != nil {
 		return false, fmt.Errorf("store: check proxy pool guard: %w", err)
@@ -104,13 +120,27 @@ func DeleteProxyPool(ctx context.Context, conn *sql.DB, id int64) (bool, error) 
 	if guarded > 0 {
 		return false, ErrPoolInUseByKillSwitch
 	}
-	result, err := conn.ExecContext(ctx, `DELETE FROM proxy_pools WHERE id = ?`, id)
+	var pinned int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM provider_keys pk
+		JOIN proxies p ON p.id = pk.sticky_proxy_id
+		WHERE p.pool_id = ?
+	`, id).Scan(&pinned); err != nil {
+		return false, fmt.Errorf("store: check sticky pool guard: %w", err)
+	}
+	if pinned > 0 {
+		return false, ErrPoolInUseByStickyKey
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM proxy_pools WHERE id = ?`, id)
 	if err != nil {
 		return false, fmt.Errorf("store: delete proxy pool: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("store: delete proxy pool rows: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: commit proxy pool delete: %w", err)
 	}
 	return affected > 0, nil
 }
@@ -193,15 +223,47 @@ func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL str
 	return affected > 0, nil
 }
 
-// DeleteProxy removes one proxy from a pool.
-func DeleteProxy(ctx context.Context, conn *sql.DB, poolID, id int64) (bool, error) {
-	result, err := conn.ExecContext(ctx, `DELETE FROM proxies WHERE id = ? AND pool_id = ?`, id, poolID)
+// DeleteProxy removes one proxy from a pool. A key pinned to it blocks the
+// delete unless force is set; force unbinds those keys in the same transaction.
+func DeleteProxy(ctx context.Context, conn *sql.DB, poolID, id int64, force bool) (bool, error) {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("store: delete proxy: %w", err)
+	}
+	defer tx.Rollback()
+
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM proxies WHERE id = ? AND pool_id = ?`, id, poolID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("store: check proxy: %w", err)
+	}
+	if exists == 0 {
+		return false, nil
+	}
+	if force {
+		if _, err := tx.ExecContext(ctx, `UPDATE provider_keys SET sticky_proxy_id = NULL WHERE sticky_proxy_id = ?`, id); err != nil {
+			return false, fmt.Errorf("store: unbind sticky proxy: %w", err)
+		}
+	} else {
+		var pinned int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM provider_keys WHERE sticky_proxy_id = ?`, id).Scan(&pinned); err != nil {
+			return false, fmt.Errorf("store: check sticky proxy guard: %w", err)
+		}
+		if pinned > 0 {
+			return false, ErrProxyInUseByStickyKey
+		}
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM proxies WHERE id = ? AND pool_id = ?`, id, poolID)
 	if err != nil {
 		return false, fmt.Errorf("store: delete proxy: %w", err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("store: delete proxy rows: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: commit proxy delete: %w", err)
 	}
 	return affected > 0, nil
 }

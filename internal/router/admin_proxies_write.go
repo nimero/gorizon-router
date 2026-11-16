@@ -81,6 +81,10 @@ func (s *Server) handleAdminProxyPoolDelete(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusConflict, "pool_in_use_by_kill_switch", err.Error())
 			return
 		}
+		if errors.Is(err, store.ErrPoolInUseByStickyKey) {
+			writeError(w, http.StatusConflict, "pool_in_use_by_sticky_key", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "pool_delete_failed", "could not delete the proxy pool")
 		return
 	}
@@ -172,13 +176,21 @@ func (s *Server) handleAdminProxyDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteProxy(r.Context(), s.db, poolID, proxyID)
+	force := r.URL.Query().Get("force") == "true"
+	deleted, err := store.DeleteProxy(r.Context(), s.db, poolID, proxyID, force)
+	if errors.Is(err, store.ErrProxyInUseByStickyKey) {
+		writeError(w, http.StatusConflict, "proxy_in_use_by_sticky_key", "proxy is pinned by one or more provider keys; repeat with force=true to unbind them")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "proxy_delete_failed", "could not delete the proxy")
 		return
 	}
 	if !deleted {
 		writeError(w, http.StatusNotFound, "proxy_not_found", "proxy not found in this pool")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
 		return
 	}
 	if !s.reloadProxiesAfterWrite(w, r, poolID) {

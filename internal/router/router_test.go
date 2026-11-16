@@ -65,6 +65,7 @@ type fixture struct {
 	keys    *keypool.Registry
 	quotas  *quota.Registry
 	client  domain.ClientKey
+	db      *sql.DB
 }
 
 func newFixture(o fixtureOpts) *fixture {
@@ -110,6 +111,7 @@ func newFixture(o fixtureOpts) *fixture {
 		keys:   keys,
 		quotas: quotas,
 		client: o.client,
+		db:     o.db,
 	}
 }
 
