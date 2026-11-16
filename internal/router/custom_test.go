@@ -55,6 +55,80 @@ func TestCustomRoutePassesPayloadThrough(t *testing.T) {
 	}
 }
 
+func TestCustomRouteDoesNotRelayCookies(t *testing.T) {
+	var seenCookie string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenCookie = r.Header.Get("Cookie")
+		w.Header().Set("Set-Cookie", "planted=1; Path=/")
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/mock", ProviderID: 1}})
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		keys:      []domain.ProviderKey{key(1, 1, "custom-key")},
+		routes:    routes,
+	})
+	srv := f.server(t)
+
+	req, _ := newAuthedRequest("GET", srv.URL+"/custom/mock/echo", nil)
+	req.Header.Set("Cookie", "client=secret")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	readBody(t, resp)
+	if seenCookie != "" {
+		t.Errorf("upstream saw Cookie %q", seenCookie)
+	}
+	if got := resp.Header.Get("Set-Cookie"); got != "" {
+		t.Errorf("client saw upstream Set-Cookie %q", got)
+	}
+}
+
+func TestCustomRouteRejectsOversizedBody(t *testing.T) {
+	var calls atomic.Int64
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/mock", ProviderID: 1}})
+	f := newFixture(fixtureOpts{
+		providers:  []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		keys:       []domain.ProviderKey{key(1, 1, "custom-key")},
+		routes:     routes,
+		customBody: 10,
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, "POST", srv.URL+"/custom/mock/echo", strings.NewReader(strings.Repeat("x", 20)), "application/octet-stream")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("oversized custom body = %d, want 413", resp.StatusCode)
+	}
+}
+
+func TestCustomRouteRejectsDotSegments(t *testing.T) {
+	var calls atomic.Int64
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/mock", ProviderID: 1}})
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		keys:      []domain.ProviderKey{key(1, 1, "custom-key")},
+		routes:    routes,
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, "GET", srv.URL+"/custom/mock/../secret", nil, "")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("dot-segment path = %d, want 400", resp.StatusCode)
+	}
+	if calls.Load() != 0 {
+		t.Errorf("dot-segment path reached the upstream %d times", calls.Load())
+	}
+}
+
 func TestCustomRouteHonorsAllowedModels(t *testing.T) {
 	var calls atomic.Int64
 	routes := customroute.NewRegistry()

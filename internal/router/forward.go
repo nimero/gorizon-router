@@ -303,6 +303,10 @@ var hopHeaders = map[string]bool{
 	"Trailer":             true,
 	"Transfer-Encoding":   true,
 	"Upgrade":             true,
+	// Cookies are not part of the API boundary: a client cookie must not
+	// reach a provider, and a provider cookie must not land on the router.
+	"Cookie":     true,
+	"Set-Cookie": true,
 }
 
 func copyHeaders(dst, src http.Header) {
