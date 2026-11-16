@@ -84,6 +84,7 @@ type Deps struct {
 	Live                  *livetail.Hub
 	AdminToken            string
 	Admin                 *adminauth.Auth
+	CookieSecure          bool
 	DB                    *sql.DB
 }
 
@@ -109,6 +110,7 @@ type Server struct {
 	live          *livetail.Hub
 	admin         string
 	adminAuth     *adminauth.Auth
+	cookieSecure  bool
 	db            *sql.DB
 	started       time.Time
 
@@ -157,6 +159,7 @@ func New(d Deps) http.Handler {
 		live:          d.Live,
 		admin:         d.AdminToken,
 		adminAuth:     d.Admin,
+		cookieSecure:  d.CookieSecure,
 		db:            d.DB,
 		started:       time.Now(),
 		comboWeight:   map[string][]int{},

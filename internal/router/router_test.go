@@ -62,6 +62,7 @@ type fixtureOpts struct {
 	live            *livetail.Hub
 	adminToken      string
 	admin           *adminauth.Auth
+	cookieSecure    bool
 	db              *sql.DB
 }
 
@@ -119,6 +120,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Live:                  o.live,
 			AdminToken:            o.adminToken,
 			Admin:                 o.admin,
+			CookieSecure:          o.cookieSecure,
 			DB:                    o.db,
 		}),
 		keys:   keys,

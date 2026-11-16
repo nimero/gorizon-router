@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -124,21 +125,22 @@ func run() error {
 	writer := requestlog.NewWriter(conn, 2048, 256, time.Second)
 
 	handler := router.New(router.Deps{
-		Cache:     hot,
-		Keys:      keys,
-		Quotas:    quotas,
-		Proxies:   proxies,
-		Now:       time.Now,
-		Responses: responses,
-		Limits:    limits,
-		Budget:    budgets,
-		Logs:      writer,
-		Money:     money,
-		Video:     video,
-		Routes:    routeRegistry,
-		Live:      live,
-		Admin:     adminAuth,
-		DB:        conn,
+		Cache:        hot,
+		Keys:         keys,
+		Quotas:       quotas,
+		Proxies:      proxies,
+		Now:          time.Now,
+		Responses:    responses,
+		Limits:       limits,
+		Budget:       budgets,
+		Logs:         writer,
+		Money:        money,
+		Video:        video,
+		Routes:       routeRegistry,
+		Live:         live,
+		Admin:        adminAuth,
+		CookieSecure: envBool("GORIZON_COOKIE_SECURE", false),
+		DB:           conn,
 	})
 
 	workCtx, stopWork := context.WithCancel(context.Background())
@@ -292,6 +294,14 @@ func currencySyncURL(ctx context.Context, conn *sql.DB) string {
 	}
 	return value
 }
+func envBool(key string, fallback bool) bool {
+	value := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	if value == "" {
+		return fallback
+	}
+	return value == "1" || value == "true" || value == "yes"
+}
+
 func env(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value

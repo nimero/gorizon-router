@@ -87,6 +87,7 @@ func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
 		Value:    token,
 		Path:     "/admin",
 		HttpOnly: true,
+		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(s.adminAuth.TTL().Seconds()),
 	})
@@ -109,6 +110,7 @@ func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 		Name:     adminauth.CookieName,
 		Path:     "/admin",
 		HttpOnly: true,
+		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})

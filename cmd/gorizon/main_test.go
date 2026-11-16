@@ -73,6 +73,21 @@ func TestSettingDurationAndEnv(t *testing.T) {
 	}
 }
 
+func TestEnvBool(t *testing.T) {
+	t.Setenv("GORIZON_TEST_BOOL", "true")
+	if !envBool("GORIZON_TEST_BOOL", false) {
+		t.Error("true was not parsed")
+	}
+	t.Setenv("GORIZON_TEST_BOOL", "0")
+	if envBool("GORIZON_TEST_BOOL", true) {
+		t.Error("0 was not parsed as false")
+	}
+	t.Setenv("GORIZON_TEST_BOOL", "")
+	if !envBool("GORIZON_TEST_BOOL", true) {
+		t.Error("empty value did not use the fallback")
+	}
+}
+
 func TestSettingInt64(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "int64.db"))
 	if err != nil {

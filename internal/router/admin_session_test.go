@@ -5,6 +5,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
 )
 
 func adminStatusWithCookie(t *testing.T, srv *httptest.Server, cookie *http.Cookie) int {
@@ -42,6 +47,36 @@ func loginWithPassword(t *testing.T, srv *httptest.Server, password string) *htt
 	}
 	t.Fatal("login did not set the admin cookie")
 	return nil
+}
+
+func TestLoginCookieIsSecureWhenConfigured(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	f := newFixture(fixtureOpts{
+		admin:        adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+		cookieSecure: true,
+	})
+	srv := f.server(t)
+
+	resp, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	resp.Body.Close()
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "gorizon_admin" {
+			if !cookie.Secure {
+				t.Error("admin cookie is not Secure")
+			}
+			if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
+				t.Errorf("admin cookie flags = HttpOnly:%v SameSite:%v", cookie.HttpOnly, cookie.SameSite)
+			}
+			return
+		}
+	}
+	t.Fatal("login did not set the admin cookie")
 }
 
 func TestAdminPasswordChangeRevokesOldSessions(t *testing.T) {

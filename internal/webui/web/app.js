@@ -344,6 +344,8 @@
       'clientKeys.saved': 'Client key saved.',
       'clientKeys.noLimit': 'UNLIMITED',
       'serverErrors.kill_switch_requires_pool': 'Assign a proxy pool before enabling IP LOCK.',
+      'serverErrors.proxy_in_use_by_sticky_key': 'Proxy is pinned by a provider key.',
+      'serverErrors.pool_in_use_by_sticky_key': 'A provider key is pinned to a proxy in this pool.',
       'proxies.add': '[ + CREATE POOL ]',
       'proxies.createTitle': 'NEW PROXY POOL',
       'proxies.editTitle': 'EDIT PROXY POOL',
@@ -359,6 +361,7 @@
       'proxies.proxyEdit': 'EDIT PROXY',
       'proxies.proxyDelete': 'DELETE PROXY',
       'proxies.proxyDeleteConfirm': 'DELETE PROXY?',
+      'proxies.proxyForceUnbind': 'PROXY IS PINNED. UNBIND THE KEY AND DELETE IT?',
       'proxies.url': 'PROXY URL',
       'proxies.saved': 'Pool saved.',
       'proxies.imported': 'IMPORTED {added}, SKIPPED {invalid}',
@@ -723,6 +726,8 @@
       'clientKeys.saved': 'Ключ сохранён.',
       'clientKeys.noLimit': 'БЕЗ ЛИМИТА',
       'serverErrors.kill_switch_requires_pool': 'Назначьте пул прокси, чтобы включить IP LOCK.',
+      'serverErrors.proxy_in_use_by_sticky_key': 'Прокси закреплён за ключом провайдера.',
+      'serverErrors.pool_in_use_by_sticky_key': 'К прокси в этом пуле привязан ключ провайдера.',
       'proxies.add': '[ + СОЗДАТЬ ПУЛ ]',
       'proxies.createTitle': 'НОВЫЙ ПРОКСИ-ПУЛ',
       'proxies.editTitle': 'ИЗМЕНИТЬ ПРОКСИ-ПУЛ',
@@ -738,6 +743,7 @@
       'proxies.proxyEdit': 'ИЗМЕНИТЬ ПРОКСИ',
       'proxies.proxyDelete': 'УДАЛИТЬ ПРОКСИ',
       'proxies.proxyDeleteConfirm': 'УДАЛИТЬ ПРОКСИ?',
+      'proxies.proxyForceUnbind': 'ПРОКСИ ЗАКРЕПЛЁН. ОТВЯЗАТЬ КЛЮЧ И УДАЛИТЬ?',
       'proxies.url': 'URL ПРОКСИ',
       'proxies.saved': 'Пул сохранён.',
       'proxies.imported': 'ИМПОРТ: {added}, ПРОПУЩЕНО: {invalid}',
@@ -2886,7 +2892,15 @@
           confirmLabel: t('proxies.proxyDeleteConfirm'),
           danger: true,
           action: async () => {
-            const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, { method: 'DELETE' })
+            const path = '/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID
+            let result = await api(path, { method: 'DELETE' })
+            if (!result.ok && result.error && result.error.code === 'proxy_in_use_by_sticky_key') {
+              if (!window.confirm(t('proxies.proxyForceUnbind'))) {
+                showApiNotice('proxies', result)
+                return
+              }
+              result = await api(path + '?force=true', { method: 'DELETE' })
+            }
             if (!result.ok) {
               showApiNotice('proxies', result)
               return

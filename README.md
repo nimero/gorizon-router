@@ -118,6 +118,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_PORT` | `8080` | HTTP-порт |
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
+| `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; включайте за HTTPS-терминатором |
 | `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
 | `TZ` | системная | таймзона контейнера или процесса |
 
