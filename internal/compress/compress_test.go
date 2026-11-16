@@ -62,6 +62,30 @@ func TestWindowKeepsSystemAndRecentMessages(t *testing.T) {
 	}
 }
 
+func TestWindowDropsOnlyAsManyMessagesAsNeeded(t *testing.T) {
+	var builder strings.Builder
+	builder.WriteString(`{"model":"m","messages":[`)
+	for i := 0; i < 10; i++ {
+		if i > 0 {
+			builder.WriteByte(',')
+		}
+		builder.WriteString(`{"role":"user","content":"` + strings.Repeat("x", 400) + `"}`)
+	}
+	builder.WriteString(`]}`)
+
+	out, err := compress.Apply([]byte(builder.String()), domain.CompressionConfig{MaxTokens: 800, KeepLast: 2})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	messages := messagesOf(t, out)
+	if len(messages) <= 2 {
+		t.Fatalf("messages = %d, want more than KeepLast after a small trim", len(messages))
+	}
+	if len(messages) >= 10 {
+		t.Fatalf("messages = %d, want the body trimmed under the budget", len(messages))
+	}
+}
+
 func TestDisabledConfigReturnsTheSameBody(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}]}`)
 	out, err := compress.Apply(body, domain.CompressionConfig{})

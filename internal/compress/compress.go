@@ -84,8 +84,32 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 		conversation = append(conversation, message)
 	}
 
+	if len(conversation) <= keepLast {
+		return false
+	}
+
+	// Size the full body once, then subtract each dropped message. Re-marshaling
+	// the whole payload inside the loop was quadratic and never reflected the
+	// shrinking conversation.
+	all := append(append([]any{}, system...), conversation...)
+	probe := make(map[string]any, len(payload))
+	for key, value := range payload {
+		probe[key] = value
+	}
+	probe["messages"] = all
+	encoded, err := json.Marshal(probe)
+	if err != nil {
+		return false
+	}
+	total := len(encoded)
+
 	dropped := false
-	for len(conversation) > keepLast && estimate(payload) > cfg.MaxTokens {
+	for len(conversation) > keepLast && total/4 > cfg.MaxTokens {
+		size, err := json.Marshal(conversation[0])
+		if err != nil {
+			return false
+		}
+		total -= len(size) + 1
 		conversation = conversation[1:]
 		dropped = true
 	}
@@ -94,12 +118,4 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 	}
 	payload["messages"] = append(system, conversation...)
 	return true
-}
-
-func estimate(payload map[string]any) int {
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return 0
-	}
-	return len(encoded) / 4
 }
