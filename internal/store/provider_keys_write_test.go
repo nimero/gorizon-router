@@ -8,6 +8,41 @@ import (
 	"gorizon-router/internal/store"
 )
 
+func TestProviderKeyQuotaWindowBounds(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	const (
+		maxSeconds  = int64(9223372036)
+		overSeconds = int64(9223372037)
+	)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+
+	if _, err := store.CreateProviderKey(ctx, conn, 1, store.ProviderKeyInput{
+		Name: "overflow", APIKey: "sk-secret", QuotaRequests: 1, QuotaWindowSeconds: overSeconds,
+	}); err == nil {
+		t.Fatal("CreateProviderKey accepted an overflowing quota window")
+	}
+	keyID, err := store.CreateProviderKey(ctx, conn, 1, store.ProviderKeyInput{
+		Name: "max", APIKey: "sk-secret", QuotaRequests: 1, QuotaWindowSeconds: maxSeconds,
+	})
+	if err != nil {
+		t.Fatalf("CreateProviderKey(max) = %v", err)
+	}
+
+	if _, err := store.SetProviderKeyQuota(ctx, conn, 1, keyID, 1, 0, overSeconds); err == nil {
+		t.Fatal("SetProviderKeyQuota accepted an overflowing quota window")
+	}
+	if ok, err := store.SetProviderKeyQuota(ctx, conn, 1, keyID, 1, 0, maxSeconds); err != nil || !ok {
+		t.Fatalf("SetProviderKeyQuota(max) = %v, %v", ok, err)
+	}
+
+	if updated, err := store.UpdateProviderKey(ctx, conn, 1, keyID, store.ProviderKeyInput{
+		Name: "max", Weight: 1, QuotaRequests: 1, QuotaWindowSeconds: overSeconds,
+	}); err == nil || updated {
+		t.Fatal("UpdateProviderKey accepted an overflowing quota window")
+	}
+}
+
 func TestProviderKeyCRUDQuotaAndPause(t *testing.T) {
 	conn := logDB(t)
 	ctx := context.Background()

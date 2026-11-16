@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"gorizon-router/internal/domain"
@@ -196,11 +197,12 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 		if quota.Valid {
 			rule, err := parseQuotaRule(quota.String)
 			if err != nil {
-				return fmt.Errorf("store: provider key %d quota: %w", k.ID, err)
+				slog.Warn("store: ignoring invalid provider key quota", "key_id", k.ID, "error", err)
+			} else {
+				k.QuotaRequests = rule.Requests
+				k.QuotaTokens = rule.Tokens
+				k.QuotaWindow = int64(rule.Window.Seconds())
 			}
-			k.QuotaRequests = rule.Requests
-			k.QuotaTokens = rule.Tokens
-			k.QuotaWindow = int64(rule.Window.Seconds())
 		}
 		if i, ok := byID[provider]; ok {
 			providers[i].Keys = append(providers[i].Keys, k)

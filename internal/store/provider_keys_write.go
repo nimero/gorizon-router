@@ -5,11 +5,23 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"gorizon-router/internal/domain"
 )
+
+// maxQuotaWindowSeconds is the largest positive window that fits in a
+// time.Duration; beyond it, seconds*time.Second wraps negative.
+const maxQuotaWindowSeconds = int64(math.MaxInt64) / int64(time.Second)
+
+func validateQuotaWindow(seconds int64) error {
+	if seconds <= 0 || seconds > maxQuotaWindowSeconds {
+		return fmt.Errorf("quota window must be between 1 and %d seconds", maxQuotaWindowSeconds)
+	}
+	return nil
+}
 
 // ProviderKeyInput is a key row from the provider card.
 type ProviderKeyInput struct {
@@ -29,8 +41,8 @@ func (in ProviderKeyInput) quotaJSON() (any, error) {
 	if in.QuotaRequests < 0 || in.QuotaTokens < 0 {
 		return nil, fmt.Errorf("quota limits must not be negative")
 	}
-	if in.QuotaWindowSeconds <= 0 {
-		return nil, fmt.Errorf("quota window must be positive")
+	if err := validateQuotaWindow(in.QuotaWindowSeconds); err != nil {
+		return nil, err
 	}
 	window := (time.Duration(in.QuotaWindowSeconds) * time.Second).String()
 	raw, err := json.Marshal(map[string]any{
@@ -57,8 +69,10 @@ func validateProviderKeyInput(in ProviderKeyInput, requireSecret bool) error {
 	if in.QuotaRequests < 0 || in.QuotaTokens < 0 {
 		return fmt.Errorf("quota limits must not be negative")
 	}
-	if (in.QuotaRequests > 0 || in.QuotaTokens > 0) && in.QuotaWindowSeconds <= 0 {
-		return fmt.Errorf("quota window must be positive")
+	if in.QuotaRequests > 0 || in.QuotaTokens > 0 {
+		if err := validateQuotaWindow(in.QuotaWindowSeconds); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -139,8 +153,13 @@ func SetProviderKeyActive(ctx context.Context, conn *sql.DB, providerID, keyID i
 
 // SetProviderKeyQuota replaces the rolling-window rule. Zero limits clear it.
 func SetProviderKeyQuota(ctx context.Context, conn *sql.DB, providerID, keyID int64, requests, tokens, windowSeconds int64) (bool, error) {
-	if requests < 0 || tokens < 0 || (requests > 0 || tokens > 0) && windowSeconds <= 0 {
+	if requests < 0 || tokens < 0 {
 		return false, fmt.Errorf("store: invalid quota limits")
+	}
+	if requests > 0 || tokens > 0 {
+		if err := validateQuotaWindow(windowSeconds); err != nil {
+			return false, err
+		}
 	}
 	in := ProviderKeyInput{QuotaRequests: requests, QuotaTokens: tokens, QuotaWindowSeconds: windowSeconds}
 	quota, err := in.quotaJSON()

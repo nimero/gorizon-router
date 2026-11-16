@@ -4,12 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"gorizon-router/internal/domain"
 	"gorizon-router/internal/store"
 )
 
-// A corrupt or pointless quota rule must fail the load instead of silently
-// disabling the estimator for a subscription key.
-func TestLoadSnapshotRejectsInvalidQuotaRule(t *testing.T) {
+// A corrupt quota row is ignored instead of failing the whole hot load: one
+// bad row must not brick startup or every admin read.
+func TestLoadSnapshotIgnoresInvalidQuotaRule(t *testing.T) {
 	conn := migrate(t)
 	ctx := context.Background()
 
@@ -19,7 +20,14 @@ func TestLoadSnapshotRejectsInvalidQuotaRule(t *testing.T) {
 		VALUES (1, 1, 'k', 'sk-1', '{"requests":45,"window":"forever"}')
 	`)
 
-	if _, err := store.LoadSnapshot(ctx, conn); err == nil {
-		t.Fatal("LoadSnapshot succeeded with an invalid quota window, want error")
+	cfg, err := store.LoadHotConfig(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadHotConfig: %v", err)
+	}
+	if len(cfg.ProviderKeys) != 1 {
+		t.Fatalf("provider keys = %d, want 1", len(cfg.ProviderKeys))
+	}
+	if cfg.ProviderKeys[0].Quota != (domain.QuotaRule{}) {
+		t.Errorf("quota = %+v, want the invalid rule ignored", cfg.ProviderKeys[0].Quota)
 	}
 }

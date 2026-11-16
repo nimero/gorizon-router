@@ -33,6 +33,31 @@ func exec(t *testing.T, conn *sql.DB, query string, args ...any) {
 	}
 }
 
+func TestInvalidQuotaDoesNotBlockSnapshotOrAdminList(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'p', 'openai', 'https://api.example')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token, status, quota_config_json)
+		VALUES (1, 1, 'broken', 'sk-1', 'active', '{"requests":1,"tokens":0,"window":"-1s"}')`)
+
+	cfg, err := store.LoadHotConfig(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadHotConfig with an invalid quota: %v", err)
+	}
+	if len(cfg.ProviderKeys) != 1 || cfg.ProviderKeys[0].Quota != (domain.QuotaRule{}) {
+		t.Errorf("provider keys = %+v, want the invalid quota ignored", cfg.ProviderKeys)
+	}
+
+	providers, err := store.ListProviders(ctx, conn)
+	if err != nil {
+		t.Fatalf("ListProviders with an invalid quota: %v", err)
+	}
+	if len(providers) != 1 || len(providers[0].Keys) != 1 || providers[0].Keys[0].QuotaRequests != 0 {
+		t.Errorf("providers = %+v, want the invalid quota ignored", providers)
+	}
+}
+
 // Only enabled models, every provider key and active client keys reach the snapshot.
 func TestLoadSnapshot(t *testing.T) {
 	conn := migrate(t)

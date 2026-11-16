@@ -1,6 +1,7 @@
 package router_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -30,6 +31,35 @@ func providerKeyByID(t *testing.T, body string, providerID, keyID int64) map[str
 		}
 	}
 	return nil
+}
+
+func TestAdminProviderKeyQuotaWindowOverflowIsRejected(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+	ctx := t.Context()
+
+	var before sql.NullString
+	if err := f.db.QueryRowContext(ctx, `SELECT quota_config_json FROM provider_keys WHERE id = 10`).Scan(&before); err != nil {
+		t.Fatalf("read quota: %v", err)
+	}
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/providers/1/keys/10/quota",
+		`{"requests":100,"tokens":0,"window_seconds":9223372037}`, cookie)
+	if status != http.StatusBadRequest {
+		t.Fatalf("overflow quota = %d %s, want 400", status, body)
+	}
+
+	var after sql.NullString
+	if err := f.db.QueryRowContext(ctx, `SELECT quota_config_json FROM provider_keys WHERE id = 10`).Scan(&after); err != nil {
+		t.Fatalf("read quota after overflow: %v", err)
+	}
+	if after != before {
+		t.Errorf("quota changed after a rejected update: %v -> %v", before, after)
+	}
+
+	if status, body := adminGet(t, srv, "/admin/providers"); status != http.StatusOK {
+		t.Fatalf("providers after rejected quota = %d %s", status, body)
+	}
 }
 
 func TestAdminProviderKeyCRUDQuotaAndPause(t *testing.T) {

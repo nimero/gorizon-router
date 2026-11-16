@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"gorizon-router/internal/cache"
@@ -173,9 +174,10 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 		if quotaJSON.Valid {
 			rule, err := parseQuotaRule(quotaJSON.String)
 			if err != nil {
-				return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+				slog.Warn("store: ignoring invalid provider key quota", "key_id", k.ID, "error", err)
+			} else {
+				k.Quota = rule
 			}
-			k.Quota = rule
 		}
 		if cooldownUntil.Valid {
 			k.CooldownUntil = time.Unix(cooldownUntil.Int64, 0).UTC()
