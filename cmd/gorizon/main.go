@@ -44,6 +44,7 @@ import (
 const shutdownTimeout = 30 * time.Second
 
 func main() {
+	setUmask()
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	if err := run(); err != nil {
 		slog.Error("gorizon: stopped with error", "error", err)
@@ -53,14 +54,19 @@ func main() {
 
 func run() error {
 	dataDir := env("GORIZON_DATA_DIR", "./data")
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
-	conn, err := db.Open(filepath.Join(dataDir, "gorizon.db"))
+	_ = os.Chmod(dataDir, 0o700)
+	dbPath := filepath.Join(dataDir, "gorizon.db")
+	conn, err := db.Open(dbPath)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Chmod(dbPath+suffix, 0o600)
+	}
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()

@@ -119,6 +119,8 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
 | `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; включайте за HTTPS-терминатором |
+
+На POSIX каталог данных создаётся с правами `0700`, а файлы `gorizon.db*` — `0600`. Секреты в SQLite всё равно хранятся открытым текстом: защищайте том и резервные копии на уровне ОС.
 | `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
 | `TZ` | системная | таймзона контейнера или процесса |
 
