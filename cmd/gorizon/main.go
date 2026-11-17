@@ -92,6 +92,9 @@ func run() error {
 		return fmt.Errorf("encrypt legacy secrets: %w", err)
 	} else if migrated > 0 {
 		slog.Info("gorizon: encrypted legacy secrets", "rows", migrated)
+		if err := store.ScrubPlaintextSecrets(signalCtx, conn); err != nil {
+			return fmt.Errorf("scrub legacy secrets: %w", err)
+		}
 	}
 	if err := bootstrapAdmin(signalCtx, conn); err != nil {
 		return fmt.Errorf("bootstrap admin: %w", err)

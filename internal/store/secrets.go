@@ -100,6 +100,23 @@ func EncryptLegacySecrets(ctx context.Context, conn *sql.DB, box *secretbox.Box)
 	return total, nil
 }
 
+// ScrubPlaintextSecrets removes historical plaintext from the database files
+// after the one-time encryption migration. SQLite keeps old page images in the
+// WAL and in free pages, so a checkpoint plus VACUUM is what actually deletes
+// the previous values.
+func ScrubPlaintextSecrets(ctx context.Context, conn *sql.DB) error {
+	if _, err := conn.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		return fmt.Errorf("store: checkpoint before scrub: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `VACUUM`); err != nil {
+		return fmt.Errorf("store: vacuum after encryption: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		return fmt.Errorf("store: checkpoint after scrub: %w", err)
+	}
+	return nil
+}
+
 func encryptColumn(ctx context.Context, conn *sql.DB, box *secretbox.Box, table, column, query string) (int, error) {
 	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {

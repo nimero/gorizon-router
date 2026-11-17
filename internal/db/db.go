@@ -26,7 +26,8 @@ func Open(path string) (*sql.DB, error) {
 	u.RawQuery = "_pragma=busy_timeout(5000)" +
 		"&_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)" +
-		"&_pragma=foreign_keys(ON)"
+		"&_pragma=foreign_keys(ON)" +
+		"&_pragma=secure_delete(ON)"
 
 	handle, err := sql.Open("sqlite", u.String())
 	if err != nil {
