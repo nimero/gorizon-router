@@ -85,7 +85,11 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 			p.ProxyPoolID = &id
 		}
 		if headers.Valid {
-			scheme, err := parseProviderAuthScheme(headers)
+			plain, err := decryptNullable(headers)
+			if err != nil {
+				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+			}
+			scheme, err := parseProviderAuthScheme(plain)
 			if err != nil {
 				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 			}
@@ -102,7 +106,7 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT m.id, m.provider_id, m.model_id, m.alias, m.modality, m.modalities_json,
-		       m.input_price, m.output_price, m.currency, m.context_length
+		       m.input_price, m.output_price, m.currency, m.context_length, m.upstream_config_json
 		FROM models m
 		JOIN providers p ON p.id = m.provider_id
 		WHERE m.is_enabled = 1 AND p.is_enabled = 1
@@ -115,14 +119,15 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 	var models []domain.Model
 	for rows.Next() {
 		var (
-			m        domain.Model
-			alias    sql.NullString
-			modStr   string
-			modsJSON sql.NullString
-			context  sql.NullInt64
+			m          domain.Model
+			alias      sql.NullString
+			modStr     string
+			modsJSON   sql.NullString
+			context    sql.NullInt64
+			upstreamJS sql.NullString
 		)
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr, &modsJSON,
-			&m.InputPrice, &m.OutputPrice, &m.Currency, &context); err != nil {
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &upstreamJS); err != nil {
 			return nil, fmt.Errorf("store: scan model: %w", err)
 		}
 		modality, err := domain.ParseModality(modStr)
@@ -133,6 +138,13 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 		m.Modalities = modelModalities(modStr, modsJSON)
 		m.Alias = alias.String
 		m.ContextLength = int(context.Int64)
+		if upstreamJS.Valid && upstreamJS.String != "" {
+			cfg, err := domain.ParseUpstreamConfig(upstreamJS.String)
+			if err != nil {
+				return nil, fmt.Errorf("store: model %d: %w", m.ID, err)
+			}
+			m.Upstream = cfg
+		}
 		models = append(models, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -170,7 +182,11 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
 		}
 		k.Status = status
-		k.APIKey = domain.Secret(apiKey)
+		secret, err := openSecret(apiKey)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+		}
+		k.APIKey = domain.Secret(secret)
 		if quotaJSON.Valid {
 			rule, err := parseQuotaRule(quotaJSON.String)
 			if err != nil {
@@ -196,8 +212,8 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 
 func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, key_hash, key_prefix, allowed_models_json,
-		       rpm_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
+		SELECT id, name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
+		       rpm_limit, rpd_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
 		       cache_enabled, compression_config_json
 		FROM client_keys
 		WHERE is_active = 1
@@ -212,13 +228,14 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 		var (
 			k               domain.ClientKey
 			allowedJSON     sql.NullString
+			allowedIPsJSON  sql.NullString
 			budgetWindow    int64
 			resetPeriod     string
 			cacheEnabled    int
 			compressionJSON sql.NullString
 		)
-		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON,
-			&k.RPMLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &budgetWindow, &resetPeriod,
+		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON, &allowedIPsJSON,
+			&k.RPMLimit, &k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &budgetWindow, &resetPeriod,
 			&cacheEnabled, &compressionJSON); err != nil {
 			return nil, fmt.Errorf("store: scan client key: %w", err)
 		}
@@ -236,6 +253,17 @@ func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, erro
 				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
 			}
 			k.AllowedModels = allowed
+		}
+		if allowedIPsJSON.Valid && allowedIPsJSON.String != "" {
+			var values []string
+			if err := json.Unmarshal([]byte(allowedIPsJSON.String), &values); err != nil {
+				return nil, fmt.Errorf("store: client key %d allowed ips: %w", k.ID, err)
+			}
+			acl, err := domain.ParseIPACL(values)
+			if err != nil {
+				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+			}
+			k.AllowedIPs = acl
 		}
 		k.CacheEnabled = cacheEnabled == 1
 		if compressionJSON.Valid {
@@ -259,4 +287,15 @@ func parseAllowedModels(raw string) ([]string, error) {
 		return nil, fmt.Errorf("parse allowed_models_json: %w", err)
 	}
 	return models, nil
+}
+
+func decryptNullable(raw sql.NullString) (sql.NullString, error) {
+	if !raw.Valid || raw.String == "" {
+		return raw, nil
+	}
+	plain, err := openSecret(raw.String)
+	if err != nil {
+		return sql.NullString{}, err
+	}
+	return sql.NullString{String: plain, Valid: true}, nil
 }

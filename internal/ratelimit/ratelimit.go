@@ -8,7 +8,10 @@ import (
 	"gorizon-router/internal/domain"
 )
 
-const windowSpan = time.Minute
+const (
+	minuteSpan = time.Minute
+	daySpan    = 24 * time.Hour
+)
 
 type tokenEvent struct {
 	at     time.Time
@@ -17,8 +20,10 @@ type tokenEvent struct {
 
 type guard struct {
 	rpmLimit int64
+	rpdLimit int64
 	tpmLimit int64
 	requests []time.Time
+	daily    []time.Time
 	tokens   []tokenEvent
 }
 
@@ -51,6 +56,7 @@ func (r *Registry) Sync(keys []domain.ClientKey) {
 			g = &guard{}
 		}
 		g.rpmLimit = key.RPMLimit
+		g.rpdLimit = key.RPDLimit
 		g.tpmLimit = key.TPMLimit
 		g.prune(now)
 		next[key.ID] = g
@@ -67,7 +73,7 @@ func (r *Registry) Allow(key domain.ClientKey) bool {
 
 	g := r.guards[key.ID]
 	if g == nil {
-		g = &guard{rpmLimit: key.RPMLimit, tpmLimit: key.TPMLimit}
+		g = &guard{rpmLimit: key.RPMLimit, rpdLimit: key.RPDLimit, tpmLimit: key.TPMLimit}
 		r.guards[key.ID] = g
 	}
 	g.prune(now)
@@ -75,10 +81,14 @@ func (r *Registry) Allow(key domain.ClientKey) bool {
 	if g.rpmLimit > 0 && int64(len(g.requests)) >= g.rpmLimit {
 		return false
 	}
+	if g.rpdLimit > 0 && int64(len(g.daily)) >= g.rpdLimit {
+		return false
+	}
 	if g.tpmLimit > 0 && g.tokenSum() >= g.tpmLimit {
 		return false
 	}
 	g.requests = append(g.requests, now)
+	g.daily = append(g.daily, now)
 	return true
 }
 
@@ -100,18 +110,27 @@ func (r *Registry) RecordTokens(keyID, tokens int64) {
 }
 
 func (g *guard) prune(now time.Time) {
-	cutoff := now.Add(-windowSpan)
+	minuteCutoff := now.Add(-minuteSpan)
 	requests := g.requests[:0]
 	for _, at := range g.requests {
-		if at.After(cutoff) {
+		if at.After(minuteCutoff) {
 			requests = append(requests, at)
 		}
 	}
 	g.requests = requests
 
+	dayCutoff := now.Add(-daySpan)
+	daily := g.daily[:0]
+	for _, at := range g.daily {
+		if at.After(dayCutoff) {
+			daily = append(daily, at)
+		}
+	}
+	g.daily = daily
+
 	tokens := g.tokens[:0]
 	for _, e := range g.tokens {
-		if e.at.After(cutoff) {
+		if e.at.After(minuteCutoff) {
 			tokens = append(tokens, e)
 		}
 	}

@@ -51,6 +51,28 @@ func TestRPMWindow(t *testing.T) {
 	}
 }
 
+func TestRPDWindowSurvivesTheMinuteWindow(t *testing.T) {
+	clk := &clock{now: start}
+	reg := ratelimit.NewRegistry(clk.Now)
+	key := domain.ClientKey{ID: 7, Name: "app", KeyHash: "hash", RPDLimit: 3}
+	reg.Sync([]domain.ClientKey{key})
+
+	for i := 0; i < 3; i++ {
+		if !reg.Allow(key) {
+			t.Fatalf("request %d denied under the RPD limit", i+1)
+		}
+		clk.Advance(2 * time.Minute)
+	}
+	if reg.Allow(key) {
+		t.Fatal("fourth request allowed above the RPD limit")
+	}
+
+	clk.Advance(24 * time.Hour)
+	if !reg.Allow(key) {
+		t.Error("request denied after the daily window expired")
+	}
+}
+
 func TestZeroLimitIsUnlimited(t *testing.T) {
 	clk := &clock{now: start}
 	reg := ratelimit.NewRegistry(clk.Now)

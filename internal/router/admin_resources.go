@@ -13,7 +13,7 @@ func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		if !sameOriginAdminRequest(r) {
+		if !s.adminOriginAllowed(r) {
 			writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")
 			return false
 		}
@@ -27,24 +27,6 @@ func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
-}
-
-// sameOriginAdminRequest rejects a browser mutation whose Origin names another
-// scheme or host. Requests without Origin (CLI, legacy bearer) are allowed.
-func sameOriginAdminRequest(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
-	return parsed.Scheme == scheme && parsed.Host == r.Host
 }
 
 func (s *Server) handleAdminProviders(w http.ResponseWriter, r *http.Request) {

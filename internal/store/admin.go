@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,6 +56,7 @@ type ModelAdmin struct {
 	Currency      string
 	ContextLength int
 	Enabled       bool
+	Upstream      domain.UpstreamConfig
 }
 
 // ClientKeyAdmin is one client key without its hash.
@@ -63,7 +65,9 @@ type ClientKeyAdmin struct {
 	Name          string
 	KeyPrefix     string
 	AllowedModels []string
+	AllowedIPs    []string
 	RPMLimit      int64
+	RPDLimit      int64
 	TPMLimit      int64
 	BudgetLimit   float64
 	BudgetUsed    float64
@@ -127,7 +131,11 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			&p.KeyRotation, &headers, &auto, &enabled, &p.ModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
-		scheme, err := parseProviderAuthScheme(headers)
+		plainHeaders, err := decryptNullable(headers)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+		}
+		scheme, err := parseProviderAuthScheme(plainHeaders)
 		if err != nil {
 			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 		}
@@ -181,7 +189,11 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 			&cooldown, &sticky, &lastUsed, &quota); err != nil {
 			return fmt.Errorf("store: scan provider key for admin: %w", err)
 		}
-		k.KeyHint = hintSecret(raw)
+		secret, err := openSecret(raw)
+		if err != nil {
+			return fmt.Errorf("store: provider key %d: %w", k.ID, err)
+		}
+		k.KeyHint = hintSecret(secret)
 		if cooldown.Valid {
 			at := time.Unix(cooldown.Int64, 0).UTC()
 			k.CooldownUntil = &at
@@ -217,7 +229,7 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, provider_id, model_id, alias, modality, modalities_json, input_price,
-		       output_price, currency, context_length, is_enabled
+		       output_price, currency, context_length, is_enabled, upstream_config_json
 		FROM models
 		ORDER BY provider_id, model_id
 	`)
@@ -228,21 +240,29 @@ func attachProviderModels(ctx context.Context, conn *sql.DB, providers []Provide
 
 	for rows.Next() {
 		var (
-			m        ModelAdmin
-			provider int64
-			alias    sql.NullString
-			modsJSON sql.NullString
-			context  sql.NullInt64
-			enabled  int
+			m          ModelAdmin
+			provider   int64
+			alias      sql.NullString
+			modsJSON   sql.NullString
+			context    sql.NullInt64
+			enabled    int
+			upstreamJS sql.NullString
 		)
 		if err := rows.Scan(&m.ID, &provider, &m.ModelID, &alias, &m.Modality, &modsJSON,
-			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled); err != nil {
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled, &upstreamJS); err != nil {
 			return fmt.Errorf("store: scan model for admin: %w", err)
 		}
 		m.Alias = alias.String
 		m.ContextLength = int(context.Int64)
 		m.Enabled = enabled == 1
 		m.Modalities = modelModalities(m.Modality, modsJSON)
+		if upstreamJS.Valid && upstreamJS.String != "" {
+			cfg, err := domain.ParseUpstreamConfig(upstreamJS.String)
+			if err != nil {
+				return fmt.Errorf("store: model %d: %w", m.ID, err)
+			}
+			m.Upstream = cfg
+		}
 		if i, ok := byID[provider]; ok {
 			providers[i].Models = append(providers[i].Models, m)
 		}
@@ -256,7 +276,8 @@ func attachProviderModels(ctx context.Context, conn *sql.DB, providers []Provide
 // ListClientKeys returns active and inactive client keys, without their hashes.
 func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, key_prefix, allowed_models_json, rpm_limit, tpm_limit,
+		SELECT id, name, key_prefix, allowed_models_json, allowed_ips_json,
+		       rpm_limit, rpd_limit, tpm_limit,
 		       budget_limit, budget_used, reset_period, cache_enabled, is_active
 		FROM client_keys
 		ORDER BY name
@@ -269,14 +290,20 @@ func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error)
 	var keys []ClientKeyAdmin
 	for rows.Next() {
 		var (
-			k       ClientKeyAdmin
-			allowed sql.NullString
-			cache   int
-			active  int
+			k         ClientKeyAdmin
+			allowed   sql.NullString
+			allowedIP sql.NullString
+			cache     int
+			active    int
 		)
-		if err := rows.Scan(&k.ID, &k.Name, &k.KeyPrefix, &allowed, &k.RPMLimit,
-			&k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &k.ResetPeriod, &cache, &active); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.KeyPrefix, &allowed, &allowedIP, &k.RPMLimit,
+			&k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &k.ResetPeriod, &cache, &active); err != nil {
 			return nil, fmt.Errorf("store: scan client key for admin: %w", err)
+		}
+		if allowedIP.Valid && allowedIP.String != "" {
+			if err := json.Unmarshal([]byte(allowedIP.String), &k.AllowedIPs); err != nil {
+				return nil, fmt.Errorf("store: client key %d allowed ips: %w", k.ID, err)
+			}
 		}
 		if allowed.Valid {
 			models, err := parseAllowedModels(allowed.String)
@@ -347,6 +374,11 @@ func ListProxyPools(ctx context.Context, conn *sql.DB) ([]ProxyPoolAdmin, error)
 			&latency, &checkedAt); err != nil {
 			return nil, fmt.Errorf("store: scan proxy: %w", err)
 		}
+		plainURL, err := openSecret(p.URL)
+		if err != nil {
+			return nil, fmt.Errorf("store: proxy %d: %w", p.ID, err)
+		}
+		p.URL = plainURL
 		p.Alive = alive == 1
 		if latency.Valid {
 			p.LatencyMs = latency.Int64

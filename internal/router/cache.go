@@ -69,11 +69,11 @@ func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) 
 	_, _ = w.Write(entry.Body)
 }
 
-func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response) (int64, int64) {
+func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response) (int64, int64, string) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCacheBody+1))
 	if err != nil || len(body) > maxCacheBody {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
-		return 0, 0
+		return 0, 0, ""
 	}
 
 	contentType := resp.Header.Get("Content-Type")
@@ -98,7 +98,18 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
-	return prompt, completion
+	return prompt, completion, subProviderOf(body)
+}
+
+// subProviderOf reads the aggregator's chosen host from a JSON response body.
+func subProviderOf(body []byte) string {
+	var payload struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return ""
+	}
+	return payload.Provider
 }
 
 func usageTokens(body []byte) (int64, int64) {
@@ -119,14 +130,15 @@ func usageTokens(body []byte) (int64, int64) {
 
 // writeMeasured buffers a small JSON response to read its usage before
 // sending it. Non-JSON bodies keep streaming through writeResponse.
-func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response) (int64, int64) {
+func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response) (int64, int64, string) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCacheBody+1))
 	if err != nil || len(body) > maxCacheBody {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
-		return 0, 0
+		return 0, 0, ""
 	}
 	copyHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
-	return usageTokens(body)
+	prompt, completion := usageTokens(body)
+	return prompt, completion, subProviderOf(body)
 }

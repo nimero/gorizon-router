@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 // ClientKey is a virtual sk-grzn-... key issued to a Gorizon client. The raw
 // key text never reaches this struct: KeyHash is a SHA-256 hex digest used
@@ -11,7 +14,9 @@ type ClientKey struct {
 	KeyHash           string
 	KeyPrefix         string
 	AllowedModels     []string // empty means every model is allowed
+	AllowedIPs        IPACL    // empty means every address is allowed
 	RPMLimit          int64    // 0 means unlimited
+	RPDLimit          int64    // 0 means unlimited
 	TPMLimit          int64    // 0 means unlimited
 	BudgetLimit       float64  // 0 means unlimited, in base currency
 	BudgetUsed        float64
@@ -32,6 +37,11 @@ func (k ClientKey) AllowsModel(publicID string) bool {
 		}
 	}
 	return false
+}
+
+// AllowsIP reports whether the request address passes the key allow-list.
+func (k ClientKey) AllowsIP(ip net.IP) bool {
+	return k.AllowedIPs.Allows(ip)
 }
 
 // BudgetExhausted reports whether spending reached BudgetLimit. BudgetLimit 0 means no budget.

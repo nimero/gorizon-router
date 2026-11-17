@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -20,6 +21,21 @@ type ModelInput struct {
 	Currency      string
 	ContextLength int
 	Enabled       bool
+	Upstream      domain.UpstreamConfig
+}
+
+func (in ModelInput) upstreamJSON() (any, error) {
+	if in.Upstream.Empty() {
+		return nil, nil
+	}
+	if err := in.Upstream.Validate(); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(in.Upstream)
+	if err != nil {
+		return nil, fmt.Errorf("store: encode upstream config: %w", err)
+	}
+	return string(raw), nil
 }
 
 func prepareModelInput(in *ModelInput) error {
@@ -75,11 +91,15 @@ func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelIn
 	if err != nil {
 		return 0, fmt.Errorf("store: create model: %w", err)
 	}
+	upstream, err := in.upstreamJSON()
+	if err != nil {
+		return 0, err
+	}
 	result, err := conn.ExecContext(ctx, `
-		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, upstream_config_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, providerID, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
-		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled))
+		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert model: %w", err)
 	}
@@ -95,13 +115,17 @@ func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64
 	if err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
 	}
+	upstream, err := in.upstreamJSON()
+	if err != nil {
+		return false, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE models SET
 			model_id = ?, alias = ?, modality = ?, modalities_json = ?, input_price = ?, output_price = ?,
-			currency = ?, context_length = ?, is_enabled = ?
+			currency = ?, context_length = ?, is_enabled = ?, upstream_config_json = ?
 		WHERE id = ? AND provider_id = ?
 	`, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
-		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), modelRowID, providerID)
+		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream, modelRowID, providerID)
 	if err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
 	}

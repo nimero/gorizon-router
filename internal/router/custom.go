@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
@@ -54,7 +55,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	upstreamKey, err := s.keys.Acquire(provider.ID)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, "custom:"+route.Prefix, "chat", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -98,7 +99,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 			err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 		}
 		status := statusForError(err)
-		s.logEvent(key, "custom:"+route.Prefix, "chat", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -112,5 +113,5 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "custom:" + route.Prefix}}
 	_ = writeResponse(w, resp, nil)
-	s.logEvent(key, "custom:"+route.Prefix, "chat", fake, resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/videotask"
@@ -41,7 +42,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	delivery, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, shape.Model, "video", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -73,7 +74,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	w.WriteHeader(delivery.resp.StatusCode)
 	_, _ = w.Write(responseBody)
 	s.quotas.Record(delivery.key.ID, 0)
-	s.logEvent(key, shape.Model, "video", delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }
 
 // handleVideoStatus polls the provider that owns the task, with the exact key
@@ -121,7 +122,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 	resp, err := s.client.Do(req)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, "video-task", "video", nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, clientip.String(r.Context()), "video-task", "video", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -129,5 +130,5 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "video:" + task.UpstreamTaskID}}
 	_ = writeResponse(w, resp, nil)
-	s.logEvent(key, "video-task", "video", fake, resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(key, clientip.String(r.Context()), "video-task", "video", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
 }

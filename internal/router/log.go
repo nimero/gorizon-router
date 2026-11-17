@@ -9,13 +9,15 @@ import (
 
 // logEvent enqueues the async log entry and pushes it to live-tail
 // subscribers; neither path blocks the response.
-func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *delivery, status int, cacheHit bool, prompt, completion, saved int64, errMsg string, start time.Time) {
+func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality string, stream bool, d *delivery, status int, cacheHit bool, prompt, completion, saved int64, errMsg string, start time.Time) {
 	event := requestlog.Event{
 		CreatedAt:        start,
 		ClientKeyID:      key.ID,
 		ClientKeyName:    key.Name,
+		ClientIP:         clientIP,
 		ModelRequested:   requested,
 		Modality:         modality,
+		Stream:           stream,
 		StatusCode:       status,
 		CacheHit:         cacheHit,
 		PromptTokens:     prompt,
@@ -29,9 +31,16 @@ func (s *Server) logEvent(key domain.ClientKey, requested, modality string, d *d
 		event.ProviderName = d.provider.Name
 		event.ProviderKeyID = d.key.ID
 		event.ProviderKeyName = d.key.Name
+		event.SubProvider = d.subProvider
 		event.ModelUsed = d.model.PublicID()
 		event.TTFTms = d.ttft.Milliseconds()
 		event.Cost = s.cost(d.model, prompt, completion)
+	} else if cacheHit {
+		// A cache hit costs nothing, but the avoided spend is still useful on
+		// the dashboard. Price it with the model the request would have used.
+		if attempts := s.attemptsFor(requested, nil); len(attempts) > 0 {
+			event.SavedCost = s.cost(attempts[0], prompt, completion)
+		}
 	}
 	if s.budget != nil && event.Cost > 0 {
 		s.budget.Add(key.ID, event.Cost)

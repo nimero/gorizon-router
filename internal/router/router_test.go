@@ -19,6 +19,7 @@ import (
 	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
@@ -64,6 +65,9 @@ type fixtureOpts struct {
 	admin           *adminauth.Auth
 	cookieSecure    bool
 	customBody      int64
+	clientIP        *clientip.Resolver
+	trustedOrigins  []string
+	corsOrigins     []string
 	db              *sql.DB
 }
 
@@ -123,6 +127,9 @@ func newFixture(o fixtureOpts) *fixture {
 			AdminToken:            o.adminToken,
 			Admin:                 o.admin,
 			CookieSecure:          o.cookieSecure,
+			ClientIP:              o.clientIP,
+			TrustedOrigins:        o.trustedOrigins,
+			CORSOrigins:           o.corsOrigins,
 			DB:                    o.db,
 		}),
 		keys:   keys,

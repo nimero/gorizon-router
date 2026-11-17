@@ -1,9 +1,12 @@
 package router
 
 import (
+	"log/slog"
 	"net/http"
 	"runtime"
 	"time"
+
+	"gorizon-router/internal/store"
 )
 
 const version = "0.1.0-dev"
@@ -19,13 +22,45 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	if s.proxies != nil {
 		alive, total = s.proxies.Stats()
 	}
+
+	stats := store.DashboardStats{}
+	if s.db != nil {
+		loaded, err := store.LoadDashboardStats(r.Context(), s.db, s.now())
+		if err != nil {
+			slog.Warn("admin: dashboard stats failed", "error", err)
+		} else {
+			stats = loaded
+		}
+	}
+	cacheHitRate := 0.0
+	if stats.Requests24h > 0 {
+		cacheHitRate = float64(stats.CacheHits24h) / float64(stats.Requests24h)
+	}
+
+	currencyCode := ""
+	s.moneyMu.RLock()
+	if s.money != nil {
+		currencyCode = s.money.Base()
+	}
+	s.moneyMu.RUnlock()
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":        version,
-		"uptime_seconds": int64(time.Since(s.started).Seconds()),
-		"rss_bytes":      mem.Sys,
-		"models":         len(s.cache.ListModels()),
-		"combos":         len(s.cache.ListCombos()),
-		"proxies_alive":  alive,
-		"proxies_total":  total,
+		"version":              version,
+		"uptime_seconds":       int64(time.Since(s.started).Seconds()),
+		"rss_bytes":            mem.Sys,
+		"goroutines":           runtime.NumGoroutine(),
+		"models":               len(s.cache.ListModels()),
+		"combos":               len(s.cache.ListCombos()),
+		"proxies_alive":        alive,
+		"proxies_total":        total,
+		"requests_24h":         stats.Requests24h,
+		"rpm":                  stats.RPM,
+		"cost_24h":             stats.Cost24h,
+		"saved_cost_24h":       stats.SavedCost24h,
+		"cache_hit_rate":       cacheHitRate,
+		"avg_ttft_ms":          stats.AvgTTFTms,
+		"active_client_keys":   stats.ActiveClientKeys,
+		"active_provider_keys": stats.ActiveProviderKeys,
+		"currency":             currencyCode,
 	})
 }

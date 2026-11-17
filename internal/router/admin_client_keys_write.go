@@ -15,7 +15,9 @@ import (
 type clientKeyPayload struct {
 	Name          string   `json:"name"`
 	AllowedModels []string `json:"allowed_models"`
+	AllowedIPs    []string `json:"allowed_ips"`
 	RPMLimit      int64    `json:"rpm_limit"`
+	RPDLimit      int64    `json:"rpd_limit"`
 	TPMLimit      int64    `json:"tpm_limit"`
 	BudgetLimit   float64  `json:"budget_limit"`
 	ResetPeriod   string   `json:"reset_period"`
@@ -35,7 +37,9 @@ func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
 	return store.ClientKeyInput{
 		Name:          p.Name,
 		AllowedModels: p.AllowedModels,
+		AllowedIPs:    p.AllowedIPs,
 		RPMLimit:      p.RPMLimit,
+		RPDLimit:      p.RPDLimit,
 		TPMLimit:      p.TPMLimit,
 		BudgetLimit:   p.BudgetLimit,
 		ResetPeriod:   period,

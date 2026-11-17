@@ -16,7 +16,9 @@ type ClientKeyInput struct {
 	KeyHash       string // set on create only
 	KeyPrefix     string // set on create only
 	AllowedModels []string
+	AllowedIPs    []string // IPs and CIDRs; empty allows every address
 	RPMLimit      int64
+	RPDLimit      int64
 	TPMLimit      int64
 	BudgetLimit   float64
 	ResetPeriod   domain.ResetPeriod
@@ -44,6 +46,27 @@ func (in ClientKeyInput) allowedJSON() (any, error) {
 	return string(raw), nil
 }
 
+func (in ClientKeyInput) ipsJSON() (any, error) {
+	cleaned := make([]string, 0, len(in.AllowedIPs))
+	for _, raw := range in.AllowedIPs {
+		if value := strings.TrimSpace(raw); value != "" {
+			cleaned = append(cleaned, value)
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil, nil
+	}
+	// Parse once here so a typo is rejected before it reaches the database.
+	if _, err := domain.ParseIPACL(cleaned); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("store: encode allowed ips: %w", err)
+	}
+	return string(raw), nil
+}
+
 func validateClientKeyInput(in ClientKeyInput, requireHash bool) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("client key name is required")
@@ -51,7 +74,7 @@ func validateClientKeyInput(in ClientKeyInput, requireHash bool) error {
 	if requireHash && (in.KeyHash == "" || in.KeyPrefix == "") {
 		return fmt.Errorf("client key hash and prefix are required")
 	}
-	if in.RPMLimit < 0 || in.TPMLimit < 0 || in.BudgetLimit < 0 {
+	if in.RPMLimit < 0 || in.RPDLimit < 0 || in.TPMLimit < 0 || in.BudgetLimit < 0 {
 		return fmt.Errorf("client key limits must not be negative")
 	}
 	if _, err := domain.ParseResetPeriod(string(in.ResetPeriod)); err != nil {
@@ -69,13 +92,19 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 	if err != nil {
 		return 0, err
 	}
+	allowedIPs, err := in.ipsJSON()
+	if err != nil {
+		return 0, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO client_keys (
-			name, key_hash, key_prefix, allowed_models_json, rpm_limit, tpm_limit,
-			budget_limit, reset_period, cache_enabled, is_active
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, in.Name, in.KeyHash, in.KeyPrefix, allowed, in.RPMLimit, in.TPMLimit,
-		in.BudgetLimit, string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active))
+			name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
+			rpm_limit, rpd_limit, tpm_limit, budget_limit, reset_period,
+			cache_enabled, is_active
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, in.Name, in.KeyHash, in.KeyPrefix, allowed, allowedIPs,
+		in.RPMLimit, in.RPDLimit, in.TPMLimit, in.BudgetLimit, string(in.ResetPeriod),
+		boolInt(in.CacheEnabled), boolInt(in.Active))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert client key: %w", err)
 	}
@@ -91,13 +120,18 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyIn
 	if err != nil {
 		return false, err
 	}
+	allowedIPs, err := in.ipsJSON()
+	if err != nil {
+		return false, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE client_keys SET
-			name = ?, allowed_models_json = ?, rpm_limit = ?, tpm_limit = ?,
+			name = ?, allowed_models_json = ?, allowed_ips_json = ?,
+			rpm_limit = ?, rpd_limit = ?, tpm_limit = ?,
 			budget_limit = ?, reset_period = ?, cache_enabled = ?, is_active = ?
 		WHERE id = ?
-	`, in.Name, allowed, in.RPMLimit, in.TPMLimit, in.BudgetLimit,
-		string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active), id)
+	`, in.Name, allowed, allowedIPs, in.RPMLimit, in.RPDLimit, in.TPMLimit,
+		in.BudgetLimit, string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update client key: %w", err)
 	}

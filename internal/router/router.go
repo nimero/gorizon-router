@@ -21,6 +21,7 @@ import (
 	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/compress"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
@@ -87,6 +88,9 @@ type Deps struct {
 	AdminToken            string
 	Admin                 *adminauth.Auth
 	CookieSecure          bool
+	ClientIP              *clientip.Resolver
+	TrustedOrigins        []string
+	CORSOrigins           []string
 	DB                    *sql.DB
 }
 
@@ -114,6 +118,9 @@ type Server struct {
 	admin         string
 	adminAuth     *adminauth.Auth
 	cookieSecure  bool
+	clientIP      *clientip.Resolver
+	trustedOrigin []string
+	corsOrigins   []string
 	db            *sql.DB
 	started       time.Time
 
@@ -165,6 +172,9 @@ func New(d Deps) http.Handler {
 		admin:         d.AdminToken,
 		adminAuth:     d.Admin,
 		cookieSecure:  d.CookieSecure,
+		clientIP:      d.ClientIP,
+		trustedOrigin: normalizeOrigins(d.TrustedOrigins),
+		corsOrigins:   normalizeOrigins(d.CORSOrigins),
 		db:            d.DB,
 		started:       time.Now(),
 		comboWeight:   map[string][]int{},
@@ -190,6 +200,15 @@ func New(d Deps) http.Handler {
 	}
 	if s.customBody <= 0 {
 		s.customBody = defaultCustomBodyLimit
+	}
+	if s.clientIP == nil {
+		resolver, err := clientip.New("")
+		if err != nil {
+			// The default loopback list is valid; keep the server usable if a
+			// custom list was rejected earlier.
+			resolver = &clientip.Resolver{}
+		}
+		s.clientIP = resolver
 	}
 
 	mux := chi.NewRouter()
@@ -250,7 +269,7 @@ func New(d Deps) http.Handler {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})
 	mux.Handle("/admin/*", http.StripPrefix("/admin/", webui.Handler()))
-	return mux
+	return s.corsMiddleware(s.resolveClientIP(mux))
 }
 
 // reload republishes the hot snapshot and syncs the runtime registries after an
@@ -301,11 +320,25 @@ func (s *Server) reload(ctx context.Context) error {
 
 type authedHandler func(http.ResponseWriter, *http.Request, domain.ClientKey)
 
+func (s *Server) resolveClientIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(clientip.With(r.Context(), s.clientIP.ClientIP(r.RemoteAddr, r.Header)))
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key, ok := s.clientKey(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
+			return
+		}
+		ip := clientip.From(r.Context())
+		if !key.AllowsIP(ip) {
+			s.logEvent(key, clientip.String(r.Context()), "", "chat", false, nil,
+				http.StatusForbidden, false, 0, 0, 0, "client ip is not allowed for this key", time.Now())
+			writeError(w, http.StatusForbidden, "ip_not_allowed", "IP not allowed for this API key")
 			return
 		}
 		budgetExhausted := false
@@ -405,7 +438,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 					s.limits.RecordTokens(key.ID, entry.PromptTokens+entry.CompletionTokens)
 				}
 				writeCached(w, shape.Stream, entry)
-				s.logEvent(key, shape.Model, modality, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
+				s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
 				return
 			}
 		}
@@ -420,7 +453,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	delivery, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, shape.Model, modality, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -430,9 +463,13 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	var prompt, completion int64
 	switch {
 	case hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300:
-		prompt, completion = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
+		var sub string
+		prompt, completion, sub = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
+		delivery.subProvider = sub
 	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
-		prompt, completion = s.writeMeasured(w, delivery.resp)
+		var sub string
+		prompt, completion, sub = s.writeMeasured(w, delivery.resp)
+		delivery.subProvider = sub
 	default:
 		if shape.Stream {
 			observed := newUsageReader(delivery.resp.Body)
@@ -440,6 +477,9 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			delivery.resp.Body = observed
 			_ = writeResponse(w, delivery.resp, delivery.first)
 			prompt, completion = observed.Tokens()
+			if provider := observed.Provider(); provider != "" {
+				delivery.subProvider = provider
+			}
 		} else {
 			// The response may already be partially written; the client is gone then.
 			_ = writeResponse(w, delivery.resp, delivery.first)
@@ -449,7 +489,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
 	s.quotas.Record(delivery.key.ID, prompt+completion)
-	s.logEvent(key, shape.Model, modality, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
+	s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

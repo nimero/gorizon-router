@@ -20,6 +20,7 @@ func (s *Server) handleAdminLogs(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	filter := store.LogFilter{
 		Model:     query.Get("model"),
+		ClientIP:  query.Get("client_ip"),
 		CacheOnly: query.Get("cache") == "1" || query.Get("cache") == "true",
 	}
 	if limit, err := strconv.Atoi(query.Get("limit")); err == nil {

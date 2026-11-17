@@ -8,15 +8,16 @@ import (
 )
 
 type modelPayload struct {
-	ModelID       string   `json:"model_id"`
-	Alias         string   `json:"alias"`
-	Modality      string   `json:"modality"`
-	Modalities    []string `json:"modalities"`
-	InputPrice    float64  `json:"input_price"`
-	OutputPrice   float64  `json:"output_price"`
-	Currency      string   `json:"currency"`
-	ContextLength int      `json:"context_length"`
-	Enabled       bool     `json:"enabled"`
+	ModelID       string                `json:"model_id"`
+	Alias         string                `json:"alias"`
+	Modality      string                `json:"modality"`
+	Modalities    []string              `json:"modalities"`
+	InputPrice    float64               `json:"input_price"`
+	OutputPrice   float64               `json:"output_price"`
+	Currency      string                `json:"currency"`
+	ContextLength int                   `json:"context_length"`
+	Enabled       bool                  `json:"enabled"`
+	Upstream      domain.UpstreamConfig `json:"upstream"`
 }
 
 func (p modelPayload) input() (store.ModelInput, error) {
@@ -39,6 +40,9 @@ func (p modelPayload) input() (store.ModelInput, error) {
 	if len(modalities) == 0 && p.Modality == "" {
 		modalities = []domain.Modality{primary}
 	}
+	if err := p.Upstream.Validate(); err != nil {
+		return store.ModelInput{}, err
+	}
 	return store.ModelInput{
 		ModelID:       p.ModelID,
 		Alias:         p.Alias,
@@ -49,6 +53,7 @@ func (p modelPayload) input() (store.ModelInput, error) {
 		Currency:      p.Currency,
 		ContextLength: p.ContextLength,
 		Enabled:       p.Enabled,
+		Upstream:      p.Upstream,
 	}, nil
 }
 

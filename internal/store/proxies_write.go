@@ -163,7 +163,11 @@ func AddProxy(ctx context.Context, conn *sql.DB, poolID int64, rawURL string) (i
 	if err != nil {
 		return 0, fmt.Errorf("store: add proxy: %w", err)
 	}
-	result, err := conn.ExecContext(ctx, `INSERT INTO proxies (pool_id, url, protocol) VALUES (?, ?, ?)`, poolID, url, protocol)
+	secret, err := sealSecret(url)
+	if err != nil {
+		return 0, fmt.Errorf("store: encrypt proxy url: %w", err)
+	}
+	result, err := conn.ExecContext(ctx, `INSERT INTO proxies (pool_id, url, protocol) VALUES (?, ?, ?)`, poolID, secret, protocol)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert proxy: %w", err)
 	}
@@ -195,7 +199,11 @@ func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []stri
 			invalid = append(invalid, line)
 			continue
 		}
-		if _, err := stmt.ExecContext(ctx, poolID, url, protocol); err != nil {
+		secret, err := sealSecret(url)
+		if err != nil {
+			return 0, nil, fmt.Errorf("store: encrypt proxy url: %w", err)
+		}
+		if _, err := stmt.ExecContext(ctx, poolID, secret, protocol); err != nil {
 			return 0, nil, fmt.Errorf("store: import proxy: %w", err)
 		}
 		added++
@@ -212,7 +220,11 @@ func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL str
 	if err != nil {
 		return false, fmt.Errorf("store: update proxy: %w", err)
 	}
-	result, err := conn.ExecContext(ctx, `UPDATE proxies SET url = ?, protocol = ? WHERE id = ? AND pool_id = ?`, url, protocol, id, poolID)
+	secret, err := sealSecret(url)
+	if err != nil {
+		return false, fmt.Errorf("store: encrypt proxy url: %w", err)
+	}
+	result, err := conn.ExecContext(ctx, `UPDATE proxies SET url = ?, protocol = ? WHERE id = ? AND pool_id = ?`, secret, protocol, id, poolID)
 	if err != nil {
 		return false, fmt.Errorf("store: update proxy: %w", err)
 	}

@@ -21,13 +21,14 @@ var (
 )
 
 type delivery struct {
-	resp     *http.Response
-	first    []byte
-	cancel   context.CancelFunc
-	provider domain.Provider
-	key      domain.ProviderKey
-	model    domain.Model
-	ttft     time.Duration
+	resp        *http.Response
+	first       []byte
+	cancel      context.CancelFunc
+	provider    domain.Provider
+	key         domain.ProviderKey
+	model       domain.Model
+	ttft        time.Duration
+	subProvider string
 }
 
 // dispatch tries the candidate models in order. A pool kill switch stops the
@@ -40,7 +41,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 			continue
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
-		d, err := s.tryProvider(r, body, shape, provider, guardFirstByte)
+		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte)
 		if err != nil {
 			lastErr = err
 			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
@@ -59,7 +60,11 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
-func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, guardFirstByte bool) (*delivery, error) {
+func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte bool) (*delivery, error) {
+	body, shape, err := applyUpstreamPolicy(body, shape, model.Upstream)
+	if err != nil {
+		return nil, err
+	}
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
 			return !s.quotaExhausted(candidate)
@@ -89,7 +94,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		} else {
 			ctx, cancel = context.WithTimeout(r.Context(), s.upstream)
 		}
-		resp, err := s.send(ctx, r, body, shape, provider, key)
+		resp, err := s.send(ctx, r, body, shape, provider, key, model)
 		if timer != nil {
 			timer.Stop()
 		}
@@ -135,12 +140,13 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			}
 		}
 		return &delivery{
-			resp:     resp,
-			first:    first,
-			cancel:   cancel,
-			provider: provider,
-			key:      key,
-			ttft:     time.Since(start),
+			resp:        resp,
+			first:       first,
+			cancel:      cancel,
+			provider:    provider,
+			key:         key,
+			ttft:        time.Since(start),
+			subProvider: subProviderFromHeader(resp.Header),
 		}, nil
 	}
 }
@@ -165,7 +171,7 @@ func retriableKeyStatus(status int) bool {
 		status == http.StatusPaymentRequired
 }
 
-func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, key domain.ProviderKey) (*http.Response, error) {
+func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, key domain.ProviderKey, model domain.Model) (*http.Response, error) {
 	if _, err := body.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("router: rewind body: %w", err)
 	}
@@ -196,8 +202,22 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	// br/zstd request would put an encoded body into the shared response cache.
 	req.Header.Del("Accept-Encoding")
 	setProviderAuth(req.Header, provider, key.APIKey.Reveal())
+	for name, value := range model.Upstream.ExtraHeaders {
+		req.Header.Set(name, value)
+	}
 
 	return s.client.Do(req)
+}
+
+// subProviderFromHeader reads the aggregator's chosen host when it exposes it
+// as a header.
+func subProviderFromHeader(h http.Header) string {
+	for _, name := range []string{"X-Provider", "X-OpenRouter-Provider", "X-Generated-By"} {
+		if value := strings.TrimSpace(h.Get(name)); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func routeFor(provider domain.Provider, key domain.ProviderKey) proxy.Route {

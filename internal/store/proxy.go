@@ -29,6 +29,11 @@ func LoadProxyState(ctx context.Context, conn *sql.DB) ([]proxy.Config, error) {
 		if err := rows.Scan(&c.ID, &c.PoolID, &c.URL, &protoStr, &c.Strategy, &c.HealthCheckURL); err != nil {
 			return nil, fmt.Errorf("store: scan proxy: %w", err)
 		}
+		plain, err := openSecret(c.URL)
+		if err != nil {
+			return nil, fmt.Errorf("store: proxy %d: %w", c.ID, err)
+		}
+		c.URL = plain
 		proto, err := proxy.ParseProtocol(protoStr)
 		if err != nil {
 			return nil, fmt.Errorf("store: proxy %d: %w", c.ID, err)

@@ -73,7 +73,11 @@ func providerHeaders(in ProviderInput) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: encode provider headers: %w", err)
 	}
-	return string(raw), nil
+	sealed, err := sealSecret(string(raw))
+	if err != nil {
+		return nil, fmt.Errorf("store: encrypt provider headers: %w", err)
+	}
+	return sealed, nil
 }
 
 func parseProviderAuthScheme(raw sql.NullString) (domain.AuthScheme, error) {

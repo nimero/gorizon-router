@@ -89,10 +89,14 @@ func CreateProviderKey(ctx context.Context, conn *sql.DB, providerID int64, in P
 	if err != nil {
 		return 0, err
 	}
+	secret, err := sealSecret(in.APIKey)
+	if err != nil {
+		return 0, fmt.Errorf("store: encrypt provider key: %w", err)
+	}
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO provider_keys (provider_id, name, api_key_or_token, weight, sticky_proxy_id, quota_config_json)
 		VALUES (?, ?, ?, ?, ?, ?)
-	`, providerID, in.Name, in.APIKey, in.Weight, nullableID(in.StickyProxyID), quota)
+	`, providerID, in.Name, secret, in.Weight, nullableID(in.StickyProxyID), quota)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider key: %w", err)
 	}
@@ -115,8 +119,12 @@ func UpdateProviderKey(ctx context.Context, conn *sql.DB, providerID, keyID int6
 	sets := []string{"name = ?", "weight = ?", "sticky_proxy_id = ?", "quota_config_json = ?"}
 	args := []any{in.Name, in.Weight, nullableID(in.StickyProxyID), quota}
 	if in.APIKey != "" {
+		secret, err := sealSecret(in.APIKey)
+		if err != nil {
+			return false, fmt.Errorf("store: encrypt provider key: %w", err)
+		}
 		sets = append(sets, "api_key_or_token = ?")
-		args = append(args, in.APIKey)
+		args = append(args, secret)
 	}
 	args = append(args, keyID, providerID)
 	result, err := conn.ExecContext(ctx,

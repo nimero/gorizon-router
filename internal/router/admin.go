@@ -56,7 +56,7 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "admin_disabled", "admin login is not configured")
 		return
 	}
-	ip := remoteIP(r)
+	ip := s.clientIPString(r)
 	if !s.adminAuth.Allow(ip) {
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed logins")
 		return
@@ -97,7 +97,7 @@ func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
 // session is required to advance the epoch, so a cross-site request cannot
 // log the administrator out.
 func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
-	if !sameOriginAdminRequest(r) {
+	if !s.adminOriginAllowed(r) {
 		writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")
 		return
 	}
@@ -119,6 +119,16 @@ func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// clientIPString is the resolved address used for login throttling and logs.
+func (s *Server) clientIPString(r *http.Request) string {
+	if s.clientIP != nil {
+		if ip := s.clientIP.ClientIP(r.RemoteAddr, r.Header); ip != nil {
+			return ip.String()
+		}
+	}
+	return remoteIP(r)
 }
 
 func remoteIP(r *http.Request) string {

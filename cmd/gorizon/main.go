@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/currency"
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/db"
@@ -37,6 +39,7 @@ import (
 	"gorizon-router/internal/retention"
 	"gorizon-router/internal/router"
 	"gorizon-router/internal/runtimepersist"
+	"gorizon-router/internal/secretbox"
 	"gorizon-router/internal/store"
 	"gorizon-router/internal/videotask"
 )
@@ -73,6 +76,22 @@ func run() error {
 
 	if err := db.Migrate(signalCtx, conn); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	box, err := masterKey()
+	if err != nil {
+		return err
+	}
+	store.SetSecretBox(box)
+	if err := store.EnsureMasterKeyCanary(signalCtx, conn, box); err != nil {
+		if errors.Is(err, secretbox.ErrWrongKey) {
+			fmt.Fprintln(os.Stderr, "[FATAL] Invalid GORIZON_MASTER_KEY for existing database.")
+		}
+		return fmt.Errorf("master key check: %w", err)
+	}
+	if migrated, err := store.EncryptLegacySecrets(signalCtx, conn, box); err != nil {
+		return fmt.Errorf("encrypt legacy secrets: %w", err)
+	} else if migrated > 0 {
+		slog.Info("gorizon: encrypted legacy secrets", "rows", migrated)
 	}
 	if err := bootstrapAdmin(signalCtx, conn); err != nil {
 		return fmt.Errorf("bootstrap admin: %w", err)
@@ -130,23 +149,44 @@ func run() error {
 	video := videotask.NewStore(conn)
 	writer := requestlog.NewWriter(conn, 2048, 256, time.Second)
 
+	trustedProxyList := envList("GORIZON_TRUSTED_PROXIES")
+	if len(trustedProxyList) == 0 {
+		trustedProxyList = settingList(signalCtx, conn, "trusted_proxies")
+	}
+	trustedProxies, err := clientip.New(strings.Join(trustedProxyList, ","))
+	if err != nil {
+		return fmt.Errorf("trusted proxies: %w", err)
+	}
+
+	trustedOrigins := envList("GORIZON_TRUSTED_ORIGINS")
+	if len(trustedOrigins) == 0 {
+		trustedOrigins = settingList(signalCtx, conn, "trusted_origins")
+	}
+	corsOrigins := envList("GORIZON_CORS_ALLOWED_ORIGINS")
+	if len(corsOrigins) == 0 {
+		corsOrigins = settingList(signalCtx, conn, "cors_allowed_origins")
+	}
+
 	handler := router.New(router.Deps{
-		Cache:        hot,
-		Keys:         keys,
-		Quotas:       quotas,
-		Proxies:      proxies,
-		Now:          time.Now,
-		Responses:    responses,
-		Limits:       limits,
-		Budget:       budgets,
-		Logs:         writer,
-		Money:        money,
-		Video:        video,
-		Routes:       routeRegistry,
-		Live:         live,
-		Admin:        adminAuth,
-		CookieSecure: envBool("GORIZON_COOKIE_SECURE", false),
-		DB:           conn,
+		Cache:          hot,
+		Keys:           keys,
+		Quotas:         quotas,
+		Proxies:        proxies,
+		Now:            time.Now,
+		Responses:      responses,
+		Limits:         limits,
+		Budget:         budgets,
+		Logs:           writer,
+		Money:          money,
+		Video:          video,
+		Routes:         routeRegistry,
+		Live:           live,
+		Admin:          adminAuth,
+		CookieSecure:   envBool("GORIZON_COOKIE_SECURE", false),
+		ClientIP:       trustedProxies,
+		TrustedOrigins: trustedOrigins,
+		CORSOrigins:    corsOrigins,
+		DB:             conn,
 	})
 
 	workCtx, stopWork := context.WithCancel(context.Background())
@@ -235,6 +275,24 @@ func waitForWorkers(workers *sync.WaitGroup, timeout time.Duration) {
 	}
 }
 
+func masterKey() (*secretbox.Box, error) {
+	box, err := secretbox.New(os.Getenv("GORIZON_MASTER_KEY"))
+	if err == nil {
+		return box, nil
+	}
+	if errors.Is(err, secretbox.ErrWrongKey) {
+		fmt.Fprintln(os.Stderr, "[FATAL] Invalid GORIZON_MASTER_KEY for existing database.")
+		return nil, err
+	}
+	fmt.Fprintln(os.Stderr, `[FATAL] GORIZON_MASTER_KEY is required to encrypt provider API keys and proxy credentials in SQLite.
+How to generate a secure 256-bit master key:
+  openssl rand -hex 32
+Then export it before starting gorizon-router:
+  export GORIZON_MASTER_KEY="<your-64-char-hex-key>"
+Pass the same key on every start: it decrypts the existing database.`)
+	return nil, fmt.Errorf("master key: %w", err)
+}
+
 func bootstrapAdmin(ctx context.Context, conn *sql.DB) error {
 	hash, err := store.GetSetting(ctx, conn, "admin_password_hash")
 	if err != nil {
@@ -315,4 +373,38 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func envList(key string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return nil
+	}
+	return splitList(raw)
+}
+
+// settingList reads a list from settings when the environment does not set it.
+// The value is either a JSON array or a comma-separated string. Changes apply
+// on the next start, like the environment itself.
+func settingList(ctx context.Context, conn *sql.DB, key string) []string {
+	raw, err := store.GetSetting(ctx, conn, key)
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var values []string
+	if err := json.Unmarshal([]byte(raw), &values); err == nil {
+		return values
+	}
+	return splitList(raw)
+}
+
+func splitList(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }

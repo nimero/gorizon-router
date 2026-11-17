@@ -53,7 +53,9 @@ gorizon-router/
 | Quota poller | Фоновый опрос балансовых эндпоинтов: OpenRouter `/api/v1/auth/key`, DeepSeek `/user/balance`. Ошибка одного провайдера не останавливает остальные. |
 | Combo | Виртуальное имя модели с цепочкой целей. `fallback` идёт по порядку, `weighted_round_robin` выбирает по весам, `cheapest_first` сортирует по цене, `least_latency` — по EWMA задержки провайдера. |
 | TTFT | Время до первого байта ответа. В комбо-цепочке молчащий апстрим отменяется через `FirstByteTimeout` (по умолчанию 3 с) и запрос уходит следующей цели. |
-| RPM / TPM | Лимиты клиентского ключа за минуту. RPM проверяется до запроса; TPM пополняется токенами из `usage` non-stream JSON и SSE-чанков (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`), а без `usage` — оценкой `bytes/4`. `0` — без лимита. |
+| RPM / TPM / RPD | Лимиты клиентского ключа: запросы в минуту, запросы за скользящие 24 часа и токены в минуту. RPM/RPD проверяются до запроса; TPM пополняется токенами из `usage` non-stream JSON и SSE-чанков (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`), а без `usage` — оценкой `bytes/4`. `0` — без лимита. |
+| IP ACL | `allowed_ips_json` ключа: список IP/CIDR. Чужой адрес получает 403 `ip_not_allowed` до обращения к провайдеру, попытка пишется в лог с `client_ip`. Адрес берётся из сокета, а `X-Forwarded-For`/`CF-Connecting-IP`/`X-Real-IP` читаются только от `GORIZON_TRUSTED_PROXIES`. |
+| Upstream routing | `models.upstream_config_json`: `order`, `ignore`, `allow_fallbacks`, `quantizations`, `sort`, `extra_body`, `extra_headers`. Для агрегаторов объект `"provider"` инжектится в JSON-тело, а фактический хостер из ответа (`provider` или заголовок) пишется в `request_logs.sub_provider`. |
 | Budget | Финансовый лимит ключа в базовой валюте. Расход начисляется в памяти, сбрасывается в SQLite раз в 15 с и учитывает `reset_period` (daily/monthly); исчерпанный бюджет отвечает 402 до обращения к провайдеру. |
 | Async writer | `requestlog.Writer`: буферизированный канал + пакетная запись в `request_logs`; при переполнении событие дропается (счётчик `Dropped`), HTTP-ответ не ждёт SQLite. При shutdown очередь дочищается. |
 | Cost | Стоимость = `prompt*input_price + completion*output_price` за 1M токенов, конвертируется в базовую валюту из `settings["currency"]`. Попадание в кэш пишется с cost 0. |
@@ -69,7 +71,7 @@ gorizon-router/
 | Admin language | `PUT /admin/settings/ui_language` с `{"value":"en|ru"}`: сохраняет язык в `settings`, `/admin/session` возвращает его для начальной загрузки. |
 | Admin quotas | `GET /admin/quotas`: runtime-окна по каждому provider key (requests/tokens, reset) и последнее upstream-наблюдение (balance, remaining, reset). Данные из памяти `quota.Registry`, без SQLite на горячем пути. |
 | Provider key reset | `POST /admin/providers/{providerID}/keys/{keyID}/reset`: снимает cooldown/exhausted, пишет `status='active'` в SQLite и сразу обновляет живой pool, без рестарта. |
-| Log history | `GET /admin/logs?limit=&client_key_id=&provider_key_id=&model=&status=&cache=1`: до 500 последних строк `request_logs`, новые сверху; фильтры и лимит проверяются на сервере. |
+| Log history | `GET /admin/logs?limit=&client_key_id=&provider_key_id=&model=&status=&cache=1&client_ip=`: до 500 последних строк `request_logs`, новые сверху; в каждой строке есть `client_ip`, `sub_provider` и признак стрима. |
 | Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
 | daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
 | Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` и video-маппинги старше 30 дней удаляются тем же проходом. |
@@ -109,6 +111,7 @@ go test -bench . -benchtime 1s ./internal/cache/
 ## Запуск
 
 ```sh
+export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
 GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 ```
 
@@ -116,19 +119,25 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
+| `GORIZON_MASTER_KEY` | — (обязательна) | ключ `AES-256-GCM` для секретов в БД; 64 hex-символа или пароль от 32 символов |
 | `GORIZON_PORT` | `8080` | HTTP-порт |
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
 | `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; включайте за HTTPS-терминатором |
-
-На POSIX каталог данных создаётся с правами `0700`, а файлы `gorizon.db*` — `0600`. Секреты в SQLite всё равно хранятся открытым текстом: защищайте том и резервные копии на уровне ОС.
+| `GORIZON_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | прокси, которым доверяем `X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-Host` |
+| `GORIZON_TRUSTED_ORIGINS` | пусто | дополнительные Origin для admin-мутаций и live-логов; same-host разрешён всегда |
+| `GORIZON_CORS_ALLOWED_ORIGINS` | `*` | Origin для браузерных вызовов `/v1/*` и `/custom/*`; запросы без `Origin` не блокируются |
 | `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
 | `TZ` | системная | таймзона контейнера или процесса |
+
+Без `GORIZON_MASTER_KEY` роутер не стартует. Ключ шифрует `provider_keys.api_key_or_token`, `proxies.url` и `providers.custom_headers_json` (префикс `enc:v1:`); в `settings[master_key_canary]` лежит контрольная метка, поэтому неверный ключ останавливает запуск до записи. База, созданная до шифрования, переводится на него автоматически при первом старте с ключом. Сам ключ нигде не сохраняется — держите его в `.env`, docker-compose или systemd.
+
+На POSIX каталог данных создаётся с правами `0700`, а файлы `gorizon.db*` — `0600`. Резервные копии всё равно стоит защищать на уровне ОС.
 
 Docker:
 
 ```sh
-GORIZON_ADMIN_PASSWORD=change-me docker compose up -d --build
+GORIZON_MASTER_KEY=$(openssl rand -hex 32) GORIZON_ADMIN_PASSWORD=change-me docker compose up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 

@@ -18,6 +18,7 @@ type usageReader struct {
 	bytes      int64
 	prompt     int64
 	completion int64
+	provider   string
 }
 
 func newUsageReader(body io.ReadCloser) *usageReader {
@@ -44,6 +45,13 @@ func (u *usageReader) Tokens() (int64, int64) {
 	return u.prompt, u.completion
 }
 
+// Provider returns the aggregator's reported sub-provider, if any.
+func (u *usageReader) Provider() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.provider
+}
+
 func (u *usageReader) observe(chunk []byte) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -65,7 +73,8 @@ func (u *usageReader) observe(chunk []byte) {
 }
 
 type sseUsage struct {
-	Usage struct {
+	Provider string `json:"provider"`
+	Usage    struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
 		CompletionTokens int64 `json:"completion_tokens"`
 		InputTokens      int64 `json:"input_tokens"`
@@ -90,6 +99,9 @@ func (u *usageReader) observeLine(line string) {
 	var usage sseUsage
 	if err := json.Unmarshal([]byte(payload), &usage); err != nil {
 		return
+	}
+	if usage.Provider != "" {
+		u.provider = usage.Provider
 	}
 	u.prompt += usage.Usage.PromptTokens + usage.Usage.InputTokens + usage.Message.Usage.InputTokens
 	u.completion += usage.Usage.CompletionTokens + usage.Usage.OutputTokens + usage.Message.Usage.OutputTokens

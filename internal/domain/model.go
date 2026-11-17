@@ -14,6 +14,7 @@ type Model struct {
 	OutputPrice   float64
 	Currency      string
 	ContextLength int
+	Upstream      UpstreamConfig
 }
 
 // PublicID returns the alias when set, otherwise the upstream model ID.

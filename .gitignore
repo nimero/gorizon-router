@@ -17,3 +17,5 @@ docs/
 .opencode/
 AGENTS.md
 skills-lock.json
+.env
+!.env.example
