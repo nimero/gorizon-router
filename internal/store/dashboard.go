@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -25,22 +26,26 @@ func LoadDashboardStats(ctx context.Context, conn *sql.DB, now time.Time) (Dashb
 	var stats DashboardStats
 	dayCutoff := now.Add(-24 * time.Hour).Unix()
 	minuteCutoff := now.Add(-time.Minute).Unix()
+	var avgTTFT sql.NullFloat64
 
 	err := conn.QueryRowContext(ctx, `
 		SELECT COUNT(*),
 		       COALESCE(SUM(CASE WHEN is_cache_hit = 1 THEN 1 ELSE 0 END), 0),
 		       COALESCE(SUM(cost_in_base_currency), 0),
 		       COALESCE(SUM(saved_cost), 0),
-		       COALESCE(AVG(CASE WHEN ttft_ms > 0 THEN ttft_ms END), 0),
+		       AVG(CASE WHEN ttft_ms > 0 THEN ttft_ms END),
 		       COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0)
 		FROM request_logs
 		WHERE created_at >= ?
 	`, minuteCutoff, dayCutoff).Scan(
 		&stats.Requests24h, &stats.CacheHits24h, &stats.Cost24h,
-		&stats.SavedCost24h, &stats.AvgTTFTms, &stats.RPM,
+		&stats.SavedCost24h, &avgTTFT, &stats.RPM,
 	)
 	if err != nil {
 		return DashboardStats{}, fmt.Errorf("store: dashboard logs: %w", err)
+	}
+	if avgTTFT.Valid {
+		stats.AvgTTFTms = int64(math.Round(avgTTFT.Float64))
 	}
 	if err := conn.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM client_keys WHERE is_active = 1`).Scan(&stats.ActiveClientKeys); err != nil {

@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -240,6 +242,16 @@ func run() error {
 		}
 	}()
 
+	pprofSrv, err := startPprof()
+	if err != nil {
+		stopWork()
+		waitForWorkers(&workers, shutdownTimeout)
+		return err
+	}
+	if pprofSrv != nil {
+		defer pprofSrv.Close()
+	}
+
 	select {
 	case err := <-serverErr:
 		stopWork()
@@ -262,6 +274,56 @@ func run() error {
 		slog.Warn("gorizon: wal checkpoint failed", "error", err)
 	}
 	slog.Info("gorizon: stopped")
+	return nil
+}
+
+// startPprof serves Go profiles on a loopback address when
+// GORIZON_PPROF_ADDR is set. Profiles expose memory and goroutine internals,
+// so a non-loopback address is rejected instead of being silently exposed.
+func startPprof() (*http.Server, error) {
+	addr := strings.TrimSpace(os.Getenv("GORIZON_PPROF_ADDR"))
+	if addr == "" {
+		return nil, nil
+	}
+	if err := validatePprofAddr(addr); err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		slog.Info("gorizon: pprof listening", "addr", addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("gorizon: pprof server stopped", "error", err)
+		}
+	}()
+	return srv, nil
+}
+
+func validatePprofAddr(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("GORIZON_PPROF_ADDR must be host:port: %w", err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return fmt.Errorf("GORIZON_PPROF_ADDR host must be an IP address")
+	}
+	if !ip.IsLoopback() {
+		return fmt.Errorf("GORIZON_PPROF_ADDR must bind to a loopback address")
+	}
 	return nil
 }
 

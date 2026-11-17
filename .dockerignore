@@ -12,4 +12,5 @@ AGENTS.md
 skills-lock.json
 docs
 landing_page.html
+sandbox
 internal/router/preview_test.go

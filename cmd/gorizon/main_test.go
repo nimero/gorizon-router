@@ -73,6 +73,19 @@ func TestSettingDurationAndEnv(t *testing.T) {
 	}
 }
 
+func TestValidatePprofAddr(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:6061", "[::1]:6061", "localhost:6061"} {
+		if err := validatePprofAddr(addr); err != nil {
+			t.Errorf("validatePprofAddr(%q) = %v, want nil", addr, err)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0:6061", ":6061", "10.0.0.5:6061", "example.com:6061", "6061"} {
+		if err := validatePprofAddr(addr); err == nil {
+			t.Errorf("validatePprofAddr(%q) was accepted, want a loopback-only error", addr)
+		}
+	}
+}
+
 func TestEnvBool(t *testing.T) {
 	t.Setenv("GORIZON_TEST_BOOL", "true")
 	if !envBool("GORIZON_TEST_BOOL", false) {

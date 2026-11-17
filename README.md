@@ -127,6 +127,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | прокси, которым доверяем `X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-Host` |
 | `GORIZON_TRUSTED_ORIGINS` | пусто | дополнительные Origin для admin-мутаций и live-логов; same-host разрешён всегда |
 | `GORIZON_CORS_ALLOWED_ORIGINS` | `*` | Origin для браузерных вызовов `/v1/*` и `/custom/*`; запросы без `Origin` не блокируются |
+| `GORIZON_PPROF_ADDR` | пусто | loopback-адрес для Go-профилей (`127.0.0.1:6061`); внешний адрес отклоняется |
 | `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
 | `TZ` | системная | таймзона контейнера или процесса |
 
