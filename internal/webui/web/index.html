@@ -27,8 +27,7 @@
       <div class="telemetry mono">
         <span><span data-i18n="top.stream">STREAM</span>: <span id="stream-state" class="state off">OFFLINE</span></span>
         <span><span data-i18n="top.proxies">PROXIES</span>: <span id="proxies">0/0</span></span>
-        <span><span data-i18n="top.models">MODELS</span>: <span id="models">0</span></span>
-        <span><span data-i18n="top.uptime">UPTIME</span>: <span id="uptime">0s</span></span>
+        <span><span data-i18n="top.currency">CURRENCY</span>: <span id="currency">-</span></span>
       </div>
       <div class="top-actions">
         <button id="theme" class="btn" type="button">LIGHT</button>
@@ -51,10 +50,10 @@
         <section id="overview" class="section">
           <h1 data-i18n="overview.title">OVERVIEW &amp; QUOTAS</h1>
           <div class="cards">
-            <article class="card"><h2 data-i18n="overview.modelsCache">MODELS CACHE</h2><p id="card-models" class="metric mono">0</p></article>
-            <article class="card"><h2 data-i18n="overview.combos">COMBOS</h2><p id="card-combos" class="metric mono">0</p></article>
-            <article class="card"><h2 data-i18n="overview.activeProxies">ACTIVE PROXIES</h2><p id="card-proxies" class="metric mono">0/0</p></article>
-            <article class="card"><h2 data-i18n="overview.processRss">PROCESS RSS</h2><p id="card-rss" class="metric mono">0 MB</p></article>
+            <article class="card"><h2 data-i18n="overview.requests">REQUESTS (24H / RPM)</h2><p id="card-requests" class="metric mono">0 (0 RPM)</p></article>
+            <article class="card"><h2 data-i18n="overview.cost">SPEND (24H / CACHE SAVED)</h2><p id="card-cost" class="metric mono">0.00 / 0.00</p></article>
+            <article class="card"><h2 data-i18n="overview.cacheTtft">CACHE HIT RATE / AVG TTFT</h2><p id="card-cache" class="metric mono">0% | 0 ms</p></article>
+            <article class="card"><h2 data-i18n="overview.activeKeys">ACTIVE KEYS / PROXIES</h2><p id="card-keys" class="metric mono">0 / 0/0</p></article>
           </div>
           <div class="section-head">
             <h2 data-i18n="overview.quotasTitle">PROVIDER QUOTAS</h2>
@@ -77,11 +76,25 @@
           </div>
 
           <div id="live-view">
+            <form id="live-filters" class="filters">
+              <label><span data-i18n="filters.model">MODEL</span><input id="live-filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="live-filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
+              <label><span data-i18n="filters.clientKeyName">CLIENT KEY</span><select id="live-filter-client"><option value="" data-i18n="filters.allKeys">ALL</option></select></label>
+              <label><span data-i18n="filters.status">STATUS</span><select id="live-filter-status">
+                <option value="" data-i18n="filters.allStatuses">ALL</option>
+                <option value="2xx">2XX</option>
+                <option value="4xx">4XX</option>
+                <option value="5xx">5XX</option>
+              </select></label>
+              <label class="check"><input id="live-filter-cache" type="checkbox"> <span data-i18n="filters.cacheOnly">CACHE HIT ONLY</span></label>
+              <button id="live-pause" class="btn" type="button" aria-pressed="false" data-i18n="logs.pause">PAUSE</button>
+            </form>
             <div class="table-wrap">
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th><th data-i18n="logs.model">MODEL</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
+                    <th data-i18n="logs.clientIp">CLIENT IP</th><th data-i18n="logs.model">MODEL</th>
                     <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
                     <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th>
                   </tr>
@@ -95,6 +108,7 @@
           <div id="history-view" hidden>
             <form id="history-filters" class="filters">
               <label><span data-i18n="filters.model">MODEL</span><input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
               <label><span data-i18n="filters.status">STATUS</span><input id="filter-status" type="number" inputmode="numeric" min="100" max="599" placeholder="200"></label>
               <label><span data-i18n="filters.clientKey">CLIENT KEY ID</span><input id="filter-client-key" type="number" inputmode="numeric" min="1" placeholder="1"></label>
               <label><span data-i18n="filters.providerKey">PROVIDER KEY ID</span><input id="filter-provider-key" type="number" inputmode="numeric" min="1" placeholder="10"></label>
@@ -114,7 +128,8 @@
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th><th data-i18n="logs.model">MODEL</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
+                    <th data-i18n="logs.clientIp">CLIENT IP</th><th data-i18n="logs.model">MODEL</th>
                     <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
                     <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th><th data-i18n="logs.details">DETAILS</th>
                   </tr>
@@ -240,8 +255,9 @@
     <footer class="footer mono">
       <span>RSS: <span id="foot-rss">-</span></span>
       <span>SQLITE: WAL</span>
-      <span><span data-i18n="footer.stream">STREAM</span>: <span id="foot-stream">OFFLINE</span></span>
+      <span><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
       <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
+      <span><span data-i18n="footer.version">VERSION</span>: <span id="foot-version">-</span></span>
     </footer>
   </div>
 

@@ -203,6 +203,12 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .form-grid .check { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px; font-family: var(--mono); font-size: 11px; color: var(--text-main); text-transform: uppercase; }
 .form-field { display: flex; flex-direction: column; gap: 4px; }
 .form-field.wide, .wide { grid-column: 1 / -1; }
+.form-section-title {
+  grid-column: 1 / -1; margin: 6px 0 0; padding-top: 10px;
+  border-top: 1.5px solid var(--border-color);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+  color: var(--accent); text-transform: uppercase;
+}
 .form-field label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
 .form-field input, .form-field select, .form-field textarea {
   font-family: var(--mono); font-size: 12px; padding: 7px 8px; min-height: 32px;

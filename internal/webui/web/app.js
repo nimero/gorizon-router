@@ -14,6 +14,7 @@
       'top.proxies': 'PROXIES',
       'top.models': 'MODELS',
       'top.uptime': 'UPTIME',
+      'top.currency': 'CURRENCY',
       'top.live': 'LIVE',
       'top.offline': 'OFFLINE',
       'top.light': 'LIGHT',
@@ -54,6 +55,10 @@
       'overview.combos': 'COMBOS',
       'overview.activeProxies': 'ACTIVE PROXIES',
       'overview.processRss': 'PROCESS RSS',
+      'overview.requests': 'REQUESTS (24H / RPM)',
+      'overview.cost': 'SPEND (24H / CACHE SAVED)',
+      'overview.cacheTtft': 'CACHE HIT RATE / AVG TTFT',
+      'overview.activeKeys': 'ACTIVE KEYS / PROXIES',
       'overview.quotasTitle': 'PROVIDER QUOTAS',
       'overview.quotasLoading': 'Loading quotas...',
       'overview.quotasError': 'Could not load quotas. Try again.',
@@ -72,6 +77,11 @@
       'logs.tokens': 'TOKENS',
       'logs.cost': 'COST',
       'logs.cacheHit': 'CACHE HIT',
+      'logs.clientIp': 'CLIENT IP',
+      'logs.pause': 'PAUSE',
+      'logs.resume': 'RESUME',
+      'logs.subProvider': 'SUB-PROVIDER',
+      'logs.stream': 'STREAM',
       'logs.liveEmpty': 'No requests yet. Send a request through the router to see it here.',
       'logs.historyLoading': 'Loading request history...',
       'logs.historyError': 'Could not load history. Try again.',
@@ -99,6 +109,10 @@
       'filters.status': 'STATUS',
       'filters.clientKey': 'CLIENT KEY ID',
       'filters.providerKey': 'PROVIDER KEY ID',
+      'filters.clientIp': 'CLIENT IP',
+      'filters.clientKeyName': 'CLIENT KEY',
+      'filters.allKeys': 'ALL KEYS',
+      'filters.allStatuses': 'ALL STATUSES',
       'filters.cacheOnly': 'CACHE HIT ONLY',
       'filters.limit': 'LIMIT',
       'providers.title': 'PROVIDERS & KEYS',
@@ -201,6 +215,8 @@
       'time.ms': 'ms',
       'footer.stream': 'STREAM',
       'footer.uptime': 'UPTIME',
+      'footer.goroutines': 'GOROUTINES',
+      'footer.version': 'VERSION',
       'common.close': 'CLOSE',
       'common.search': 'Search...',
       'common.noMatches': 'No matches for this filter.',
@@ -270,6 +286,23 @@
       'providers.modelOutput': 'OUTPUT / 1M',
       'providers.modelCurrency': 'CURRENCY',
       'providers.modelContext': 'CONTEXT',
+      'providers.upstreamTitle': 'UPSTREAM ROUTING',
+      'providers.upstreamOrder': 'ORDER (SUB-PROVIDERS)',
+      'providers.upstreamIgnore': 'IGNORE',
+      'providers.upstreamQuant': 'QUANTIZATIONS',
+      'providers.upstreamFallbacks': 'ALLOW FALLBACKS',
+      'providers.upstreamSort': 'SORT',
+      'providers.upstreamExtraBody': 'EXTRA BODY (JSON)',
+      'providers.upstreamExtraHeaders': 'EXTRA HEADERS (JSON)',
+      'providers.upstreamDefault': 'DEFAULT',
+      'providers.upstreamYes': 'YES',
+      'providers.upstreamNo': 'NO',
+      'providers.upstreamSortPrice': 'PRICE',
+      'providers.upstreamSortThroughput': 'THROUGHPUT',
+      'providers.upstreamSortLatency': 'LATENCY',
+      'providers.upstreamHint': 'Comma separated lists. Extra body and headers must be JSON objects.',
+      'providers.upstreamInvalidJson': 'Extra body or headers is not a valid JSON object.',
+      'providers.subProvider': 'SUB-PROVIDER: {value}',
       'providers.modelEnabled': 'ENABLED',
       'providers.createModel': 'NEW MODEL',
       'providers.editModel': 'EDIT MODEL',
@@ -329,6 +362,9 @@
       'clientKeys.reissueConfirm': 'REPLACE SECRET?',
       'clientKeys.reissued': 'Key reissued. The previous secret no longer works.',
       'clientKeys.rpm': 'RPM LIMIT',
+      'clientKeys.rpd': 'RPD LIMIT (24H)',
+      'clientKeys.allowedIps': 'ALLOWED IPS / CIDR',
+      'clientKeys.allowedIpsHint': 'Comma separated. Empty allows every address.',
       'clientKeys.tpm': 'TPM LIMIT',
       'clientKeys.budgetField': 'BUDGET LIMIT',
       'clientKeys.resetPeriod': 'RESET PERIOD',
@@ -395,6 +431,7 @@
       'top.proxies': 'ПРОКСИ',
       'top.models': 'МОДЕЛИ',
       'top.uptime': 'АПТАЙМ',
+      'top.currency': 'ВАЛЮТА',
       'top.live': 'АКТИВЕН',
       'top.offline': 'НЕТ СВЯЗИ',
       'top.light': 'СВЕТЛАЯ',
@@ -435,6 +472,10 @@
       'overview.combos': 'КОМБО',
       'overview.activeProxies': 'АКТИВНЫЕ ПРОКСИ',
       'overview.processRss': 'ПАМЯТЬ ПРОЦЕССА',
+      'overview.requests': 'ЗАПРОСЫ (24Ч / RPM)',
+      'overview.cost': 'РАСХОД (24Ч / КЭШ СБЕРЁГ)',
+      'overview.cacheTtft': 'CACHE HIT RATE / СРЕДНИЙ TTFT',
+      'overview.activeKeys': 'АКТИВНЫЕ КЛЮЧИ / ПРОКСИ',
       'overview.quotasTitle': 'КВОТЫ ПРОВАЙДЕРОВ',
       'overview.quotasLoading': 'Загрузка квот...',
       'overview.quotasError': 'Не удалось загрузить квоты. Повторите попытку.',
@@ -453,6 +494,11 @@
       'logs.tokens': 'ТОКЕНЫ',
       'logs.cost': 'СТОИМОСТЬ',
       'logs.cacheHit': 'ИЗ КЭША',
+      'logs.clientIp': 'IP КЛИЕНТА',
+      'logs.pause': 'ПАУЗА',
+      'logs.resume': 'ПРОДОЛЖИТЬ',
+      'logs.subProvider': 'СУБ-ПРОВАЙДЕР',
+      'logs.stream': 'СТРИМ',
       'logs.liveEmpty': 'Запросов пока нет. Отправьте запрос через роутер.',
       'logs.historyLoading': 'Загрузка истории запросов...',
       'logs.historyError': 'Не удалось загрузить историю. Повторите попытку.',
@@ -480,6 +526,10 @@
       'filters.status': 'СТАТУС',
       'filters.clientKey': 'ID КЛИЕНТСКОГО КЛЮЧА',
       'filters.providerKey': 'ID КЛЮЧА ПРОВАЙДЕРА',
+      'filters.clientIp': 'IP КЛИЕНТА',
+      'filters.clientKeyName': 'КЛИЕНТСКИЙ КЛЮЧ',
+      'filters.allKeys': 'ВСЕ КЛЮЧИ',
+      'filters.allStatuses': 'ВСЕ СТАТУСЫ',
       'filters.cacheOnly': 'ТОЛЬКО ИЗ КЭША',
       'filters.limit': 'ЛИМИТ',
       'providers.title': 'ПРОВАЙДЕРЫ И КЛЮЧИ',
@@ -583,6 +633,8 @@
       'time.ms': 'мс',
       'footer.stream': 'ПОТОК',
       'footer.uptime': 'АПТАЙМ',
+      'footer.goroutines': 'ГОРУТИНЫ',
+      'footer.version': 'ВЕРСИЯ',
       'common.close': 'ЗАКРЫТЬ',
       'common.search': 'Поиск...',
       'common.noMatches': 'Нет совпадений по фильтру.',
@@ -652,6 +704,23 @@
       'providers.modelOutput': 'ВЫХОД / 1M',
       'providers.modelCurrency': 'ВАЛЮТА',
       'providers.modelContext': 'КОНТЕКСТ',
+      'providers.upstreamTitle': 'ВЫБОР СУБ-ПРОВАЙДЕРА',
+      'providers.upstreamOrder': 'ПРИОРИТЕТ (SUB-PROVIDERS)',
+      'providers.upstreamIgnore': 'ИСКЛЮЧИТЬ',
+      'providers.upstreamQuant': 'КВАНТИЗАЦИИ',
+      'providers.upstreamFallbacks': 'РАЗРЕШИТЬ ФОЛЛБЭКИ',
+      'providers.upstreamSort': 'СОРТИРОВКА',
+      'providers.upstreamExtraBody': 'EXTRA BODY (JSON)',
+      'providers.upstreamExtraHeaders': 'EXTRA HEADERS (JSON)',
+      'providers.upstreamDefault': 'ПО УМОЛЧАНИЮ',
+      'providers.upstreamYes': 'ДА',
+      'providers.upstreamNo': 'НЕТ',
+      'providers.upstreamSortPrice': 'ЦЕНА',
+      'providers.upstreamSortThroughput': 'СКОРОСТЬ',
+      'providers.upstreamSortLatency': 'ЗАДЕРЖКА',
+      'providers.upstreamHint': 'Списки через запятую. Extra body и headers: JSON-объекты.',
+      'providers.upstreamInvalidJson': 'Extra body или headers: не JSON-объект.',
+      'providers.subProvider': 'СУБ-ПРОВАЙДЕР: {value}',
       'providers.modelEnabled': 'ВКЛЮЧЕНА',
       'providers.createModel': 'НОВАЯ МОДЕЛЬ',
       'providers.editModel': 'ИЗМЕНИТЬ МОДЕЛЬ',
@@ -711,6 +780,9 @@
       'clientKeys.reissueConfirm': 'ЗАМЕНИТЬ СЕКРЕТ?',
       'clientKeys.reissued': 'Ключ перевыпущен. Старый секрет больше не работает.',
       'clientKeys.rpm': 'ЛИМИТ RPM',
+      'clientKeys.rpd': 'ЛИМИТ RPD (24Ч)',
+      'clientKeys.allowedIps': 'РАЗРЕШЁННЫЕ IP / CIDR',
+      'clientKeys.allowedIpsHint': 'Через запятую. Пусто: любой адрес.',
       'clientKeys.tpm': 'ЛИМИТ TPM',
       'clientKeys.budgetField': 'ЛИМИТ БЮДЖЕТА',
       'clientKeys.resetPeriod': 'ПЕРИОД СБРОСА',
@@ -776,6 +848,7 @@
   let statusTimer = null
   let currentSection = 'overview'
   let liveEvents = []
+  let livePaused = false
   let streamLive = false
   let loginErrorKey = 'auth.invalid'
   let languageStatusKey = ''
@@ -867,6 +940,7 @@
   function updateDynamicLabels() {
     updateThemeLabel()
     setStreamState(streamLive)
+    syncPauseLabel()
     if (!$('login-error').hidden) showLoginError(loginErrorKey)
     if (!$('language-status').hidden && languageStatusKey) {
       $('language-status').textContent = t(languageStatusKey)
@@ -950,19 +1024,22 @@
     showApp()
 
     const proxies = (status.proxies_alive || 0) + '/' + (status.proxies_total || 0)
-    $('models').textContent = status.models
     $('proxies').textContent = proxies
-    $('card-models').textContent = status.models
-    $('card-combos').textContent = status.combos
-    $('card-proxies').textContent = proxies
+    $('currency').textContent = status.currency || '-'
+
+    $('card-requests').textContent =
+      formatNumber(status.requests_24h || 0) + ' (' + formatNumber(status.rpm || 0) + ' RPM)'
+    $('card-cost').textContent =
+      formatDecimal(status.cost_24h || 0, 2) + ' / ' + formatDecimal(status.saved_cost_24h || 0, 2)
+    const hitRate = Math.round((status.cache_hit_rate || 0) * 100)
+    $('card-cache').textContent = hitRate + '% | ' + formatNumber(Math.round(status.avg_ttft_ms || 0)) + ' ms'
+    $('card-keys').textContent = (status.active_client_keys || 0) + ' / ' + proxies
 
     const mb = (status.rss_bytes / (1024 * 1024)).toFixed(1) + ' MB'
-    $('card-rss').textContent = mb
     $('foot-rss').textContent = mb
-
-    const uptime = formatDuration(status.uptime_seconds)
-    $('uptime').textContent = uptime
-    $('foot-uptime').textContent = uptime
+    $('foot-goroutines').textContent = status.goroutines || 0
+    $('foot-uptime').textContent = formatDuration(status.uptime_seconds)
+    $('foot-version').textContent = status.version || '-'
   }
 
   async function bootstrap() {
@@ -1044,7 +1121,13 @@
     streamLive = live
     $('stream-state').textContent = live ? t('top.live') : t('top.offline')
     $('stream-state').classList.toggle('live', live)
-    $('foot-stream').textContent = live ? t('top.live') : t('top.offline')
+  }
+
+  function syncPauseLabel() {
+    const button = $('live-pause')
+    if (!button) return
+    button.textContent = t(livePaused ? 'logs.resume' : 'logs.pause')
+    button.setAttribute('aria-pressed', String(livePaused))
   }
 
   function startStream() {
@@ -1066,13 +1149,53 @@
   function addRow(entry) {
     liveEvents.unshift(entry)
     if (liveEvents.length > 200) liveEvents.pop()
-    rerenderLiveRows()
+    syncLiveClientOptions(entry)
+    if (!livePaused) rerenderLiveRows()
+  }
+
+  function syncLiveClientOptions(entry) {
+    const select = $('live-filter-client')
+    if (!select || !entry.ClientKeyName) return
+    for (const option of select.options) {
+      if (option.value === entry.ClientKeyName) return
+    }
+    const option = document.createElement('option')
+    option.value = entry.ClientKeyName
+    option.textContent = entry.ClientKeyName
+    select.append(option)
+  }
+
+  function liveFilters() {
+    return {
+      model: $('live-filter-model').value.trim().toLowerCase(),
+      ip: $('live-filter-ip').value.trim().toLowerCase(),
+      client: $('live-filter-client').value,
+      status: $('live-filter-status').value,
+      cache: $('live-filter-cache').checked,
+    }
+  }
+
+  function liveMatch(entry, filter) {
+    if (filter.model && !String(entry.ModelRequested || '').toLowerCase().includes(filter.model)) return false
+    if (filter.ip && !String(entry.ClientIP || '').toLowerCase().includes(filter.ip)) return false
+    if (filter.client && entry.ClientKeyName !== filter.client) return false
+    if (filter.cache && !entry.CacheHit) return false
+    if (filter.status) {
+      const code = entry.StatusCode || 0
+      if (filter.status === '2xx' && !(code >= 200 && code < 300)) return false
+      if (filter.status === '4xx' && !(code >= 400 && code < 500)) return false
+      if (filter.status === '5xx' && !(code >= 500 && code < 600)) return false
+    }
+    return true
   }
 
   function rerenderLiveRows() {
     const rows = $('rows')
+    const filter = liveFilters()
     rows.textContent = ''
-    for (const entry of liveEvents) rows.append(renderRow(entry))
+    for (const entry of liveEvents) {
+      if (liveMatch(entry, filter)) rows.append(renderRow(entry))
+    }
     $('empty').hidden = rows.children.length > 0
   }
 
@@ -1088,6 +1211,7 @@
       cell(time),
       statusCell,
       cell(entry.ClientKeyName || '-'),
+      cell(entry.ClientIP || '-'),
       cell(entry.ModelRequested || '-'),
       cell(entry.ProviderKeyName || '-'),
       cell(entry.Modality || '-'),
@@ -1135,10 +1259,13 @@
         [t('logs.time'), formatDateTime(entry.CreatedAt)],
         [t('logs.status'), status],
         [t('logs.clientKey'), nameWithID(entry.ClientKeyName, entry.ClientKeyID)],
+        [t('logs.clientIp'), entry.ClientIP || '-'],
         [t('logs.modality'), entry.Modality || '-'],
+        [t('logs.stream'), entry.Stream ? 'ON' : 'OFF'],
       ])
       addSection('logs.sectionRouting', [
         [t('logs.provider'), nameWithID(entry.ProviderName, entry.ProviderID)],
+        [t('logs.subProvider'), entry.SubProvider || '-'],
         [t('logs.providerKey'), nameWithID(entry.ProviderKeyName, entry.ProviderKeyID)],
         [t('logs.modelRequested'), entry.ModelRequested || '-'],
         [t('logs.modelUsed'), entry.ModelUsed || '-'],
@@ -1910,6 +2037,24 @@
       const currency = makeInput('text', model ? model.Currency : 'USD')
       const context = makeInput('number', model ? model.ContextLength : '')
       const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
+
+      const route = (model && model.Upstream) || {}
+      const order = makeInput('text', (route.Order || []).join(', '))
+      const ignore = makeInput('text', (route.Ignore || []).join(', '))
+      const quant = makeInput('text', (route.Quantizations || []).join(', '))
+      const fallbacks = makeSelect([
+        { value: '', label: t('providers.upstreamDefault') },
+        { value: 'true', label: t('providers.upstreamYes') },
+        { value: 'false', label: t('providers.upstreamNo') },
+      ], route.AllowFallbacks === true ? 'true' : route.AllowFallbacks === false ? 'false' : '')
+      const sort = makeSelect([
+        { value: '', label: t('providers.upstreamDefault') },
+        { value: 'price', label: t('providers.upstreamSortPrice') },
+        { value: 'throughput', label: t('providers.upstreamSortThroughput') },
+        { value: 'latency', label: t('providers.upstreamSortLatency') },
+      ], route.Sort || '')
+      const extraBody = makeTextarea(route.ExtraBody ? JSON.stringify(route.ExtraBody) : '', '{"seed": 7}')
+      const extraHeaders = makeTextarea(route.ExtraHeaders ? JSON.stringify(route.ExtraHeaders) : '', '{"X-Title": "gorizon"}')
       form.append(
         formField(t('providers.modelId'), modelID),
         formField(t('providers.modelAlias'), alias),
@@ -1919,6 +2064,15 @@
         formField(t('providers.modelCurrency'), currency),
         formField(t('providers.modelContext'), context),
         enabled,
+        el('h3', 'form-section-title', t('providers.upstreamTitle')),
+        formField(t('providers.upstreamOrder'), order),
+        formField(t('providers.upstreamIgnore'), ignore),
+        formField(t('providers.upstreamQuant'), quant),
+        formField(t('providers.upstreamFallbacks'), fallbacks),
+        formField(t('providers.upstreamSort'), sort),
+        formField(t('providers.upstreamExtraBody'), extraBody, true),
+        formField(t('providers.upstreamExtraHeaders'), extraHeaders, true),
+        el('p', 'note', t('providers.upstreamHint')),
       )
       body.append(form)
       const actions = el('div', 'form-actions')
@@ -1936,6 +2090,35 @@
           showDrawerError(t('providers.modalityRequired'))
           return
         }
+        const splitList = (value) => value.split(',').map((item) => item.trim()).filter(Boolean)
+        const parseObject = (value) => {
+          const text = value.trim()
+          if (!text) return undefined
+          const parsed = JSON.parse(text)
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+          return parsed
+        }
+        let extraBodyValue
+        let extraHeadersValue
+        try {
+          extraBodyValue = parseObject(extraBody.value)
+          extraHeadersValue = parseObject(extraHeaders.value)
+        } catch {
+          showDrawerError(t('providers.upstreamInvalidJson'))
+          return
+        }
+        const upstream = {}
+        const orderValue = splitList(order.value)
+        const ignoreValue = splitList(ignore.value)
+        const quantValue = splitList(quant.value)
+        if (orderValue.length) upstream.order = orderValue
+        if (ignoreValue.length) upstream.ignore = ignoreValue
+        if (quantValue.length) upstream.quantizations = quantValue
+        if (fallbacks.value) upstream.allow_fallbacks = fallbacks.value === 'true'
+        if (sort.value) upstream.sort = sort.value
+        if (extraBodyValue) upstream.extra_body = extraBodyValue
+        if (extraHeadersValue) upstream.extra_headers = extraHeadersValue
+
         save.disabled = true
         const payload = {
           model_id: modelID.value.trim(),
@@ -1947,6 +2130,7 @@
           currency: currency.value.trim().toUpperCase() || 'USD',
           context_length: Number(context.value) || 0,
           enabled: enabled.input.checked,
+          upstream,
         }
         const path = '/admin/providers/' + provider.ID + '/models' + (editing ? '/' + model.ID : '')
         const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
@@ -2670,6 +2854,9 @@
       const name = makeInput('text', key ? key.Name : '')
       const picker = makeModelPicker(key ? (key.AllowedModels || []) : [])
       const rpm = makeInput('number', key ? key.RPMLimit : '0')
+      const rpd = makeInput('number', key ? key.RPDLimit : '0')
+      const ips = makeInput('text', key ? (key.AllowedIPs || []).join(', ') : '')
+      ips.placeholder = '203.0.113.7, 10.0.0.0/8'
       const tpm = makeInput('number', key ? key.TPMLimit : '0')
       const budget = makeInput('number', key ? key.BudgetLimit : '0')
       budget.step = '0.01'
@@ -2684,6 +2871,8 @@
         formField(t('clientKeys.name'), name),
         picker,
         formField(t('clientKeys.rpm'), rpm),
+        formField(t('clientKeys.rpd'), rpd),
+        formField(t('clientKeys.allowedIps'), ips),
         formField(t('clientKeys.tpm'), tpm),
         formField(t('clientKeys.budgetField'), budget),
         formField(t('clientKeys.resetPeriod'), reset),
@@ -2705,7 +2894,9 @@
         const payload = {
           name: name.value.trim(),
           allowed_models: Array.from(picker.selected),
+          allowed_ips: ips.value.split(',').map((value) => value.trim()).filter(Boolean),
           rpm_limit: Number(rpm.value) || 0,
+          rpd_limit: Number(rpd.value) || 0,
           tpm_limit: Number(tpm.value) || 0,
           budget_limit: Number(budget.value) || 0,
           reset_period: reset.value,
@@ -2771,6 +2962,7 @@
     const td = el('td', 'limits-cell')
     td.append(
       el('span', 'mono', 'RPM ' + (key.RPMLimit || t('common.unlimited'))),
+      el('span', 'mono', 'RPD ' + (key.RPDLimit || t('common.unlimited'))),
       el('span', 'mono', 'TPM ' + (key.TPMLimit || t('common.unlimited'))),
     )
     return td
@@ -3207,6 +3399,14 @@
     return input
   }
 
+  function makeTextarea(value, placeholder) {
+    const area = el('textarea')
+    area.value = value === undefined || value === null ? '' : String(value)
+    area.rows = 3
+    if (placeholder) area.placeholder = placeholder
+    return area
+  }
+
   function makeSelect(options, value) {
     const select = el('select')
     for (const option of options) {
@@ -3505,10 +3705,12 @@
   function historyParams() {
     const params = new URLSearchParams()
     const model = $('filter-model').value.trim()
+    const ip = $('filter-ip').value.trim()
     const status = $('filter-status').value.trim()
     const clientKey = $('filter-client-key').value.trim()
     const providerKey = $('filter-provider-key').value.trim()
     if (model) params.set('model', model)
+    if (ip) params.set('client_ip', ip)
     if (status) params.set('status', status)
     if (clientKey) params.set('client_key_id', clientKey)
     if (providerKey) params.set('provider_key_id', providerKey)
@@ -3532,7 +3734,7 @@
     const hasRows = rows.children.length > 0
     $('history-table').hidden = !hasRows
     $('history-empty').hidden = hasRows
-    const filtered = ['model', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
+    const filtered = ['model', 'client_ip', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
     $('history-empty').textContent = filtered ? t('logs.historyFilteredEmpty') : t('logs.historyEmpty')
     setHistoryState(hasRows ? 'ready' : 'empty')
   }
@@ -3578,6 +3780,15 @@
   $('tab-live').addEventListener('click', () => showLogsView('live'))
   $('tab-history').addEventListener('click', () => showLogsView('history'))
   $('quotas-refresh').addEventListener('click', loadQuotas)
+  ;['live-filter-model', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
+    const node = $(id)
+    if (node) node.addEventListener('input', rerenderLiveRows)
+  })
+  $('live-pause').addEventListener('click', () => {
+    livePaused = !livePaused
+    syncPauseLabel()
+    if (!livePaused) rerenderLiveRows()
+  })
   document.querySelectorAll('[data-lang]').forEach((button) => {
     button.addEventListener('click', () => chooseLanguage(button.dataset.lang))
   })
