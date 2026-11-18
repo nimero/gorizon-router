@@ -214,11 +214,19 @@ func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []stri
 	return added, invalid, nil
 }
 
-// UpdateProxy replaces the url and protocol of one proxy inside a pool.
-func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL string) (bool, error) {
+// UpdateProxy replaces the url and protocol of one proxy inside a pool. With
+// keepPassword, a new URL without a password keeps the stored one, so the admin
+// never has to retype a secret the API only shows as a flag.
+func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL string, keepPassword bool) (bool, error) {
 	url, protocol, err := validateProxyURL(rawURL)
 	if err != nil {
 		return false, fmt.Errorf("store: update proxy: %w", err)
+	}
+	if keepPassword {
+		url, err = mergeProxyPassword(ctx, conn, poolID, id, url)
+		if err != nil {
+			return false, err
+		}
 	}
 	secret, err := sealSecret(url)
 	if err != nil {
@@ -233,6 +241,39 @@ func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL str
 		return false, fmt.Errorf("store: update proxy rows: %w", err)
 	}
 	return affected > 0, nil
+}
+
+func mergeProxyPassword(ctx context.Context, conn *sql.DB, poolID, id int64, newURL string) (string, error) {
+	var stored string
+	err := conn.QueryRowContext(ctx,
+		`SELECT url FROM proxies WHERE id = ? AND pool_id = ?`, id, poolID).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return newURL, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("store: read proxy for password merge: %w", err)
+	}
+	oldRaw, err := openSecret(stored)
+	if err != nil {
+		return "", fmt.Errorf("store: decrypt proxy for password merge: %w", err)
+	}
+	oldParsed, err := url.Parse(oldRaw)
+	if err != nil || oldParsed.User == nil {
+		return newURL, nil
+	}
+	oldPassword, hasOld := oldParsed.User.Password()
+	if !hasOld {
+		return newURL, nil
+	}
+	newParsed, err := url.Parse(newURL)
+	if err != nil || newParsed.User == nil {
+		return newURL, nil
+	}
+	if _, hasNew := newParsed.User.Password(); hasNew {
+		return newURL, nil
+	}
+	newParsed.User = url.UserPassword(newParsed.User.Username(), oldPassword)
+	return newParsed.String(), nil
 }
 
 // DeleteProxy removes one proxy from a pool. A key pinned to it blocks the

@@ -144,12 +144,13 @@ func (s *Server) handleAdminProxyUpdate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var payload struct {
-		URL string `json:"url"`
+		URL          string `json:"url"`
+		KeepPassword bool   `json:"keep_password"`
 	}
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	updated, err := store.UpdateProxy(r.Context(), s.db, poolID, proxyID, payload.URL)
+	updated, err := store.UpdateProxy(r.Context(), s.db, poolID, proxyID, payload.URL, payload.KeepPassword)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "proxy_update_failed", err.Error())
 		return

@@ -192,6 +192,12 @@
       'settings.value': 'VALUE',
       'settings.redacted': '[redacted]',
       'settings.languageTitle': 'INTERFACE LANGUAGE',
+      'settings.currencyTitle': 'CURRENCY',
+      'settings.currencyHint': 'Base currency for billing. Rates are base units per one unit of the listed currency.',
+      'settings.baseCurrency': 'BASE CURRENCY',
+      'settings.currencyRates': 'RATES (JSON)',
+      'settings.currencySaved': 'Currency settings saved.',
+      'settings.currencyInvalid': 'Rates must be a JSON object of positive numbers with three-letter codes.',
       'settings.languageSaved': 'Language saved.',
       'settings.languageError': 'Could not save the language. Try again.',
       'quotas.requests': 'REQUESTS',
@@ -399,6 +405,17 @@
       'proxies.proxyDeleteConfirm': 'DELETE PROXY?',
       'proxies.proxyForceUnbind': 'PROXY IS PINNED. UNBIND THE KEY AND DELETE IT?',
       'proxies.url': 'PROXY URL',
+      'proxies.addProxy': '[ + PROXY ]',
+      'proxies.proxyCreateTitle': 'NEW PROXY',
+      'proxies.proxyEditTitle': 'EDIT PROXY',
+      'proxies.host': 'HOST',
+      'proxies.port': 'PORT',
+      'proxies.username': 'USERNAME',
+      'proxies.password': 'PASSWORD',
+      'proxies.passwordHint': 'Empty keeps the current password.',
+      'proxies.passwordSet': 'PASSWORD: SET',
+      'proxies.passwordNone': 'PASSWORD: NONE',
+      'proxies.hostRequired': 'Host and port are required.',
       'proxies.saved': 'Pool saved.',
       'proxies.imported': 'IMPORTED {added}, SKIPPED {invalid}',
       'proxies.pingDone': 'PING COMPLETE',
@@ -610,6 +627,12 @@
       'settings.value': 'ЗНАЧЕНИЕ',
       'settings.redacted': '[скрыто]',
       'settings.languageTitle': 'ЯЗЫК ИНТЕРФЕЙСА',
+      'settings.currencyTitle': 'ВАЛЮТА',
+      'settings.currencyHint': 'Базовая валюта биллинга. Курсы: сколько базовых единиц стоит одна единица указанной валюты.',
+      'settings.baseCurrency': 'БАЗОВАЯ ВАЛЮТА',
+      'settings.currencyRates': 'КУРСЫ (JSON)',
+      'settings.currencySaved': 'Настройки валюты сохранены.',
+      'settings.currencyInvalid': 'Курсы должны быть JSON-объектом положительных чисел с трёхбуквенными кодами.',
       'settings.languageSaved': 'Язык сохранён.',
       'settings.languageError': 'Не удалось сохранить язык. Повторите попытку.',
       'quotas.requests': 'ЗАПРОСЫ',
@@ -817,6 +840,17 @@
       'proxies.proxyDeleteConfirm': 'УДАЛИТЬ ПРОКСИ?',
       'proxies.proxyForceUnbind': 'ПРОКСИ ЗАКРЕПЛЁН. ОТВЯЗАТЬ КЛЮЧ И УДАЛИТЬ?',
       'proxies.url': 'URL ПРОКСИ',
+      'proxies.addProxy': '[ + ПРОКСИ ]',
+      'proxies.proxyCreateTitle': 'НОВЫЙ ПРОКСИ',
+      'proxies.proxyEditTitle': 'ИЗМЕНИТЬ ПРОКСИ',
+      'proxies.host': 'ХОСТ',
+      'proxies.port': 'ПОРТ',
+      'proxies.username': 'ПОЛЬЗОВАТЕЛЬ',
+      'proxies.password': 'ПАРОЛЬ',
+      'proxies.passwordHint': 'Пусто: оставить текущий пароль.',
+      'proxies.passwordSet': 'ПАРОЛЬ: ЗАДАН',
+      'proxies.passwordNone': 'ПАРОЛЬ: НЕТ',
+      'proxies.hostRequired': 'Укажите хост и порт.',
       'proxies.saved': 'Пул сохранён.',
       'proxies.imported': 'ИМПОРТ: {added}, ПРОПУЩЕНО: {invalid}',
       'proxies.pingDone': 'ПИНГ ЗАВЕРШЁН',
@@ -1024,8 +1058,8 @@
     showApp()
 
     const proxies = (status.proxies_alive || 0) + '/' + (status.proxies_total || 0)
-    $('proxies').textContent = proxies
-    $('currency').textContent = status.currency || '-'
+    $('foot-proxies').textContent = proxies
+    $('foot-currency').textContent = status.currency || '-'
 
     $('card-requests').textContent =
       formatNumber(status.requests_24h || 0) + ' (' + formatNumber(status.rpm || 0) + ' RPM)'
@@ -1055,6 +1089,7 @@
       showApp()
       refreshStatus()
       loadQuotas()
+      loadCurrencyPanel()
       return
     }
     showLogin()
@@ -1946,21 +1981,18 @@
     const actions = el('div', 'chips mono')
     actions.append(
       smallButton(t('providers.addModel'), () => openModelDrawer(provider, null)),
-      actionMenu([{
-        label: t('providers.syncModels'),
-        action: async () => {
-          const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
-          if (!result.ok) {
-            showApiNotice('providers', result)
-            return
-          }
-          showNotice('providers', 'providers.syncDone', false, {
-            added: result.data.added,
-            total: result.data.total,
-          })
-          loadProviders()
-        },
-      }]),
+      smallButton(t('providers.syncModels'), async () => {
+        const result = await api('/admin/providers/' + provider.ID + '/models/sync', { method: 'POST' })
+        if (!result.ok) {
+          showApiNotice('providers', result)
+          return
+        }
+        showNotice('providers', 'providers.syncDone', false, {
+          added: result.data.added,
+          total: result.data.total,
+        })
+        loadProviders()
+      }),
     )
     head.append(actions)
     details.append(head)
@@ -3042,8 +3074,9 @@
     const chips = el('div', 'chips mono')
     chips.append(chip(t('proxies.strategy', { value: proxyStrategyLabel(pool.Strategy) })))
     chips.append(chip(t('proxies.interval', { value: pool.CheckIntervalSec })))
+    chips.append(smallButton(t('proxies.ping'), () => pingPool(pool)))
+    chips.append(smallButton(t('proxies.addProxy'), () => openProxyDrawer(pool, null)))
     chips.append(actionMenu([
-      { label: t('proxies.ping'), action: () => pingPool(pool) },
       { label: t('common.edit'), action: () => openProxyPoolDrawer(pool) },
       {
         label: t('proxies.delete'),
@@ -3078,7 +3111,7 @@
       const row = el('tr')
       const actions = el('td')
       actions.append(actionMenu([
-        { label: t('proxies.proxyEdit'), action: () => openInlineProxyEditor(row, pool, proxy) },
+        { label: t('proxies.proxyEdit'), action: () => openProxyDrawer(pool, proxy) },
         {
           label: t('proxies.proxyDelete'),
           confirmLabel: t('proxies.proxyDeleteConfirm'),
@@ -3101,10 +3134,14 @@
           },
         },
       ]))
+      const endpoint = el('td', 'proxy-endpoint')
+      endpoint.append(el('span', 'mono', proxy.URL || '-'))
+      if (proxy.Username) endpoint.append(el('span', 'note mono', 'user: ' + proxy.Username))
+      endpoint.append(el('span', 'note mono', proxy.HasPassword ? t('proxies.passwordSet') : t('proxies.passwordNone')))
       row.append(
         cell(proxy.ID),
         cell(String(proxy.Protocol || '').toUpperCase()),
-        cell(proxy.URL),
+        endpoint,
         cellNode(badge(proxy.Alive ? t('proxies.alive') : t('proxies.dead'), proxy.Alive ? 'status-ok' : 'status-bad')),
         cell(proxy.Alive ? (proxy.LatencyMs || 0) + t('time.ms') : '-'),
         cell(formatDateTime(proxy.LastCheckedAt)),
@@ -3128,36 +3165,111 @@
     loadProxies()
   }
 
-  function openInlineProxyEditor(tr, pool, proxy) {
-    const tbody = tr.parentElement
-    const existing = tbody.querySelector('.proxy-editor')
-    if (existing) existing.remove()
-    const row = el('tr', 'inline-editor proxy-editor')
-    const td = el('td')
-    td.colSpan = 7
-    const form = el('div', 'inline-form')
-    const url = makeInput('text', '', 'protocol://user:pass@ip:port')
-    const actions = el('div', 'actions')
-    const cancel = smallButton(t('common.cancel'), () => row.remove())
-    const save = smallButton(t('common.save'), async () => {
-      save.disabled = true
-      const result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, {
-        method: 'PUT',
-        body: JSON.stringify({ url: url.value.trim() }),
-      })
-      if (!result.ok) {
-        showApiNotice('proxies', result)
-        save.disabled = false
-        return
+  function proxyDefaults(proxy) {
+    const protocol = proxy && proxy.Protocol ? proxy.Protocol : 'http'
+    let host = ''
+    let port = protocol === 'https' ? '443' : protocol === 'socks5' ? '1080' : '8080'
+    if (proxy && proxy.URL) {
+      try {
+        const parsed = new URL(proxy.URL)
+        host = parsed.hostname
+        port = parsed.port || port
+      } catch {
+        // A stored URL that the browser cannot parse keeps the defaults.
       }
-      loadProxies()
+      // The URL API drops a default port such as https:443, so read it from
+      // the stored text when present.
+      const match = proxy.URL.match(/^[a-z0-9]+:\/\/(?:[^@/]+@)?(\[[^\]]+\]|[^:/]+):(\d+)/i)
+      if (match) port = match[2]
+    }
+    return { protocol, host, port, username: proxy && proxy.Username ? proxy.Username : '' }
+  }
+
+  function buildProxyURL(protocol, host, port, username, password) {
+    const clean = host.trim().replace(/^\[|\]$/g, '')
+    const hostPart = clean.includes(':') ? '[' + clean + ']' : clean
+    let userinfo = ''
+    if (username) {
+      userinfo = encodeURIComponent(username)
+      if (password) userinfo += ':' + encodeURIComponent(password)
+      userinfo += '@'
+    }
+    return protocol + '://' + userinfo + hostPart + ':' + port
+  }
+
+  function openProxyDrawer(pool, proxy) {
+    const editing = !!proxy
+    openDrawer(t(editing ? 'proxies.proxyEditTitle' : 'proxies.proxyCreateTitle'), (body) => {
+      const defaults = proxyDefaults(proxy)
+      const form = el('div', 'form-grid')
+      const protocol = makeSelect([
+        { value: 'http', label: 'HTTP' },
+        { value: 'https', label: 'HTTPS' },
+        { value: 'socks5', label: 'SOCKS5' },
+      ], defaults.protocol)
+      const host = makeInput('text', defaults.host, '10.0.0.1')
+      const port = makeInput('number', defaults.port, '8080')
+      port.min = '1'
+      port.max = '65535'
+      const username = makeInput('text', defaults.username)
+      const password = makeInput('password', '')
+      if (editing && proxy.HasPassword) password.placeholder = t('proxies.passwordHint')
+      form.append(
+        formField(t('proxies.protocol'), protocol),
+        formField(t('proxies.host'), host),
+        formField(t('proxies.port'), port),
+        formField(t('proxies.username'), username),
+        formField(t('proxies.password'), password),
+      )
+      body.append(form)
+      const actions = el('div', 'form-actions')
+      const cancel = el('button', 'btn', t('common.cancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', closeDrawer)
+      const save = el('button', 'btn accent', t('common.save'))
+      save.type = 'button'
+      save.addEventListener('click', async () => {
+        const hostValue = host.value.trim()
+        const portValue = Number(port.value)
+        if (!hostValue || !portValue || portValue < 1 || portValue > 65535) {
+          showDrawerError(t('proxies.hostRequired'))
+          return
+        }
+        save.disabled = true
+        const url = buildProxyURL(protocol.value, hostValue, portValue, username.value.trim(), password.value)
+        let result
+        if (editing) {
+          result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID, {
+            method: 'PUT',
+            body: JSON.stringify({
+              url,
+              keep_password: !password.value && proxy.HasPassword,
+            }),
+          })
+        } else {
+          result = await api('/admin/proxy-pools/' + pool.ID + '/proxies/import', {
+            method: 'POST',
+            body: JSON.stringify({ text: url }),
+          })
+        }
+        if (!result.ok) {
+          showApiDrawerError(result)
+          save.disabled = false
+          return
+        }
+        if (!editing && (!result.data || result.data.added !== 1)) {
+          showDrawerError(t('proxies.hostRequired'))
+          save.disabled = false
+          return
+        }
+        closeDrawer()
+        loadProxies()
+        showNotice('proxies', 'common.saved', false)
+      })
+      actions.append(save, cancel)
+      body.append(actions)
+      host.focus()
     })
-    actions.append(save, cancel)
-    form.append(inlineField(t('proxies.url'), url), actions)
-    td.append(form)
-    row.append(td)
-    tr.after(row)
-    url.focus()
   }
 
   function openProxyPoolDrawer(pool) {
@@ -3777,9 +3889,79 @@
     showLanguageStatus('settings.languageSaved', false)
   }
 
+  async function loadCurrencyPanel() {
+    const result = await api('/admin/settings')
+    if (!result.ok) return
+    const setting = (result.data.data || []).find((item) => item.Key === 'currency')
+    let base = 'USD'
+    let rates = {}
+    if (setting) {
+      try {
+        const parsed = JSON.parse(setting.Value)
+        if (parsed.base) base = String(parsed.base).toUpperCase()
+        if (parsed.rates && typeof parsed.rates === 'object' && !Array.isArray(parsed.rates)) rates = parsed.rates
+      } catch {
+        // A malformed stored value falls back to USD and empty rates.
+      }
+    }
+    $('currency-base').value = base
+    $('currency-rates').value = Object.keys(rates).length ? JSON.stringify(rates, null, 2) : ''
+  }
+
+  function showCurrencyStatus(key, isError) {
+    const status = $('currency-status')
+    status.textContent = t(key)
+    status.hidden = false
+    status.classList.toggle('error', isError)
+    if (languageStatusTimer) clearTimeout(languageStatusTimer)
+    languageStatusTimer = setTimeout(() => {
+      status.hidden = true
+    }, 4000)
+  }
+
+  async function saveCurrency() {
+    const text = $('currency-rates').value.trim()
+    let rates = {}
+    if (text) {
+      try {
+        rates = JSON.parse(text)
+      } catch {
+        showCurrencyStatus('settings.currencyInvalid', true)
+        return
+      }
+    }
+    if (!rates || typeof rates !== 'object' || Array.isArray(rates)) {
+      showCurrencyStatus('settings.currencyInvalid', true)
+      return
+    }
+    const cleaned = {}
+    for (const [code, value] of Object.entries(rates)) {
+      const upper = String(code).trim().toUpperCase()
+      const number = Number(value)
+      if (!/^[A-Z]{3}$/.test(upper) || !(number > 0)) {
+        showCurrencyStatus('settings.currencyInvalid', true)
+        return
+      }
+      if (upper !== $('currency-base').value) cleaned[upper] = number
+    }
+    const value = JSON.stringify({ base: $('currency-base').value, rates: cleaned })
+    const result = await api('/admin/settings/currency', {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    })
+    if (!result.ok) {
+      showApiNotice('settings', result, 'settings.currencyInvalid')
+      return
+    }
+    showCurrencyStatus('settings.currencySaved', false)
+    loadCurrencyPanel()
+    refreshStatus()
+  }
+
   $('tab-live').addEventListener('click', () => showLogsView('live'))
   $('tab-history').addEventListener('click', () => showLogsView('history'))
   $('quotas-refresh').addEventListener('click', loadQuotas)
+  $('currency-save').addEventListener('click', saveCurrency)
   ;['live-filter-model', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
     const node = $(id)
     if (node) node.addEventListener('input', rerenderLiveRows)
@@ -3885,6 +4067,7 @@
         loadQuotas()
       }
       if (button.dataset.section === 'logs' && !$('history-view').hidden) loadHistory()
+      if (button.dataset.section === 'settings') loadCurrencyPanel()
       const loader = loaders[button.dataset.section]
       if (loader) loader()
     })

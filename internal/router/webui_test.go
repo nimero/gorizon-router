@@ -89,6 +89,9 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	if ct := asset.Header.Get("Content-Type"); !strings.Contains(ct, "text/css") {
 		t.Errorf("asset content type = %q, want text/css", ct)
 	}
+	if cache := asset.Header.Get("Cache-Control"); !strings.Contains(cache, "no-cache") {
+		t.Errorf("asset cache control = %q, want no-cache", cache)
+	}
 
 	script, err := http.Get(srv.URL + "/admin/app.js")
 	if err != nil {

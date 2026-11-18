@@ -21,7 +21,7 @@
   --bg-main: #F3F3F0;
   --bg-surface: #FFFFFF;
   --bg-elevated: #E6E6E1;
-  --bg-terminal: #14161B;
+  --bg-terminal: #EDEDE8;
   --text-main: #111215;
   --text-muted: #52565E;
   --border-color: #111215;
@@ -162,6 +162,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 
 .language-panel { margin-bottom: 16px; }
 .language-panel .panel-head { border-bottom: 0; }
+.currency-grid { padding: 0 14px 14px; }
 .language-panel .chips { align-items: center; }
 .language-status { padding: 0 14px 12px; }
 .language-status.error { color: var(--danger-color); }
@@ -180,8 +181,11 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .chips select {
   font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
-  padding: 2px 4px; min-height: 22px;
+  padding: 2px 4px; min-height: 32px;
 }
+.chips .chip { min-height: 32px; height: 32px; padding: 0 6px; }
+.chips .chip select { border: 0; background: transparent; min-height: 30px; padding: 0 2px; }
+.chips .action-menu-toggle { width: 32px; height: 32px; min-height: 32px; }
 
 .drawer-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.55); }
 .drawer {
@@ -210,6 +214,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
   color: var(--accent); text-transform: uppercase;
 }
 .form-field label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
+.form-field > span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
 .form-field input, .form-field select, .form-field textarea {
   font-family: var(--mono); font-size: 12px; padding: 7px 8px; min-height: 32px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
@@ -266,7 +271,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .action-menu-wrap { display: inline-flex; position: relative; }
 .action-menu-toggle {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  width: 28px; height: 28px; min-height: 28px; padding: 0; cursor: pointer;
+  width: 24px; height: 24px; min-height: 24px; padding: 0; cursor: pointer;
   border: 1.5px solid var(--border-color); background: var(--bg-main); color: var(--text-main);
 }
 .action-menu-toggle:hover, .action-menu-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
@@ -306,6 +311,7 @@ h2 { font-size: 11px; letter-spacing: 0.08em; margin: 0 0 8px; color: var(--text
 .modality-option .modality-icon { width: 16px; height: 16px; border: 0; background: transparent; color: var(--text-main); }
 .model-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-top: 1.5px solid var(--border-color); flex-wrap: wrap; }
 .model-head .chips { justify-content: flex-start; }
+.proxy-endpoint .note { display: block; margin-top: 2px; }
 
 .combo-steps { display: flex; flex-direction: column; gap: 8px; }
 .combo-step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1.5px solid var(--border-color); background: var(--bg-main); }
@@ -432,7 +438,11 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
 .pipeline-cond { padding: 5px 12px 5px 66px; font-size: 10px; color: var(--text-muted); background: var(--bg-terminal); border-bottom: 1.5px dashed var(--border-color); }
 
 details.models-toggle { border-top: 1.5px solid var(--border-color); }
-details.models-toggle summary { list-style: none; padding: 9px 14px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+details.models-toggle summary {
+  list-style: none; display: flex; align-items: center; min-height: 32px; padding: 6px 14px;
+  font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; background: var(--bg-elevated);
+}
 details.models-toggle summary::-webkit-details-marker { display: none; }
 details.models-toggle summary::before { content: "[+] "; color: var(--accent); }
 details.models-toggle[open] summary::before { content: "[-] "; }

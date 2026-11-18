@@ -17,7 +17,12 @@ func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) bool {
 			writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")
 			return false
 		}
-		if r.ContentLength != 0 && !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		contentType := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+		// A bodyless POST from a proxy may arrive chunked with ContentLength -1,
+		// so presence of a body is decided by Content-Type, not by the length.
+		// Browsers always set one for form and fetch bodies, which keeps the
+		// cross-site form vector blocked.
+		if contentType != "" && !strings.HasPrefix(contentType, "application/json") {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "admin mutations require application/json")
 			return false
 		}
@@ -120,10 +125,9 @@ func redactProxyURL(raw string) string {
 	if err != nil {
 		return "[invalid URL]"
 	}
-	if parsed.User == nil {
-		return raw
-	}
-	parsed.User = url.User("redacted")
+	// Credentials never leave the server: the list shows the endpoint and the
+	// username separately, and the password only as a boolean flag.
+	parsed.User = nil
 	return parsed.String()
 }
 

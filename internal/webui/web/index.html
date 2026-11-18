@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=2">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -26,8 +26,6 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver">v0.1</span></div>
       <div class="telemetry mono">
         <span><span data-i18n="top.stream">STREAM</span>: <span id="stream-state" class="state off">OFFLINE</span></span>
-        <span><span data-i18n="top.proxies">PROXIES</span>: <span id="proxies">0/0</span></span>
-        <span><span data-i18n="top.currency">CURRENCY</span>: <span id="currency">-</span></span>
       </div>
       <div class="top-actions">
         <button id="theme" class="btn" type="button">LIGHT</button>
@@ -239,6 +237,34 @@
             </div>
             <p id="language-status" class="note language-status" hidden></p>
           </div>
+          <div class="panel language-panel">
+            <div class="panel-head">
+              <div>
+                <h2 data-i18n="settings.currencyTitle">CURRENCY</h2>
+                <p class="note" data-i18n="settings.currencyHint">Base currency for billing. Rates are base units per one unit of the listed currency.</p>
+              </div>
+              <div class="chips">
+                <button id="currency-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
+              </div>
+            </div>
+            <div class="form-grid currency-grid">
+              <label class="form-field">
+                <span data-i18n="settings.baseCurrency">BASE CURRENCY</span>
+                <select id="currency-base">
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                  <option value="RUB">RUB</option>
+                  <option value="CNY">CNY</option>
+                  <option value="KZT">KZT</option>
+                </select>
+              </label>
+              <label class="form-field wide">
+                <span data-i18n="settings.currencyRates">RATES (JSON)</span>
+                <textarea id="currency-rates" rows="3" placeholder='{"EUR": 1.08, "RUB": 0.011}'></textarea>
+              </label>
+            </div>
+            <p id="currency-status" class="note language-status" hidden></p>
+          </div>
           <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
           <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
           <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
@@ -257,6 +283,8 @@
       <span>SQLITE: WAL</span>
       <span><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
       <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
+      <span><span data-i18n="top.proxies">PROXIES</span>: <span id="foot-proxies">0/0</span></span>
+      <span><span data-i18n="top.currency">CURRENCY</span>: <span id="foot-currency">-</span></span>
       <span><span data-i18n="footer.version">VERSION</span>: <span id="foot-version">-</span></span>
     </footer>
   </div>
@@ -270,6 +298,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

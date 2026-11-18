@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"gorizon-router/internal/domain"
@@ -91,6 +92,8 @@ type ProxyAdmin struct {
 	ID            int64
 	URL           string
 	Protocol      string
+	Username      string
+	HasPassword   bool
 	Alive         bool
 	LatencyMs     int64
 	LastCheckedAt *time.Time
@@ -379,6 +382,10 @@ func ListProxyPools(ctx context.Context, conn *sql.DB) ([]ProxyPoolAdmin, error)
 			return nil, fmt.Errorf("store: proxy %d: %w", p.ID, err)
 		}
 		p.URL = plainURL
+		if parsed, err := url.Parse(plainURL); err == nil && parsed.User != nil {
+			p.Username = parsed.User.Username()
+			_, p.HasPassword = parsed.User.Password()
+		}
 		p.Alive = alive == 1
 		if latency.Valid {
 			p.LatencyMs = latency.Int64

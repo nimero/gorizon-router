@@ -51,10 +51,10 @@ func TestProxyPoolCRUDImportAndPingData(t *testing.T) {
 		t.Errorf("pools = %+v", pools)
 	}
 
-	if ok, err := store.UpdateProxy(ctx, conn, poolID, proxyID, "http://10.0.0.9:8080"); err != nil || !ok {
+	if ok, err := store.UpdateProxy(ctx, conn, poolID, proxyID, "http://10.0.0.9:8080", false); err != nil || !ok {
 		t.Fatalf("UpdateProxy = %v, %v", ok, err)
 	}
-	if ok, err := store.UpdateProxy(ctx, conn, 999, proxyID, "http://10.0.0.9:8080"); err != nil || ok {
+	if ok, err := store.UpdateProxy(ctx, conn, 999, proxyID, "http://10.0.0.9:8080", false); err != nil || ok {
 		t.Errorf("foreign update = %v, %v", ok, err)
 	}
 	if ok, err := store.DeleteProxy(ctx, conn, poolID, proxyID, false); err != nil || !ok {
@@ -147,6 +147,42 @@ func TestKillSwitchProviderCannotLoseItsPool(t *testing.T) {
 	}
 	if linked == nil || *linked != poolID {
 		t.Errorf("provider pool = %v, want %d", linked, poolID)
+	}
+}
+
+func TestUpdateProxyKeepsStoredPasswordWhenBlank(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	poolID, err := store.CreateProxyPool(ctx, conn, store.ProxyPoolInput{
+		Name: "p", Strategy: "round_robin", CheckIntervalSec: 30,
+	})
+	if err != nil {
+		t.Fatalf("CreateProxyPool: %v", err)
+	}
+	proxyID, err := store.AddProxy(ctx, conn, poolID, "http://user:secret@10.0.0.1:8080")
+	if err != nil {
+		t.Fatalf("AddProxy: %v", err)
+	}
+	if ok, err := store.UpdateProxy(ctx, conn, poolID, proxyID, "http://user@10.0.0.2:8080", true); err != nil || !ok {
+		t.Fatalf("UpdateProxy keep = %v, %v", ok, err)
+	}
+	configs, err := store.LoadProxyState(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadProxyState: %v", err)
+	}
+	if len(configs) != 1 || configs[0].URL != "http://user:secret@10.0.0.2:8080" {
+		t.Errorf("configs = %+v, want the stored password preserved", configs)
+	}
+
+	if ok, err := store.UpdateProxy(ctx, conn, poolID, proxyID, "http://user@10.0.0.3:8080", false); err != nil || !ok {
+		t.Fatalf("UpdateProxy clear = %v, %v", ok, err)
+	}
+	configs, err = store.LoadProxyState(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadProxyState: %v", err)
+	}
+	if len(configs) != 1 || configs[0].URL != "http://user@10.0.0.3:8080" {
+		t.Errorf("configs = %+v, want the password cleared", configs)
 	}
 }
 

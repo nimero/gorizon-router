@@ -42,6 +42,22 @@ func TestAdminMutationsRejectCrossOriginAndNonJSON(t *testing.T) {
 	if resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain mutation = %d, want 415", resp.StatusCode)
 	}
+
+	// A bodyless POST arrives with ContentLength -1 through a proxy and must
+	// still pass the media-type guard.
+	req, err = http.NewRequest(http.MethodPost, srv.URL+"/admin/proxy-pools/999/ping", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.AddCookie(cookie)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("bodyless request: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusUnsupportedMediaType {
+		t.Error("bodyless POST was rejected as a non-JSON request")
+	}
 }
 
 func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
