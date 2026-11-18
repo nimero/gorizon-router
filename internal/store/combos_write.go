@@ -95,7 +95,6 @@ func CreateCombo(ctx context.Context, conn *sql.DB, in ComboInput) (int64, error
 	return result.LastInsertId()
 }
 
-// UpdateCombo replaces one combo.
 func UpdateCombo(ctx context.Context, conn *sql.DB, id int64, in ComboInput) (bool, error) {
 	if err := validateComboInput(in); err != nil {
 		return false, fmt.Errorf("store: update combo: %w", err)
@@ -118,7 +117,6 @@ func UpdateCombo(ctx context.Context, conn *sql.DB, id int64, in ComboInput) (bo
 	return affected > 0, nil
 }
 
-// DeleteCombo removes one combo.
 func DeleteCombo(ctx context.Context, conn *sql.DB, id int64) (bool, error) {
 	result, err := conn.ExecContext(ctx, `DELETE FROM combos WHERE id = ?`, id)
 	if err != nil {

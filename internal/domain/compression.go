@@ -7,7 +7,6 @@ type CompressionConfig struct {
 	ToolChars int `json:"tool_chars"` // tool outputs longer than this are truncated; 0 disables it
 }
 
-// Enabled reports whether any compression applies.
 func (c CompressionConfig) Enabled() bool {
 	return c.MaxTokens > 0 || c.ToolChars > 0
 }

@@ -71,7 +71,6 @@ func (s *Store) Save(ctx context.Context, task Task) error {
 	return nil
 }
 
-// Get returns a task by public id.
 func (s *Store) Get(ctx context.Context, id string) (Task, bool, error) {
 	var (
 		task      Task

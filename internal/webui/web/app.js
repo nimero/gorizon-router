@@ -1189,15 +1189,9 @@
   }
 
   function syncLiveClientOptions(entry) {
-    const select = $('live-filter-client')
-    if (!select || !entry.ClientKeyName) return
-    for (const option of select.options) {
-      if (option.value === entry.ClientKeyName) return
-    }
-    const option = document.createElement('option')
-    option.value = entry.ClientKeyName
-    option.textContent = entry.ClientKeyName
-    select.append(option)
+    const control = $('live-filter-client')
+    if (!control || !entry.ClientKeyName) return
+    control.addOption({ value: entry.ClientKeyName, label: entry.ClientKeyName })
   }
 
   function liveFilters() {
@@ -2517,17 +2511,9 @@
         }
         const longValue = longContext.value || (combo && combo.Config ? combo.Config.long_context_model : '')
         const imageValue = imageModel.value || (combo && combo.Config ? combo.Config.image_model : '')
-        longContext.textContent = ''
-        imageModel.textContent = ''
-        for (const option of options) {
-          for (const select of [longContext, imageModel]) {
-            const node = el('option', '', option.label)
-            node.value = option.value
-            select.append(node)
-          }
-        }
-        longContext.value = options.some((option) => option.value === longValue) ? longValue : ''
-        imageModel.value = options.some((option) => option.value === imageValue) ? imageValue : ''
+        const pick = (candidate) => (options.some((option) => option.value === candidate) ? candidate : '')
+        longContext.setOptions(options, pick(longValue))
+        imageModel.setOptions(options, pick(imageValue))
       }
 
       function renderSteps() {
@@ -3519,15 +3505,126 @@
     return area
   }
 
-  function makeSelect(options, value) {
-    const select = el('select')
-    for (const option of options) {
-      const node = el('option', '', option.label)
-      node.value = String(option.value)
-      select.append(node)
+  function makeSelect(rawOptions, value) {
+    const wrap = el('div', 'tselect')
+    const toggle = el('button', 'tselect-toggle')
+    toggle.type = 'button'
+    toggle.setAttribute('aria-haspopup', 'listbox')
+    toggle.setAttribute('aria-expanded', 'false')
+    const label = el('span', 'tselect-label')
+    toggle.append(label, el('span', 'tselect-caret', '▾'))
+
+    const menu = el('div', 'tselect-menu')
+    menu.hidden = true
+    menu.setAttribute('role', 'listbox')
+    wrap.append(toggle, menu)
+
+    let options = rawOptions.map((option) => ({ value: String(option.value), label: String(option.label) }))
+    let current = value === undefined || value === null ? '' : String(value)
+    let items = []
+
+    const match = () => options.find((option) => option.value === current)
+
+    function sync() {
+      const selected = match()
+      label.textContent = selected ? selected.label : options[0] ? options[0].label : ''
+      for (const item of items) item.node.setAttribute('aria-selected', String(item.value === current))
     }
-    select.value = String(value)
-    return select
+
+    function renderMenu() {
+      menu.textContent = ''
+      items = options.map((option) => {
+        const node = el('button', 'tselect-option')
+        node.type = 'button'
+        node.setAttribute('role', 'option')
+        node.dataset.value = option.value
+        node.textContent = option.label
+        node.addEventListener('click', () => {
+          setValue(option.value, true)
+          close()
+        })
+        menu.append(node)
+        return { value: option.value, node }
+      })
+      sync()
+    }
+
+    function setValue(next, emit) {
+      current = String(next)
+      sync()
+      if (emit) wrap.dispatchEvent(new Event('change'))
+    }
+
+    function open() {
+      document.dispatchEvent(new CustomEvent('tselect-open', { detail: wrap }))
+      menu.hidden = false
+      toggle.setAttribute('aria-expanded', 'true')
+      wrap.classList.add('open')
+      const rect = toggle.getBoundingClientRect()
+      const width = Math.max(rect.width, 160)
+      menu.style.minWidth = width + 'px'
+      menu.style.left = Math.min(rect.left, window.innerWidth - width - 8) + 'px'
+      const estimated = Math.min(items.length, 8) * 33 + 8
+      const below = rect.bottom + 2
+      menu.style.top = (below + estimated > window.innerHeight ? Math.max(8, rect.top - estimated - 2) : below) + 'px'
+      const selected = items.find((item) => item.value === current)
+      if (selected) selected.node.focus()
+      else if (items[0]) items[0].node.focus()
+    }
+
+    function close() {
+      menu.hidden = true
+      toggle.setAttribute('aria-expanded', 'false')
+      wrap.classList.remove('open')
+    }
+
+    toggle.addEventListener('click', () => (menu.hidden ? open() : close()))
+    toggle.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        open()
+      }
+    })
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        close()
+        toggle.focus()
+        return
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      event.preventDefault()
+      const index = items.findIndex((item) => item.node === document.activeElement)
+      const next = event.key === 'ArrowDown' ? index + 1 : index - 1
+      if (next >= 0 && next < items.length) items[next].node.focus()
+    })
+    document.addEventListener('tselect-open', (event) => {
+      if (event.detail !== wrap) close()
+    })
+    document.addEventListener('click', (event) => {
+      if (!wrap.contains(event.target)) close()
+    })
+    window.addEventListener('scroll', () => close(), true)
+    window.addEventListener('resize', () => close())
+
+    Object.defineProperty(wrap, 'value', {
+      get: () => current,
+      set: (next) => setValue(next, false),
+    })
+    wrap.setOptions = (nextOptions, nextValue) => {
+      options = nextOptions.map((option) => ({ value: String(option.value), label: String(option.label) }))
+      renderMenu()
+      setValue(nextValue === undefined ? current : nextValue, false)
+    }
+    wrap.addOption = (option) => {
+      const next = String(option.value)
+      if (options.some((item) => item.value === next)) return
+      options.push({ value: next, label: String(option.label) })
+      renderMenu()
+    }
+    wrap.focus = () => toggle.focus()
+
+    renderMenu()
+    return wrap
   }
 
   function makeCheckbox(label, checked) {
@@ -4072,6 +4169,20 @@
       if (loader) loader()
     })
   })
+
+  function upgradeNativeSelect(id) {
+    const native = $(id)
+    if (!native || native.tagName !== 'SELECT') return
+    const options = [...native.options].map((option) => ({
+      value: option.value,
+      label: option.dataset.i18n ? t(option.dataset.i18n) : option.textContent,
+    }))
+    const control = makeSelect(options, native.value)
+    control.id = id
+    native.replaceWith(control)
+  }
+
+  ;['filter-limit', 'live-filter-status', 'live-filter-client', 'currency-base'].forEach(upgradeNativeSelect)
 
   applyLanguage(lang, { rerender: false })
   bootstrap()

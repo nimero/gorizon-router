@@ -111,7 +111,6 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 	return result.LastInsertId()
 }
 
-// UpdateClientKey replaces the editable fields of a client key.
 func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyInput) (bool, error) {
 	if err := validateClientKeyInput(in, false); err != nil {
 		return false, fmt.Errorf("store: update client key: %w", err)

@@ -18,10 +18,8 @@ func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 		contentType := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
-		// A bodyless POST from a proxy may arrive chunked with ContentLength -1,
-		// so presence of a body is decided by Content-Type, not by the length.
-		// Browsers always set one for form and fetch bodies, which keeps the
-		// cross-site form vector blocked.
+		// A proxied bodyless POST can be chunked with ContentLength -1, so decide
+		// by Content-Type; browsers always set one for real form and fetch bodies.
 		if contentType != "" && !strings.HasPrefix(contentType, "application/json") {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "admin mutations require application/json")
 			return false
@@ -125,8 +123,7 @@ func redactProxyURL(raw string) string {
 	if err != nil {
 		return "[invalid URL]"
 	}
-	// Credentials never leave the server: the list shows the endpoint and the
-	// username separately, and the password only as a boolean flag.
+	// Credentials never leave the server; the password is only a boolean flag.
 	parsed.User = nil
 	return parsed.String()
 }

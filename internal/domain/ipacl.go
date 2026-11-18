@@ -41,12 +41,10 @@ func ParseIPACL(values []string) (IPACL, error) {
 	return acl, nil
 }
 
-// Empty reports whether the allow-list is absent.
 func (a IPACL) Empty() bool {
 	return len(a.networks) == 0
 }
 
-// Allows reports whether an address passes the allow-list.
 func (a IPACL) Allows(ip net.IP) bool {
 	if a.Empty() {
 		return true

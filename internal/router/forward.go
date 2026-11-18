@@ -209,8 +209,6 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	return s.client.Do(req)
 }
 
-// subProviderFromHeader reads the aggregator's chosen host when it exposes it
-// as a header.
 func subProviderFromHeader(h http.Header) string {
 	for _, name := range []string{"X-Provider", "X-OpenRouter-Provider", "X-Generated-By"} {
 		if value := strings.TrimSpace(h.Get(name)); value != "" {

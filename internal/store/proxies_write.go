@@ -56,7 +56,6 @@ func prepareProxyPool(in ProxyPoolInput) (ProxyPoolInput, error) {
 	return in, nil
 }
 
-// CreateProxyPool inserts one pool and returns its id.
 func CreateProxyPool(ctx context.Context, conn *sql.DB, in ProxyPoolInput) (int64, error) {
 	if in.CheckIntervalSec == 0 {
 		in.CheckIntervalSec = 60
@@ -76,7 +75,6 @@ func CreateProxyPool(ctx context.Context, conn *sql.DB, in ProxyPoolInput) (int6
 	return result.LastInsertId()
 }
 
-// UpdateProxyPool replaces one pool.
 func UpdateProxyPool(ctx context.Context, conn *sql.DB, id int64, in ProxyPoolInput) (bool, error) {
 	if in.CheckIntervalSec == 0 {
 		in.CheckIntervalSec = 60
@@ -157,7 +155,6 @@ func validateProxyURL(raw string) (string, string, error) {
 	return parsed.String(), string(protocol), nil
 }
 
-// AddProxy inserts one proxy into a pool.
 func AddProxy(ctx context.Context, conn *sql.DB, poolID int64, rawURL string) (int64, error) {
 	url, protocol, err := validateProxyURL(rawURL)
 	if err != nil {

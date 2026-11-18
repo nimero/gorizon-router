@@ -146,7 +146,6 @@ func (c *Cache) FindModels(publicID string) []domain.Model {
 	return c.snap.Load().modelsByPublicID[publicID]
 }
 
-// Combo returns a combo by its virtual model name.
 func (c *Cache) Combo(name string) (domain.Combo, bool) {
 	combo, ok := c.snap.Load().combosByName[name]
 	return combo, ok

@@ -121,7 +121,6 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	return result.LastInsertId()
 }
 
-// UpdateProvider replaces every editable field of one provider.
 func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInput) (bool, error) {
 	if in.KeyRotation == "" {
 		in.KeyRotation = domain.RotationRoundRobin

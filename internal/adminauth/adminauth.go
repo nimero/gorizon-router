@@ -57,7 +57,6 @@ func New(passwordHash, jwtKey []byte, ttl time.Duration, now func() time.Time) *
 	return &Auth{hash: passwordHash, key: jwtKey, ttl: ttl, now: now, failures: map[string]*attempts{}}
 }
 
-// TTL returns the session lifetime.
 func (a *Auth) TTL() time.Duration { return a.ttl }
 
 // Login checks the password and returns a signed token on success.

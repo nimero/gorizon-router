@@ -42,7 +42,6 @@ func (r *Registry) Sync(providers []domain.Provider, keys []domain.ProviderKey) 
 	r.pools = pools
 }
 
-// Acquire picks a key for the provider.
 func (r *Registry) Acquire(providerID int64) (domain.ProviderKey, error) {
 	return r.AcquireWhere(providerID, nil)
 }
@@ -69,7 +68,6 @@ func (r *Registry) pool(providerID int64) *Pool {
 	return r.pools[providerID]
 }
 
-// Key returns a snapshot of one key's current state.
 func (r *Registry) Key(providerID, keyID int64) (domain.ProviderKey, bool) {
 	pool := r.pool(providerID)
 	if pool == nil {

@@ -101,7 +101,6 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	return prompt, completion, subProviderOf(body)
 }
 
-// subProviderOf reads the aggregator's chosen host from a JSON response body.
 func subProviderOf(body []byte) string {
 	var payload struct {
 		Provider string `json:"provider"`

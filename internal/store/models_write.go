@@ -106,7 +106,6 @@ func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelIn
 	return result.LastInsertId()
 }
 
-// UpdateModel replaces every editable field of one model row.
 func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64, in ModelInput) (bool, error) {
 	if err := prepareModelInput(&in); err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
@@ -136,7 +135,6 @@ func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64
 	return affected > 0, nil
 }
 
-// DeleteModel removes one model row of a provider.
 func DeleteModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64) (bool, error) {
 	result, err := conn.ExecContext(ctx, `DELETE FROM models WHERE id = ? AND provider_id = ?`, modelRowID, providerID)
 	if err != nil {

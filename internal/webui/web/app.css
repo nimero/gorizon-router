@@ -408,6 +408,34 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
 .filters input:focus, .filters select:focus { outline: 2px solid var(--accent); outline-offset: -3px; border-color: var(--accent); }
 .filters input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
 
+.tselect { position: relative; display: inline-flex; min-width: 0; }
+.form-field .tselect, .filters .tselect { display: flex; width: 100%; }
+.tselect-toggle {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 32px; padding: 6px 8px; text-align: left;
+  font-family: var(--mono); font-size: 12px; text-transform: uppercase;
+  background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
+}
+.tselect-toggle:hover, .tselect.open .tselect-toggle { border-color: var(--accent); }
+.tselect-caret { color: var(--accent); font-size: 10px; }
+.tselect-menu {
+  position: fixed; z-index: 60;
+  display: flex; flex-direction: column; max-height: 260px; overflow: auto;
+  background: var(--bg-surface); border: 1.5px solid var(--border-color);
+  box-shadow: 4px 4px 0 var(--shadow-color);
+}
+.tselect-option {
+  padding: 7px 10px; border: 0; border-bottom: 1px solid var(--border-color);
+  background: transparent; color: var(--text-main); text-align: left;
+  font-family: var(--mono); font-size: 11px; text-transform: uppercase;
+}
+.tselect-option:hover, .tselect-option:focus-visible { background: var(--bg-elevated); outline: none; }
+.tselect-option[aria-selected="true"] { background: var(--accent); color: var(--accent-contrast); font-weight: 700; }
+.tselect-option:last-child { border-bottom: 0; }
+.chips .tselect { min-height: 30px; }
+.chips .tselect-toggle { border: 0; background: transparent; min-height: 30px; padding: 0 2px; font-size: 10px; }
+.tselect-toggle:focus-visible, .tselect-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1.5px solid var(--border-color); background: var(--bg-elevated); font-size: 12px; }
 .notice-tag { flex: 0 0 auto; background: var(--warn-color); color: var(--bg-terminal); padding: 1px 6px; font-weight: 700; }
 

@@ -39,7 +39,6 @@ func (k ClientKey) AllowsModel(publicID string) bool {
 	return false
 }
 
-// AllowsIP reports whether the request address passes the key allow-list.
 func (k ClientKey) AllowsIP(ip net.IP) bool {
 	return k.AllowedIPs.Allows(ip)
 }

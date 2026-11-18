@@ -42,5 +42,4 @@ func (c *Converter) Convert(amount float64, from string) float64 {
 	return amount * rate
 }
 
-// Base returns the base currency code.
 func (c *Converter) Base() string { return c.base }

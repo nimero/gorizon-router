@@ -15,7 +15,6 @@ import (
 
 const languageSetting = "ui_language"
 
-// handleAdminLanguage persists the admin interface language.
 func (s *Server) handleAdminLanguage(w http.ResponseWriter, r *http.Request) {
 	if !s.adminDB(w, r) {
 		return

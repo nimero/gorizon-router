@@ -7,7 +7,6 @@ import (
 	"gorizon-router/internal/store"
 )
 
-// handleAdminLogs returns the request log history behind the admin session.
 func (s *Server) handleAdminLogs(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return

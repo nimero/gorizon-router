@@ -188,7 +188,6 @@ func SetProviderKeyQuota(ctx context.Context, conn *sql.DB, providerID, keyID in
 	return affected > 0, nil
 }
 
-// DeleteProviderKey removes one key of a provider.
 func DeleteProviderKey(ctx context.Context, conn *sql.DB, providerID, keyID int64) (bool, error) {
 	result, err := conn.ExecContext(ctx, `DELETE FROM provider_keys WHERE id = ? AND provider_id = ?`, keyID, providerID)
 	if err != nil {

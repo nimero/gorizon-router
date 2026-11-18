@@ -88,9 +88,8 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 		return false
 	}
 
-	// Size the full body once, then subtract each dropped message. Re-marshaling
-	// the whole payload inside the loop was quadratic and never reflected the
-	// shrinking conversation.
+	// Size the body once, then subtract each dropped message; re-marshaling
+	// the full payload per iteration is quadratic.
 	all := append(append([]any{}, system...), conversation...)
 	probe := make(map[string]any, len(payload))
 	for key, value := range payload {

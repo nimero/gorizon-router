@@ -325,7 +325,6 @@ func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error)
 	return keys, nil
 }
 
-// ListProxyPools returns pools and their configured proxies.
 func ListProxyPools(ctx context.Context, conn *sql.DB) ([]ProxyPoolAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, strategy, health_check_url, check_interval_sec
