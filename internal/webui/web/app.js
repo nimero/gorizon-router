@@ -3527,7 +3527,7 @@
 
     function sync() {
       const selected = match()
-      label.textContent = selected ? selected.label : options[0] ? options[0].label : ''
+      label.textContent = selected ? selected.label : ''
       for (const item of items) item.node.setAttribute('aria-selected', String(item.value === current))
     }
 
