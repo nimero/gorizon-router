@@ -177,6 +177,9 @@ func TestLiveTailStreamsRequestEvents(t *testing.T) {
 			if err != nil {
 				return
 			}
+			if strings.HasPrefix(line, ":") {
+				continue
+			}
 			if strings.TrimSpace(line) != "" {
 				lines <- line
 				return

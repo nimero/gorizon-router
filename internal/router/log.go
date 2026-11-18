@@ -1,8 +1,10 @@
 package router
 
 import (
+	"net/http"
 	"time"
 
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/requestlog"
 )
@@ -51,6 +53,11 @@ func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality st
 	if s.logs != nil {
 		s.logs.Enqueue(event)
 	}
+}
+
+// logRejection records a request that failed before any upstream delivery.
+func (s *Server) logRejection(key domain.ClientKey, r *http.Request, model, modality string, stream bool, status int, message string, start time.Time) {
+	s.logEvent(key, clientip.String(r.Context()), model, modality, stream, nil, status, false, 0, 0, 0, message, start)
 }
 
 // cost prices tokens at the model's per-million rates and converts to the

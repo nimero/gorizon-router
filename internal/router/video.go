@@ -25,16 +25,24 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	body, shape, cleanup, err := readBody(r)
 	defer cleanup()
 	if err != nil {
+		s.logRejection(key, r, "", "video", false, http.StatusBadRequest, err.Error(), start)
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	if shape.Model == "" || !key.AllowsModel(shape.Model) {
-		writeError(w, http.StatusBadRequest, "invalid_request", "model is required and must be allowed")
+	if shape.Model == "" {
+		s.logRejection(key, r, "", "video", shape.Stream, http.StatusBadRequest, "model is required", start)
+		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
+		return
+	}
+	if !key.AllowsModel(shape.Model) {
+		s.logRejection(key, r, shape.Model, "video", shape.Stream, http.StatusForbidden, "this key may not call "+shape.Model, start)
+		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return
 	}
 
 	attempts := s.attemptsFor(shape.Model, shape.Raw)
 	if len(attempts) == 0 {
+		s.logRejection(key, r, shape.Model, "video", shape.Stream, http.StatusNotFound, "model "+shape.Model+" not found", start)
 		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
 		return
 	}
@@ -51,6 +59,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 
 	responseBody, err := io.ReadAll(io.LimitReader(delivery.resp.Body, maxCacheBody+1))
 	if err != nil || len(responseBody) > maxCacheBody {
+		s.logRejection(key, r, shape.Model, "video", shape.Stream, http.StatusBadGateway, "could not read the upstream response", start)
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return
 	}
@@ -84,26 +93,31 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 	taskID := chi.URLParam(r, "taskID")
 
 	if s.video == nil {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusNotFound, "video task not found", start)
 		writeError(w, http.StatusNotFound, "task_not_found", "video task not found")
 		return
 	}
 	task, ok, err := s.video.Get(r.Context(), taskID)
 	if err != nil {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusBadGateway, "could not read the video task", start)
 		writeError(w, http.StatusBadGateway, "task_lookup_failed", "could not read the video task")
 		return
 	}
 	if !ok || task.ClientKeyID != key.ID {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusNotFound, "video task not found", start)
 		writeError(w, http.StatusNotFound, "task_not_found", "video task not found")
 		return
 	}
 
 	provider, ok := s.cache.Provider(task.ProviderID)
 	if !ok {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusNotFound, "provider of the video task is gone", start)
 		writeError(w, http.StatusNotFound, "task_not_found", "provider of the video task is gone")
 		return
 	}
 	upstreamKey, ok := s.keys.Key(task.ProviderID, task.ProviderKeyID)
 	if !ok {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusServiceUnavailable, "the key that owns the task is gone", start)
 		writeError(w, http.StatusServiceUnavailable, "upstream_key_unavailable", "the key that owns the task is gone")
 		return
 	}
@@ -114,6 +128,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 	defer cancel()
 	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, upstreamKey)), http.MethodGet, target, bytes.NewReader(nil))
 	if err != nil {
+		s.logRejection(key, r, "video-task", "video", false, http.StatusBadGateway, "could not build the upstream request", start)
 		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 		return
 	}

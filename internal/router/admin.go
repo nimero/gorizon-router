@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/store"
@@ -155,17 +156,29 @@ func (s *Server) handleLiveLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// An initial comment gives a buffering proxy bytes to forward before the
+	// first request event arrives.
+	_, _ = io.WriteString(w, ": connected\n\n")
 	flusher.Flush()
 
 	events, stop := s.live.Subscribe()
 	defer stop()
 
+	keepalive := time.NewTicker(15 * time.Second)
+	defer keepalive.Stop()
+
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-keepalive.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
 		case event, open := <-events:
 			if !open {
 				return

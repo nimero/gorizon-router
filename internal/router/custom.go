@@ -29,26 +29,31 @@ func hasDotSegment(path string) bool {
 func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
 	if s.routes == nil {
+		s.logRejection(key, r, "custom", "chat", false, http.StatusNotFound, "custom route not found", start)
 		writeError(w, http.StatusNotFound, "route_not_found", "custom route not found")
 		return
 	}
 	route, suffix, ok := s.routes.Match(r.URL.Path)
 	if !ok {
+		s.logRejection(key, r, "custom", "chat", false, http.StatusNotFound, "custom route not found", start)
 		writeError(w, http.StatusNotFound, "route_not_found", "custom route not found")
 		return
 	}
 	// A restricted key must be granted a custom route explicitly; otherwise
 	// arbitrary passthrough would bypass the model ACL.
 	if len(key.AllowedModels) > 0 && !key.AllowsModel("custom:"+route.Prefix) {
+		s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusForbidden, "this key may not call "+route.Prefix, start)
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+route.Prefix)
 		return
 	}
 	if hasDotSegment(suffix) {
+		s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusBadRequest, "custom route paths must not contain dot segments", start)
 		writeError(w, http.StatusBadRequest, "invalid_path", "custom route paths must not contain dot segments")
 		return
 	}
 	provider, ok := s.cache.Provider(route.ProviderID)
 	if !ok {
+		s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusNotFound, "provider of the custom route is gone", start)
 		writeError(w, http.StatusNotFound, "route_not_found", "provider of the custom route is gone")
 		return
 	}
@@ -72,6 +77,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	)
 	if err != nil {
 		cancel()
+		s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusBadGateway, "could not build the upstream request", start)
 		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 		return
 	}
@@ -92,6 +98,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		cancel()
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
+			s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusRequestEntityTooLarge, "custom request body exceeds the limit", start)
 			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "custom request body exceeds the limit")
 			return
 		}

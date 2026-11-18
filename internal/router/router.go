@@ -348,10 +348,12 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 			budgetExhausted = key.BudgetExhausted()
 		}
 		if budgetExhausted {
+			s.logRejection(key, r, "", "chat", false, http.StatusPaymentRequired, "client key budget exhausted", time.Now())
 			writeError(w, http.StatusPaymentRequired, "budget_exhausted", "client key budget exhausted")
 			return
 		}
 		if s.limits != nil && !s.limits.Allow(key) {
+			s.logRejection(key, r, "", "chat", false, http.StatusTooManyRequests, "client key rate limit exceeded", time.Now())
 			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusTooManyRequests, "rate_limit_exceeded", "client key rate limit exceeded")
 			return
@@ -404,22 +406,25 @@ func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain
 
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
+	modality := modalityForPath(r.URL.Path)
 	body, shape, cleanup, err := readBody(r)
 	defer cleanup()
 	if err != nil {
+		s.logRejection(key, r, "", modality, false, http.StatusBadRequest, err.Error(), start)
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 	if shape.Model == "" {
+		s.logRejection(key, r, "", modality, shape.Stream, http.StatusBadRequest, "model is required", start)
 		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
 		return
 	}
 	if !key.AllowsModel(shape.Model) {
+		s.logRejection(key, r, shape.Model, modality, shape.Stream, http.StatusForbidden, "this key may not call "+shape.Model, start)
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return
 	}
 
-	modality := modalityForPath(r.URL.Path)
 	if key.Compression.Enabled() && modality == "chat" && shape.Raw != nil {
 		if compressed, err := compress.Apply(shape.Raw, key.Compression); err == nil {
 			shape.Raw = compressed
@@ -446,6 +451,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 
 	attempts := s.attemptsFor(shape.Model, shape.Raw)
 	if len(attempts) == 0 {
+		s.logRejection(key, r, shape.Model, modality, shape.Stream, http.StatusNotFound, "model "+shape.Model+" not found", start)
 		writeError(w, http.StatusNotFound, "model_not_found", "model "+shape.Model+" not found")
 		return
 	}

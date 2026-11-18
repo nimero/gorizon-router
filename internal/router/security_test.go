@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -141,6 +142,57 @@ func TestTrustedOriginAllowsAdminMutation(t *testing.T) {
 	}
 	if code := post("https://evil.example"); code != http.StatusForbidden {
 		t.Errorf("untrusted origin = %d, want 403", code)
+	}
+}
+
+func TestRejectedRequestsAreLogged(t *testing.T) {
+	writer, conn := startLogs(t)
+	client := domain.ClientKey{
+		ID: 1, Name: "app", KeyHash: hashKey(testClientKey),
+		AllowedModels: []string{"allowed-model", "missing-model"},
+	}
+	f := newFixture(fixtureOpts{client: client, logs: writer, db: conn})
+	srv := f.server(t)
+
+	denied, _ := newAuthedRequest("POST", srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"denied-model","messages":[]}`))
+	deniedResp, err := http.DefaultClient.Do(denied)
+	if err != nil {
+		t.Fatalf("denied request: %v", err)
+	}
+	readBody(t, deniedResp)
+	if deniedResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("denied = %d, want 403", deniedResp.StatusCode)
+	}
+
+	missing, _ := newAuthedRequest("POST", srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"missing-model","messages":[]}`))
+	missingResp, err := http.DefaultClient.Do(missing)
+	if err != nil {
+		t.Fatalf("missing request: %v", err)
+	}
+	readBody(t, missingResp)
+	if missingResp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing = %d, want 404", missingResp.StatusCode)
+	}
+
+	waitForLog(t, conn)
+	events, err := store.QueryLogs(context.Background(), conn, store.LogFilter{Limit: 10})
+	if err != nil {
+		t.Fatalf("QueryLogs: %v", err)
+	}
+	if len(events) < 2 {
+		t.Fatalf("events = %d, want the rejected requests logged", len(events))
+	}
+	seen := map[string]bool{}
+	for _, event := range events {
+		seen[event.ModelRequested+"|"+strconv.Itoa(event.StatusCode)] = true
+	}
+	if !seen["denied-model|403"] {
+		t.Errorf("ACL rejection is missing from the log: %+v", events)
+	}
+	if !seen["missing-model|404"] {
+		t.Errorf("model-not-found rejection is missing from the log: %+v", events)
 	}
 }
 

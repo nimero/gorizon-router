@@ -880,6 +880,8 @@
   let lang = initialLanguage()
   let stream = null
   let statusTimer = null
+  let liveSeedTimer = null
+  let liveSeeding = false
   let currentSection = 'overview'
   let liveEvents = []
   let livePaused = false
@@ -1008,6 +1010,10 @@
       clearInterval(statusTimer)
       statusTimer = null
     }
+    if (liveSeedTimer) {
+      clearInterval(liveSeedTimer)
+      liveSeedTimer = null
+    }
   }
 
   function showApp() {
@@ -1015,6 +1021,11 @@
     app.hidden = false
     if (!stream) startStream()
     if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
+    if (!liveSeedTimer) {
+      liveSeedTimer = setInterval(() => {
+        if (currentSection === 'logs' && !$('live-view').hidden) seedLiveRows()
+      }, 5000)
+    }
   }
 
   async function api(path, options) {
@@ -1167,7 +1178,10 @@
 
   function startStream() {
     stream = new EventSource('/admin/logs/stream', { withCredentials: true })
-    stream.onopen = () => setStreamState(true)
+    stream.onopen = () => {
+      setStreamState(true)
+      seedLiveRows()
+    }
     stream.onerror = () => {
       setStreamState(false)
       if (stream && stream.readyState === EventSource.CLOSED) stream = null
@@ -1181,11 +1195,58 @@
     }
   }
 
+  function sameLiveEvent(a, b) {
+    if (a.ID && b.ID) return a.ID === b.ID
+    const at = a.CreatedAt ? Math.floor(new Date(a.CreatedAt).getTime() / 1000) : 0
+    const bt = b.CreatedAt ? Math.floor(new Date(b.CreatedAt).getTime() / 1000) : 0
+    return (
+      at === bt &&
+      a.ClientKeyID === b.ClientKeyID &&
+      a.ModelRequested === b.ModelRequested &&
+      a.StatusCode === b.StatusCode &&
+      a.DurationMs === b.DurationMs
+    )
+  }
+
   function addRow(entry) {
+    if (liveEvents.some((existing) => sameLiveEvent(existing, entry))) return
     liveEvents.unshift(entry)
     if (liveEvents.length > 200) liveEvents.pop()
     syncLiveClientOptions(entry)
     if (!livePaused) rerenderLiveRows()
+  }
+
+  async function seedLiveRows() {
+    if (liveSeeding) return
+    liveSeeding = true
+    try {
+      const result = await api('/admin/logs?limit=50')
+      if (!result.ok) return
+      let changed = false
+      for (const row of result.data.data || []) {
+        const index = liveEvents.findIndex((existing) => sameLiveEvent(existing, row))
+        if (index >= 0) {
+          if (!liveEvents[index].ID && row.ID) {
+            liveEvents[index] = row
+            changed = true
+          }
+          continue
+        }
+        liveEvents.push(row)
+        syncLiveClientOptions(row)
+        changed = true
+      }
+      if (!changed) return
+      liveEvents.sort((a, b) => {
+        const at = a.CreatedAt ? new Date(a.CreatedAt).getTime() : 0
+        const bt = b.CreatedAt ? new Date(b.CreatedAt).getTime() : 0
+        return bt - at || (b.ID || 0) - (a.ID || 0)
+      })
+      if (liveEvents.length > 200) liveEvents.length = 200
+      rerenderLiveRows()
+    } finally {
+      liveSeeding = false
+    }
   }
 
   function syncLiveClientOptions(entry) {
@@ -2721,13 +2782,21 @@
     ])
     if (!providersResult.ok) return { ok: false, result: providersResult }
     if (!combosResult.ok) return { ok: false, result: combosResult }
-    const names = new Set()
+    const entries = new Map()
+    const add = (name, provider) => {
+      name = String(name || '').trim()
+      if (!name) return
+      if (!entries.has(name)) entries.set(name, { name, providers: new Set() })
+      if (provider) entries.get(name).providers.add(provider)
+    }
     if (settingsResult.ok) {
       for (const setting of settingsResult.data.data || []) {
         if (setting.Key !== 'custom_routes') continue
         try {
-          for (const route of JSON.parse(setting.Value || '[]')) {
-            if (route && route.prefix) names.add('custom:' + route.prefix)
+          const parsed = JSON.parse(setting.Value || '{}')
+          const routes = Array.isArray(parsed) ? parsed : parsed.routes || []
+          for (const route of routes) {
+            if (route && route.prefix) add('custom:' + route.prefix, 'CUSTOM')
           }
         } catch {
           // A corrupt custom_routes value simply contributes no choices.
@@ -2737,15 +2806,19 @@
     for (const provider of providersResult.data.data || []) {
       for (const model of provider.Models || []) {
         if (!model.Enabled) continue
-        const name = String(model.Alias || model.ModelID || '').trim()
-        if (name) names.add(name)
+        add(model.Alias || model.ModelID, provider.Name)
       }
     }
     for (const combo of combosResult.data.data || []) {
-      const name = String(combo.Name || '').trim()
-      if (name) names.add(name)
+      add(combo.Name, 'COMBO')
     }
-    return { ok: true, names: Array.from(names).sort((a, b) => a.localeCompare(b)) }
+    const list = [...entries.values()]
+      .map((entry) => ({
+        name: entry.name,
+        provider: entry.providers.size ? [...entry.providers].join(', ') : '',
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return { ok: true, entries: list }
   }
 
   function makeModelPicker(selectedModels) {
@@ -2799,27 +2872,32 @@
         return
       }
       const query = search.value.trim().toLocaleLowerCase()
-      const names = catalog.slice()
+      const entries = catalog.slice()
       for (const name of selected) {
-        if (!names.includes(name)) names.unshift(name)
+        if (!entries.some((entry) => entry.name === name)) entries.unshift({ name, provider: '' })
       }
-      const filtered = names.filter((name) => !query || name.toLocaleLowerCase().includes(query))
+      const filtered = entries.filter((entry) =>
+        !query ||
+        entry.name.toLocaleLowerCase().includes(query) ||
+        entry.provider.toLocaleLowerCase().includes(query))
       if (!filtered.length) {
         list.append(el('p', 'model-picker-empty', query ? t('clientKeys.modelsNoMatch') : t('clientKeys.modelsEmpty')))
         return
       }
-      for (const name of filtered) {
+      for (const entry of filtered) {
         const option = el('label', 'model-picker-option')
         const box = el('input')
         box.type = 'checkbox'
-        box.value = name
-        box.checked = selected.has(name)
+        box.value = entry.name
+        box.checked = selected.has(entry.name)
         box.addEventListener('change', () => {
-          if (box.checked) selected.add(name)
-          else selected.delete(name)
+          if (box.checked) selected.add(entry.name)
+          else selected.delete(entry.name)
           updateSummary()
         })
-        option.append(box, el('span', 'model-picker-name', name))
+        option.append(box)
+        if (entry.provider) option.append(el('span', 'model-picker-provider', entry.provider + ' / '))
+        option.append(el('span', 'model-picker-name', entry.name))
         list.append(option)
       }
     }
@@ -2845,7 +2923,7 @@
           list.append(smallButton(t('common.retry'), loadCatalog))
           return
         }
-        catalog = result.names
+        catalog = result.entries
         renderList()
       })
     }
@@ -3956,7 +4034,8 @@
     $('tab-history').setAttribute('aria-pressed', String(!live))
     $('live-view').hidden = !live
     $('history-view').hidden = live
-    if (!live) loadHistory()
+    if (live) seedLiveRows()
+    else loadHistory()
   }
 
   function showLanguageStatus(key, isError) {
