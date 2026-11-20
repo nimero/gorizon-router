@@ -9,7 +9,7 @@ import (
 	"gorizon-router/internal/store"
 )
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev"
 
 func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {

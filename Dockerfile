@@ -1,11 +1,18 @@
 # The admin UI is embedded static HTML/CSS/JS, so the Go build stage is the
 # only builder. The runtime image stays small and runs as a non-root user.
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/gorizon-router ./cmd/gorizon
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=dev
+RUN target_os="${TARGETOS:-linux}" \
+    && target_arch="${TARGETARCH:-$(go env GOARCH)}" \
+    && CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" go build -trimpath \
+    -ldflags="-s -w -X gorizon-router/internal/router.version=${VERSION}" \
+    -o /out/gorizon-router ./cmd/gorizon
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata \

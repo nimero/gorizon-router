@@ -108,6 +108,13 @@ go test -race ./...
 go test -bench . -benchtime 1s ./internal/cache/
 ```
 
+CI (`.github/workflows/ci.yml`) запускается на каждый push и pull request и проверяет:
+
+- `gofmt`, `go mod tidy -diff`, `go vet`;
+- `go test -race` с покрытием и статическую сборку под `linux/amd64`;
+- `govulncheck`;
+- Docker-образ: smoke-тест проверяет, что контейнер не стартует без `GORIZON_MASTER_KEY`, поднимается с ключом, отвечает `/healthz` и отклоняет неверный пароль администратора.
+
 ## Запуск
 
 ```sh
@@ -143,3 +150,17 @@ curl http://127.0.0.1:8080/healthz
 ```
 
 `./data:/app/data` сохраняет SQLite на хосте. Контейнер работает от `nonroot`, healthcheck опрашивает `/healthz`, остановка идёт через graceful shutdown с финальным flush и `PRAGMA wal_checkpoint(TRUNCATE)`.
+
+### Образ из GHCR
+
+Push в `main` публикует `ghcr.io/nimero/gorizon-router:edge`; тег `vX.Y.Z` — `X.Y.Z`, `X.Y` и `latest`. Образы собираются под `linux/amd64` и `linux/arm64`. Pull request собирает образ и прогоняет smoke-тест, но ничего не публикует.
+
+```sh
+docker run -d --name gorizon-router -p 8080:8080 \
+  -e GORIZON_MASTER_KEY="$GORIZON_MASTER_KEY" \
+  -e GORIZON_ADMIN_PASSWORD=change-me \
+  -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:edge
+```
+
+Именованный volume получает владельца из образа, поэтому на Linux не требует ручной настройки прав. Пока репозиторий приватный, образ тоже приватный: перед pull нужен `docker login ghcr.io`.
