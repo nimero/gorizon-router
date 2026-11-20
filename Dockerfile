@@ -7,7 +7,7 @@ RUN go mod download
 COPY . .
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=dev
+ARG VERSION=0.1.0-dev
 RUN target_os="${TARGETOS:-linux}" \
     && target_arch="${TARGETARCH:-$(go env GOARCH)}" \
     && CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" go build -trimpath \
