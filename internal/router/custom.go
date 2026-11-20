@@ -66,7 +66,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		return
 	}
 
-	target := endpoint.Join(provider.BaseURL, suffix)
+	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(suffix))
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
@@ -84,6 +84,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	}
 	req.ContentLength = r.ContentLength
 	copyHeaders(req.Header, r.Header)
+	applyProviderHeaders(req.Header, provider.Compat)
 	req.Header.Del("Host")
 	req.Header.Del("Accept-Encoding")
 	setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())

@@ -261,6 +261,11 @@
       'providers.apiKeys': 'API KEYS, ONE PER LINE',
       'providers.presets': 'PRESETS',
       'providers.presetHint': 'Verify the connection details with the provider documentation.',
+      'providers.compat': 'COMPATIBILITY JSON',
+      'providers.compatPreset': 'COMPAT PRESET',
+      'providers.compatNone': 'NONE',
+      'providers.compatHint': 'Optional. Strip or rename fields, map roles, override auth and endpoints.',
+      'providers.compatInvalid': 'Compatibility JSON is invalid.',
       'providers.killSwitchNeedsPool': 'Strict IP lock requires a proxy pool.',
       'providers.addKey': 'ADD KEY',
       'providers.keyName': 'NAME',
@@ -696,6 +701,11 @@
       'providers.apiKeys': 'API-КЛЮЧИ, ПО ОДНОМУ В СТРОКЕ',
       'providers.presets': 'ПРЕСЕТЫ',
       'providers.presetHint': 'Сверьте параметры подключения с документацией провайдера.',
+      'providers.compat': 'JSON СОВМЕСТИМОСТИ',
+      'providers.compatPreset': 'ПРЕСЕТ СОВМЕСТИМОСТИ',
+      'providers.compatNone': 'НЕТ',
+      'providers.compatHint': 'Необязательно. Правки полей, ролей, auth и путей.',
+      'providers.compatInvalid': 'Некорректный JSON совместимости.',
       'providers.killSwitchNeedsPool': 'Строгий IP lock требует пул прокси.',
       'providers.addKey': 'ДОБАВИТЬ КЛЮЧ',
       'providers.keyName': 'ИМЯ',
@@ -893,6 +903,7 @@
   let adminProviders = []
   let adminPools = []
   let adminProxies = []
+  let compatPresets = []
   let sectionData = {}
   let sectionMatchers = {}
   let sectionRenderers = {}
@@ -1020,6 +1031,7 @@
     login.hidden = true
     app.hidden = false
     if (!stream) startStream()
+    loadCompatPresets()
     if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
     if (!liveSeedTimer) {
       liveSeedTimer = setInterval(() => {
@@ -1540,6 +1552,12 @@
     return String(setting.Key + ' ' + setting.Value).toLowerCase().includes(term)
   }
 
+  async function loadCompatPresets() {
+    if (compatPresets.length) return
+    const result = await api('/admin/compat-presets')
+    if (result.ok) compatPresets = result.data.data || []
+  }
+
   async function loadProviders() {
     setSectionState('providers', 'loading')
     const [providersResult, poolsResult] = await Promise.all([
@@ -1586,9 +1604,10 @@
     { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
     { label: 'OpenAI', name: 'openai', type: 'openai', base: 'https://api.openai.com', auth: 'bearer' },
     { label: 'Gemini', name: 'gemini', type: 'gemini', base: 'https://generativelanguage.googleapis.com', auth: 'x-goog-api-key' },
-    { label: 'DeepSeek', name: 'deepseek', type: 'deepseek', base: 'https://api.deepseek.com', auth: 'bearer' },
-    { label: 'OpenRouter', name: 'openrouter', type: 'openrouter', base: 'https://openrouter.ai/api', auth: 'bearer' },
-    { label: 'OpenCode Go', name: 'opencode-go', type: 'opencode-go', base: 'https://opencode.ai/api', auth: 'bearer' },
+    { label: 'Mistral', name: 'mistral', type: 'mistral', base: 'https://api.mistral.ai', auth: 'bearer', compatPreset: 'mistral' },
+    { label: 'DeepSeek', name: 'deepseek', type: 'deepseek', base: 'https://api.deepseek.com', auth: 'bearer', compatPreset: 'deepseek' },
+    { label: 'OpenRouter', name: 'openrouter', type: 'openrouter', base: 'https://openrouter.ai/api', auth: 'bearer', compatPreset: 'openrouter' },
+    { label: 'OpenCode Go', name: 'opencode-go', type: 'opencode-go', base: 'https://opencode.ai/inference/go', auth: 'bearer', compatPreset: 'opencode-go' },
     { label: 'Groq', name: 'groq', type: 'groq', base: 'https://api.groq.com/openai', auth: 'bearer' },
     { label: 'Ollama', name: 'ollama', type: 'ollama', base: 'http://localhost:11434', auth: 'none' },
     { label: 'Custom', name: 'custom', type: 'custom', base: '', auth: 'bearer' },
@@ -2244,6 +2263,18 @@
       const type = makeInput('text', provider ? provider.Type : 'custom')
       const base = makeInput('url', provider ? provider.BaseURL : '')
       const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
+      const compat = makeTextarea(JSON.stringify(provider && provider.Compat ? provider.Compat : {}, null, 2))
+      compat.rows = 8
+      const compatPreset = makeSelect(
+        [{ value: '', label: t('providers.compatNone') }].concat(
+          compatPresets.map((preset) => ({ value: preset.id, label: preset.name }))
+        ),
+        ''
+      )
+      compatPreset.addEventListener('change', () => {
+        const preset = compatPresets.find((item) => item.id === compatPreset.value)
+        if (preset) compat.value = JSON.stringify(preset.config, null, 2)
+      })
       const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
       const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
       const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
@@ -2254,6 +2285,8 @@
         formField(t('providers.type'), type),
         formField(t('providers.baseUrl'), base, true),
         formField(t('providers.authScheme'), auth),
+        formField(t('providers.compatPreset'), compatPreset),
+        formField(t('providers.compat'), compat, true),
         formField(t('providers.rotationLabel'), rotation),
         formField(t('providers.proxyPool'), pool),
         kill,
@@ -2261,6 +2294,7 @@
         autoSync,
       )
       body.append(form)
+      body.append(el('p', 'note', t('providers.compatHint')))
 
       let keys = null
       if (!editing) {
@@ -2271,6 +2305,10 @@
             type.value = preset.type
             base.value = preset.base
             auth.value = preset.auth
+            if (preset.compatPreset) {
+              const selected = compatPresets.find((item) => item.id === preset.compatPreset)
+              if (selected) compat.value = JSON.stringify(selected.config, null, 2)
+            }
           }))
         }
         body.append(el('h2', 'note', t('providers.presets')), presets)
@@ -2304,12 +2342,22 @@
           showDrawerError(t('providers.killSwitchNeedsPool'))
           return
         }
+        let compatValue = {}
+        if (compat.value.trim()) {
+          try {
+            compatValue = JSON.parse(compat.value)
+          } catch {
+            showDrawerError(t('providers.compatInvalid'))
+            return
+          }
+        }
         save.disabled = true
         const payload = {
           name: name.value.trim(),
           type: type.value.trim(),
           base_url: base.value.trim(),
           auth_scheme: auth.value,
+          compat: compatValue,
           key_rotation: rotation.value,
           proxy_pool_id: Number(pool.value) || null,
           kill_switch: kill.input.checked,

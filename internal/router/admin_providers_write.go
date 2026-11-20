@@ -1,6 +1,7 @@
 package router
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -9,15 +10,16 @@ import (
 )
 
 type providerPayload struct {
-	Name           string `json:"name"`
-	Type           string `json:"type"`
-	BaseURL        string `json:"base_url"`
-	ProxyPoolID    *int64 `json:"proxy_pool_id"`
-	KillSwitch     bool   `json:"kill_switch"`
-	KeyRotation    string `json:"key_rotation"`
-	AutoSyncModels bool   `json:"auto_sync_models"`
-	Enabled        bool   `json:"enabled"`
-	AuthScheme     string `json:"auth_scheme"`
+	Name           string          `json:"name"`
+	Type           string          `json:"type"`
+	BaseURL        string          `json:"base_url"`
+	ProxyPoolID    *int64          `json:"proxy_pool_id"`
+	KillSwitch     bool            `json:"kill_switch"`
+	KeyRotation    string          `json:"key_rotation"`
+	AutoSyncModels bool            `json:"auto_sync_models"`
+	Enabled        bool            `json:"enabled"`
+	AuthScheme     string          `json:"auth_scheme"`
+	Compat         json.RawMessage `json:"compat"`
 }
 
 func (p providerPayload) input() (store.ProviderInput, error) {
@@ -37,6 +39,10 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		}
 		scheme = parsed
 	}
+	compat, err := domain.ParseCompat(string(p.Compat))
+	if err != nil {
+		return store.ProviderInput{}, err
+	}
 	return store.ProviderInput{
 		Name:           p.Name,
 		Type:           p.Type,
@@ -47,6 +53,7 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		AutoSyncModels: p.AutoSyncModels,
 		Enabled:        p.Enabled,
 		AuthScheme:     scheme,
+		Compat:         compat,
 	}, nil
 }
 
@@ -115,10 +122,11 @@ func (s *Server) handleAdminProviderUpdate(w http.ResponseWriter, r *http.Reques
 }
 
 type providerPatchPayload struct {
-	Enabled     *bool   `json:"enabled"`
-	KillSwitch  *bool   `json:"kill_switch"`
-	KeyRotation *string `json:"key_rotation"`
-	ProxyPoolID *int64  `json:"proxy_pool_id"`
+	Enabled     *bool           `json:"enabled"`
+	KillSwitch  *bool           `json:"kill_switch"`
+	KeyRotation *string         `json:"key_rotation"`
+	ProxyPoolID *int64          `json:"proxy_pool_id"`
+	Compat      json.RawMessage `json:"compat"`
 }
 
 func (s *Server) handleAdminProviderPatch(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +154,14 @@ func (s *Server) handleAdminProviderPatch(w http.ResponseWriter, r *http.Request
 		}
 		patch.KeyRotation = &rotation
 	}
+	if payload.Compat != nil {
+		compat, err := domain.ParseCompat(string(payload.Compat))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_compat", err.Error())
+			return
+		}
+		patch.Compat = &compat
+	}
 	updated, err := store.PatchProvider(r.Context(), s.db, id, patch)
 	if err != nil {
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
@@ -163,6 +179,13 @@ func (s *Server) handleAdminProviderPatch(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAdminCompatPresets(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": domain.CompatPresets()})
 }
 
 func (s *Server) handleAdminProviderDelete(w http.ResponseWriter, r *http.Request) {

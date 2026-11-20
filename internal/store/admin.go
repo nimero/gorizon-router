@@ -23,6 +23,7 @@ type ProviderAdmin struct {
 	KillSwitch     bool
 	KeyRotation    string
 	AuthScheme     string
+	Compat         domain.CompatConfig
 	AutoSyncModels bool
 	Enabled        bool
 	ModelCount     int
@@ -109,7 +110,7 @@ type Setting struct {
 func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, proxy_pool_id, kill_switch,
-		       key_rotation_strategy, custom_headers_json, auto_sync_models, is_enabled,
+		       key_rotation_strategy, custom_headers_json, compat_json, auto_sync_models, is_enabled,
 		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
 		FROM providers
 		ORDER BY name
@@ -126,12 +127,13 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			p       ProviderAdmin
 			poolID  sql.NullInt64
 			headers sql.NullString
+			compat  string
 			kill    int
 			auto    int
 			enabled int
 		)
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &kill,
-			&p.KeyRotation, &headers, &auto, &enabled, &p.ModelCount); err != nil {
+			&p.KeyRotation, &headers, &compat, &auto, &enabled, &p.ModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
 		plainHeaders, err := decryptNullable(headers)
@@ -139,6 +141,10 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 		}
 		scheme, err := parseProviderAuthScheme(plainHeaders)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+		}
+		p.Compat, err = domain.ParseCompat(compat)
 		if err != nil {
 			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 		}

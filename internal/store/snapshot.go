@@ -55,7 +55,8 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 
 func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy, custom_headers_json
+		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy,
+		       custom_headers_json, compat_json
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -71,8 +72,9 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 			poolID   sql.NullInt64
 			rotation string
 			headers  sql.NullString
+			compat   string
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers, &compat); err != nil {
 			return nil, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)
@@ -94,6 +96,10 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 			}
 			p.AuthScheme = scheme
+		}
+		p.Compat, err = domain.ParseCompat(compat)
+		if err != nil {
+			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
 		}
 		providers = append(providers, p)
 	}

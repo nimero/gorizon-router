@@ -30,6 +30,7 @@ type ProviderInput struct {
 	AutoSyncModels bool
 	Enabled        bool
 	AuthScheme     domain.AuthScheme
+	Compat         domain.CompatConfig
 }
 
 // ProviderPatch carries the inline toggles in the provider card.
@@ -38,9 +39,10 @@ type ProviderPatch struct {
 	KillSwitch  *bool
 	KeyRotation *domain.RotationStrategy
 	ProxyPoolID *int64 // 0 clears the pool
+	Compat      *domain.CompatConfig
 }
 
-func validateProviderInput(in ProviderInput) error {
+func validateProviderInput(in *ProviderInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("provider name is required")
 	}
@@ -58,6 +60,9 @@ func validateProviderInput(in ProviderInput) error {
 		if _, err := domain.ParseAuthScheme(string(in.AuthScheme)); err != nil {
 			return err
 		}
+	}
+	if err := in.Compat.Validate(); err != nil {
+		return err
 	}
 	if in.KillSwitch && (in.ProxyPoolID == nil || *in.ProxyPoolID <= 0) {
 		return ErrKillSwitchRequiresPool
@@ -78,6 +83,17 @@ func providerHeaders(in ProviderInput) (any, error) {
 		return nil, fmt.Errorf("store: encrypt provider headers: %w", err)
 	}
 	return sealed, nil
+}
+
+func providerCompatJSON(cfg domain.CompatConfig) (string, error) {
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return "", fmt.Errorf("store: encode provider compat: %w", err)
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return "{}", nil
+	}
+	return string(raw), nil
 }
 
 func parseProviderAuthScheme(raw sql.NullString) (domain.AuthScheme, error) {
@@ -101,20 +117,24 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	if in.KeyRotation == "" {
 		in.KeyRotation = domain.RotationRoundRobin
 	}
-	if err := validateProviderInput(in); err != nil {
+	if err := validateProviderInput(&in); err != nil {
 		return 0, fmt.Errorf("store: create provider: %w", err)
 	}
 	headers, err := providerHeaders(in)
 	if err != nil {
 		return 0, err
 	}
+	compat, err := providerCompatJSON(in.Compat)
+	if err != nil {
+		return 0, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO providers (
 			name, type, base_url, proxy_pool_id, kill_switch, key_rotation_strategy,
-			auto_sync_models, custom_headers_json, is_enabled
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_sync_models, custom_headers_json, compat_json, is_enabled
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
-		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, boolInt(in.Enabled))
+		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, boolInt(in.Enabled))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider: %w", err)
 	}
@@ -125,20 +145,26 @@ func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInpu
 	if in.KeyRotation == "" {
 		in.KeyRotation = domain.RotationRoundRobin
 	}
-	if err := validateProviderInput(in); err != nil {
+	if err := validateProviderInput(&in); err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)
 	}
 	headers, err := providerHeaders(in)
 	if err != nil {
 		return false, err
 	}
+	compat, err := providerCompatJSON(in.Compat)
+	if err != nil {
+		return false, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE providers SET
 			name = ?, type = ?, base_url = ?, proxy_pool_id = ?, kill_switch = ?,
-			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?, is_enabled = ?
+			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?,
+			compat_json = ?, is_enabled = ?
 		WHERE id = ?
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
-		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, boolInt(in.Enabled), id)
+		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
+		boolInt(in.Enabled), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)
 	}
@@ -202,6 +228,17 @@ func PatchProvider(ctx context.Context, conn *sql.DB, id int64, patch ProviderPa
 	if patch.ProxyPoolID != nil {
 		sets = append(sets, "proxy_pool_id = ?")
 		args = append(args, nullableID(patch.ProxyPoolID))
+	}
+	if patch.Compat != nil {
+		if err := patch.Compat.Validate(); err != nil {
+			return false, err
+		}
+		raw, err := providerCompatJSON(*patch.Compat)
+		if err != nil {
+			return false, err
+		}
+		sets = append(sets, "compat_json = ?")
+		args = append(args, raw)
 	}
 	if len(sets) == 0 {
 		return false, nil

@@ -227,6 +227,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/status", s.handleAdminStatus)
 	mux.Get("/admin/logs", s.handleAdminLogs)
 	mux.Get("/admin/providers", s.handleAdminProviders)
+	mux.Get("/admin/compat-presets", s.handleAdminCompatPresets)
 	mux.Post("/admin/providers", s.handleAdminProviderCreate)
 	mux.Put("/admin/providers/{providerID}", s.handleAdminProviderUpdate)
 	mux.Patch("/admin/providers/{providerID}", s.handleAdminProviderPatch)

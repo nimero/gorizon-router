@@ -81,6 +81,27 @@ gorizon-router/
 | Route | Метаданные запроса в контексте: provider → пул прокси → sticky-прокси. Вычисляет роутер (фаза 3), исполняет `proxy.State`. |
 | Health check | TCP-пинг каждого прокси по таймеру (дефолт 60 с) с замером RTT; флаг alive стартует `false` (fail-closed). |
 
+## Профили совместимости
+
+Провайдер может хранить `compat_json`: декларативные правки для API, которые отличаются от OpenAI. Конфиг разбирается при загрузке провайдера, горячий путь его не парсит.
+
+| Поле | Что делает |
+| --- | --- |
+| `strip_fields` | удаляет поля из корня JSON |
+| `rename_fields` | переименовывает поля; цепочки запрещены |
+| `role_mapping` | заменяет роли в `messages` |
+| `merge_consecutive_roles` | склеивает подряд идущие сообщения одной роли; `tool` и сообщения с `tool_calls` не трогает |
+| `strip_empty_tool_content` | удаляет пустой `content` при наличии `tool_calls` |
+| `auth_header`, `auth_prefix` | свой заголовок и префикс; `"auth_prefix": ""` отправляет ключ как есть |
+| `extra_headers` | статичные заголовки |
+| `endpoint_overrides` | точная замена пути, например `/v1/chat/completions` → `/chat/completions` |
+
+Правки тела применяются после `upstream_config_json` модели и только к JSON-запросам. Custom routes не проходят через правки тела.
+
+В админке есть пресеты Mistral, DeepSeek, OpenCode Go и OpenRouter. OpenCode Go по-прежнему требует `x-opencode-session` от клиента; пресет добавляет только `User-Agent`.
+
+`compat_json` хранится открытым текстом: не кладите туда API-ключи. Секреты живут в `provider_keys`.
+
 ## Соглашения
 
 - Лимиты `0` означают «без лимита» (RPM/TPM/бюджет).

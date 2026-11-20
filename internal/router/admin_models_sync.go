@@ -66,18 +66,20 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	url := endpoint.Join(provider.BaseURL, "/v1/models")
+	path := "/v1/models"
 	switch provider.Type {
 	case "ollama":
-		url = endpoint.Join(provider.BaseURL, "/api/tags")
+		path = "/api/tags"
 	case "gemini":
-		url = endpoint.Join(provider.BaseURL, "/v1beta/models")
+		path = "/v1beta/models"
 	}
+	url := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(path))
 	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, key)), http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("model sync: build request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
+	applyProviderHeaders(req.Header, provider.Compat)
 	setProviderAuth(req.Header, provider, key.APIKey.Reveal())
 	if provider.Type == "anthropic" && req.Header.Get("anthropic-version") == "" {
 		req.Header.Set("anthropic-version", "2023-06-01")

@@ -66,6 +66,10 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	if err != nil {
 		return nil, err
 	}
+	body, shape, err = applyProviderCompat(body, shape, provider.Compat)
+	if err != nil {
+		return nil, err
+	}
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
 			return !s.quotaExhausted(candidate)
@@ -177,7 +181,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		return nil, fmt.Errorf("router: rewind body: %w", err)
 	}
 
-	target := endpoint.Join(provider.BaseURL, r.URL.Path)
+	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(r.URL.Path))
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
@@ -198,14 +202,15 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		req.ContentLength = shape.Size
 	}
 	copyHeaders(req.Header, r.Header)
+	applyProviderHeaders(req.Header, provider.Compat)
+	for name, value := range model.Upstream.ExtraHeaders {
+		req.Header.Set(name, value)
+	}
 	req.Header.Del("Host")
 	// Let the transport negotiate and decode gzip itself. Forwarding a client's
 	// br/zstd request would put an encoded body into the shared response cache.
 	req.Header.Del("Accept-Encoding")
 	setProviderAuth(req.Header, provider, key.APIKey.Reveal())
-	for name, value := range model.Upstream.ExtraHeaders {
-		req.Header.Set(name, value)
-	}
 
 	return s.client.Do(req)
 }
@@ -234,6 +239,10 @@ func setProviderAuth(h http.Header, provider domain.Provider, secret string) {
 	h.Del("Authorization")
 	h.Del("x-api-key")
 	h.Del("x-goog-api-key")
+	if header, value, ok := provider.Compat.Auth(secret); ok {
+		h.Set(header, value)
+		return
+	}
 	scheme := provider.AuthScheme
 	if scheme == "" {
 		scheme = domain.DefaultAuthScheme(provider.Type)
@@ -247,6 +256,12 @@ func setProviderAuth(h http.Header, provider domain.Provider, secret string) {
 		h.Set("x-goog-api-key", secret)
 	default:
 		h.Set("Authorization", "Bearer "+secret)
+	}
+}
+
+func applyProviderHeaders(h http.Header, cfg domain.CompatConfig) {
+	for name, value := range cfg.ExtraHeaders {
+		h.Set(name, value)
 	}
 }
 

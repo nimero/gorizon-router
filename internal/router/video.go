@@ -123,7 +123,8 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	target := endpoint.Join(provider.BaseURL, strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1))
+	path := strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1)
+	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(path))
 	ctx, cancel := context.WithTimeout(r.Context(), s.upstream)
 	defer cancel()
 	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, upstreamKey)), http.MethodGet, target, bytes.NewReader(nil))
@@ -132,6 +133,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 		return
 	}
+	applyProviderHeaders(req.Header, provider.Compat)
 	setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
 
 	resp, err := s.client.Do(req)
