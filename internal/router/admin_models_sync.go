@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -103,7 +104,30 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			Modalities       json.RawMessage `json:"modalities"`
 			InputModalities  []string        `json:"input_modalities"`
 			OutputModalities []string        `json:"output_modalities"`
-			Architecture     struct {
+			ContextWindow    int             `json:"context_window"`
+			ContextLength    int             `json:"context_length"`
+			InputPricePer1M  float64         `json:"input_price_per_1m"`
+			OutputPricePer1M float64         `json:"output_price_per_1m"`
+			PriceCurrency    string          `json:"price_currency"`
+			PricingBasis     string          `json:"pricing_basis"`
+			Pricing          struct {
+				Prompt     json.RawMessage `json:"prompt"`
+				Completion json.RawMessage `json:"completion"`
+			} `json:"pricing"`
+			Cost struct {
+				Text struct {
+					Input struct {
+						Price float64 `json:"price"`
+					} `json:"input"`
+					Output struct {
+						Price float64 `json:"price"`
+					} `json:"output"`
+				} `json:"text"`
+			} `json:"cost"`
+			Limit struct {
+				Context int `json:"context"`
+			} `json:"limit"`
+			Architecture struct {
 				InputModalities  []string `json:"input_modalities"`
 				OutputModalities []string `json:"output_modalities"`
 			} `json:"architecture"`
@@ -149,7 +173,39 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			}
 		}
 		addIOModalities(set, inputs, outputs)
-		models = append(models, store.SyncedModel{ModelID: id, Modalities: canonicalModalities(set)})
+		inputPrice, outputPrice := entry.InputPricePer1M, entry.OutputPricePer1M
+		if entry.PricingBasis != "" && !strings.EqualFold(strings.TrimSpace(entry.PricingBasis), "tokens") {
+			inputPrice, outputPrice = 0, 0
+		} else {
+			if inputPrice == 0 {
+				inputPrice = entry.Cost.Text.Input.Price
+			}
+			if outputPrice == 0 {
+				outputPrice = entry.Cost.Text.Output.Price
+			}
+			if inputPrice == 0 {
+				inputPrice = parseRawPrice(entry.Pricing.Prompt) * 1_000_000
+			}
+			if outputPrice == 0 {
+				outputPrice = parseRawPrice(entry.Pricing.Completion) * 1_000_000
+			}
+		}
+		contextLength := entry.ContextWindow
+		if contextLength == 0 {
+			contextLength = entry.ContextLength
+		}
+		if contextLength == 0 {
+			contextLength = entry.Limit.Context
+		}
+		currency := strings.ToUpper(strings.TrimSpace(entry.PriceCurrency))
+		if currency == "" {
+			currency = "USD"
+		}
+		models = append(models, store.SyncedModel{
+			ModelID: id, Modalities: canonicalModalities(set),
+			InputPrice: inputPrice, OutputPrice: outputPrice,
+			Currency: currency, ContextLength: contextLength,
+		})
 	}
 	for _, entry := range payload.Models {
 		name := strings.TrimSpace(strings.TrimPrefix(entry.Name, "models/"))
@@ -239,6 +295,21 @@ func addIOModalities(set map[domain.Modality]bool, inputs, outputs []string) {
 	if hasTextIn && hasTextOut {
 		set[domain.ModalityChat] = true
 	}
+}
+
+func parseRawPrice(raw json.RawMessage) float64 {
+	if len(raw) == 0 {
+		return 0
+	}
+	text := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if text == "" || text == "null" {
+		return 0
+	}
+	value, err := strconv.ParseFloat(text, 64)
+	if err != nil || value < 0 {
+		return 0
+	}
+	return value
 }
 
 func containsString(values []string, want string) bool {

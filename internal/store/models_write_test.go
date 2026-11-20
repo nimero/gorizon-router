@@ -39,7 +39,8 @@ func TestModelCRUDAndSync(t *testing.T) {
 	updated, err := store.UpdateModel(ctx, conn, 1, modelID, store.ModelInput{
 		ModelID: "gpt-4o-2026", Modality: domain.ModalityChat,
 		Modalities: []domain.Modality{domain.ModalityEmbedding},
-		Currency:   "USD", Enabled: false,
+		InputPrice: 1, OutputPrice: 2, ContextLength: 64000,
+		Currency: "USD", Enabled: false,
 	})
 	if err != nil || !updated {
 		t.Fatalf("UpdateModel = %v, %v", updated, err)
@@ -59,7 +60,8 @@ func TestModelCRUDAndSync(t *testing.T) {
 	added, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{
 		{ModelID: "gpt-4o-2026"},
 		{ModelID: "gpt-4o-mini", Modalities: []domain.Modality{domain.ModalityImage, domain.ModalityChat}},
-		{ModelID: "gpt-4.1", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage}},
+		{ModelID: "gpt-4.1", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
+			InputPrice: 0.3, OutputPrice: 2.5, Currency: "USD", ContextLength: 32000},
 		{ModelID: ""},
 	})
 	if err != nil || added != 1 {
@@ -85,6 +87,23 @@ func TestModelCRUDAndSync(t *testing.T) {
 	}
 	if modalities != `["embedding"]` {
 		t.Errorf("manual modalities were overwritten: %s", modalities)
+	}
+
+	var syncedInput, syncedOutput float64
+	var syncedContext sql.NullInt64
+	if err := conn.QueryRow(`SELECT input_price, output_price, context_length FROM models WHERE provider_id = 1 AND model_id = 'gpt-4.1'`).
+		Scan(&syncedInput, &syncedOutput, &syncedContext); err != nil {
+		t.Fatalf("read refreshed price: %v", err)
+	}
+	if syncedInput != 0.3 || syncedOutput != 2.5 || !syncedContext.Valid || syncedContext.Int64 != 32000 {
+		t.Errorf("refreshed price = %v %v %v", syncedInput, syncedOutput, syncedContext)
+	}
+	if err := conn.QueryRow(`SELECT input_price, output_price, context_length FROM models WHERE provider_id = 1 AND model_id = 'gpt-4o-2026'`).
+		Scan(&syncedInput, &syncedOutput, &syncedContext); err != nil {
+		t.Fatalf("read manual price: %v", err)
+	}
+	if syncedInput != 1 || syncedOutput != 2 || !syncedContext.Valid || syncedContext.Int64 != 64000 {
+		t.Errorf("manual price was overwritten = %v %v %v", syncedInput, syncedOutput, syncedContext)
 	}
 
 	if deleted, err := store.DeleteModel(ctx, conn, 2, modelID); err != nil || deleted {
