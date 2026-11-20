@@ -54,9 +54,12 @@ func TestModelCRUDAndSync(t *testing.T) {
 		t.Errorf("updated model = %s %v %s %s %d", modelName, nullAlias, modality, modalities, enabled)
 	}
 
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality, modalities_json) VALUES (42, 1, 'gpt-4.1', 'chat', '["chat"]')`)
+
 	added, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{
 		{ModelID: "gpt-4o-2026"},
 		{ModelID: "gpt-4o-mini", Modalities: []domain.Modality{domain.ModalityImage, domain.ModalityChat}},
+		{ModelID: "gpt-4.1", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage}},
 		{ModelID: ""},
 	})
 	if err != nil || added != 1 {
@@ -68,6 +71,20 @@ func TestModelCRUDAndSync(t *testing.T) {
 	}
 	if modalities != `["chat","image"]` {
 		t.Errorf("synced modalities = %s", modalities)
+	}
+	if err := conn.QueryRow(`SELECT modalities_json FROM models WHERE provider_id = 1 AND model_id = 'gpt-4.1'`).
+		Scan(&modalities); err != nil {
+		t.Fatalf("read refreshed modalities: %v", err)
+	}
+	if modalities != `["chat","image"]` {
+		t.Errorf("refreshed modalities = %s", modalities)
+	}
+	if err := conn.QueryRow(`SELECT modalities_json FROM models WHERE provider_id = 1 AND model_id = 'gpt-4o-2026'`).
+		Scan(&modalities); err != nil {
+		t.Fatalf("read manual modalities: %v", err)
+	}
+	if modalities != `["embedding"]` {
+		t.Errorf("manual modalities were overwritten: %s", modalities)
 	}
 
 	if deleted, err := store.DeleteModel(ctx, conn, 2, modelID); err != nil || deleted {

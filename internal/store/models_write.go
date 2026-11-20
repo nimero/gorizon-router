@@ -185,6 +185,17 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 	}
 	defer stmt.Close()
 
+	refresh, err := tx.PrepareContext(ctx, `
+		UPDATE models
+		SET modality = ?, modalities_json = ?
+		WHERE provider_id = ? AND model_id = ?
+		  AND (modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]')
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("store: prepare modality refresh: %w", err)
+	}
+	defer refresh.Close()
+
 	added := 0
 	for _, model := range models {
 		modelID := strings.TrimSpace(model.ModelID)
@@ -208,6 +219,9 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		}
 		if affected, _ := result.RowsAffected(); affected > 0 {
 			added++
+		}
+		if _, err := refresh.ExecContext(ctx, string(normalized[0]), encoded, providerID, modelID); err != nil {
+			return 0, fmt.Errorf("store: refresh model %q: %w", modelID, err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

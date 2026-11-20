@@ -215,24 +215,24 @@ func addExplicitModality(set map[domain.Modality]bool, raw string) {
 func addIOModalities(set map[domain.Modality]bool, inputs, outputs []string) {
 	hasTextIn, hasTextOut := containsString(inputs, "text"), containsString(outputs, "text")
 	for _, raw := range outputs {
-		switch strings.ToLower(strings.TrimSpace(raw)) {
-		case "embedding", "embeddings":
+		switch value := strings.ToLower(strings.TrimSpace(raw)); {
+		case value == "embedding" || value == "embeddings":
 			set[domain.ModalityEmbedding] = true
-		case "audio", "speech":
+		case value == "audio" || value == "speech" || strings.HasPrefix(value, "audio/"):
 			set[domain.ModalityTTS] = true
-		case "image", "images":
+		case value == "image" || value == "images" || strings.HasPrefix(value, "image/"):
 			set[domain.ModalityImage] = true
-		case "video", "videos":
+		case value == "video" || value == "videos" || strings.HasPrefix(value, "video/"):
 			set[domain.ModalityVideo] = true
 		}
 	}
 	for _, raw := range inputs {
-		switch strings.ToLower(strings.TrimSpace(raw)) {
-		case "audio", "speech":
+		switch value := strings.ToLower(strings.TrimSpace(raw)); {
+		case value == "audio" || value == "speech" || strings.HasPrefix(value, "audio/"):
 			set[domain.ModalitySTT] = true
-		case "image", "images":
+		case value == "image" || value == "images" || strings.HasPrefix(value, "image/"):
 			set[domain.ModalityImage] = true
-		case "video", "videos":
+		case value == "video" || value == "videos" || strings.HasPrefix(value, "video/"):
 			set[domain.ModalityVideo] = true
 		}
 	}
