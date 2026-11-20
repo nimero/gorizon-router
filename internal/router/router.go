@@ -529,6 +529,9 @@ func statusForError(err error) int {
 		return http.StatusServiceUnavailable
 	case errors.Is(err, keypool.ErrNoKeyAvailable):
 		return http.StatusTooManyRequests
+	case errors.Is(err, context.Canceled):
+		// The client closed the connection; do not count it as an upstream 5xx.
+		return 499
 	case errors.Is(err, errFirstByteTimeout), errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
 	default:

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 )
@@ -176,7 +177,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		return nil, fmt.Errorf("router: rewind body: %w", err)
 	}
 
-	target := strings.TrimRight(provider.BaseURL, "/") + r.URL.Path
+	target := endpoint.Join(provider.BaseURL, r.URL.Path)
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}

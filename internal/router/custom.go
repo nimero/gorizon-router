@@ -11,6 +11,7 @@ import (
 
 	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 )
@@ -65,7 +66,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		return
 	}
 
-	target := strings.TrimRight(provider.BaseURL, "/") + suffix
+	target := endpoint.Join(provider.BaseURL, suffix)
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}

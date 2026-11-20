@@ -14,6 +14,7 @@ import (
 
 	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/videotask"
 )
@@ -122,8 +123,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	target := strings.TrimRight(provider.BaseURL, "/") +
-		strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1)
+	target := endpoint.Join(provider.BaseURL, strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1))
 	ctx, cancel := context.WithTimeout(r.Context(), s.upstream)
 	defer cancel()
 	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, upstreamKey)), http.MethodGet, target, bytes.NewReader(nil))

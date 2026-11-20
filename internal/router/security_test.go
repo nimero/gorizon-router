@@ -145,6 +145,29 @@ func TestTrustedOriginAllowsAdminMutation(t *testing.T) {
 	}
 }
 
+func TestProviderBaseVersionIsNotDuplicated(t *testing.T) {
+	var seen string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	}))
+	defer upstream.Close()
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "custom", upstream.URL+"/v1")},
+		models:    []domain.Model{model(1, 1, "mock-chat", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream")},
+	})
+	srv := f.server(t)
+	resp := f.request(t, "POST", srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"mock-chat","messages":[]}`), "application/json")
+	readBody(t, resp)
+	if seen != "/v1/chat/completions" {
+		t.Errorf("upstream path = %q, want /v1/chat/completions", seen)
+	}
+}
+
 func TestRejectedRequestsAreLogged(t *testing.T) {
 	writer, conn := startLogs(t)
 	client := domain.ClientKey{

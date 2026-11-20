@@ -8,10 +8,10 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 )
 
@@ -36,10 +36,7 @@ func (p OpenRouterProbe) Probe(ctx context.Context, provider domain.Provider, ke
 			Limit *float64 `json:"limit"`
 		} `json:"data"`
 	}
-	url := strings.TrimRight(provider.BaseURL, "/") + "/api/v1/auth/key"
-	if strings.HasSuffix(provider.BaseURL, "/api") {
-		url = strings.TrimRight(provider.BaseURL, "/") + "/v1/auth/key"
-	}
+	url := endpoint.Join(provider.BaseURL, "/api/v1/auth/key")
 	if err := getJSON(ctx, p.Client, url, key, &body); err != nil {
 		return Observation{}, err
 	}
@@ -65,7 +62,7 @@ func (p DeepSeekProbe) Probe(ctx context.Context, provider domain.Provider, key 
 			TotalBalance string `json:"total_balance"`
 		} `json:"balance_infos"`
 	}
-	url := strings.TrimRight(provider.BaseURL, "/") + "/user/balance"
+	url := endpoint.Join(provider.BaseURL, "/user/balance")
 	if err := getJSON(ctx, p.Client, url, key, &body); err != nil {
 		return Observation{}, err
 	}

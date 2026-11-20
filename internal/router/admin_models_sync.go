@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/store"
 )
@@ -64,12 +65,12 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	url := strings.TrimRight(provider.BaseURL, "/") + "/v1/models"
+	url := endpoint.Join(provider.BaseURL, "/v1/models")
 	switch provider.Type {
 	case "ollama":
-		url = strings.TrimRight(provider.BaseURL, "/") + "/api/tags"
+		url = endpoint.Join(provider.BaseURL, "/api/tags")
 	case "gemini":
-		url = strings.TrimRight(provider.BaseURL, "/") + "/v1beta/models"
+		url = endpoint.Join(provider.BaseURL, "/v1beta/models")
 	}
 	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, routeFor(provider, key)), http.MethodGet, url, nil)
 	if err != nil {
