@@ -138,9 +138,34 @@ jobs:
             -d '{"password":"wrong-password"}')
           test "$status" = "401"
 
-      - name: Stop the container
+      - name: Compose with the named volume
+        env:
+          GORIZON_ADMIN_PASSWORD: ci-password
+          GORIZON_VERSION: ci-compose
+        run: |
+          export GORIZON_MASTER_KEY="$(openssl rand -hex 32)"
+          trap 'docker compose logs' ERR
+          docker compose up -d --build
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS -c cookies.txt -X POST http://127.0.0.1:8080/admin/login \
+            -H 'Content-Type: application/json' \
+            -d '{"password":"ci-password"}' > /dev/null
+          curl -fsS -b cookies.txt http://127.0.0.1:8080/admin/status \
+            | grep -q '"version":"ci-compose"'
+
+      - name: Stop the containers
         if: always()
-        run: docker rm -f gorizon-ci 2>/dev/null || true
+        env:
+          GORIZON_MASTER_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+        run: |
+          docker rm -f gorizon-ci 2>/dev/null || true
+          docker compose down -v 2>/dev/null || true
 
   publish:
     name: Publish image

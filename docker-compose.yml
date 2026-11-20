@@ -1,7 +1,10 @@
 services:
   gorizon-router:
-    build: .
-    image: gorizon-router:latest
+    build:
+      context: .
+      args:
+        VERSION: ${GORIZON_VERSION:-0.1.0-dev}
+    image: gorizon-router:${GORIZON_VERSION:-latest}
     container_name: gorizon-router
     ports:
       - "8080:8080"
@@ -17,7 +20,7 @@ services:
       GORIZON_CURRENCY_SYNC_URL: ${GORIZON_CURRENCY_SYNC_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
-      - ./data:/app/data
+      - gorizon-data:/app/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
@@ -25,3 +28,8 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+volumes:
+  gorizon-data:
+    name: gorizon-data
+
