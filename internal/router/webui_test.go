@@ -93,25 +93,54 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 		t.Errorf("asset cache control = %q, want no-cache", cache)
 	}
 
-	script, err := http.Get(srv.URL + "/admin/app.js")
-	if err != nil {
-		t.Fatalf("script: %v", err)
+	modules := []string{
+		"/admin/js/main.js",
+		"/admin/js/i18n.js",
+		"/admin/js/api.js",
+		"/admin/js/state.js",
+		"/admin/js/ui.js",
+		"/admin/js/utils.js",
+		"/admin/js/ws.js",
+		"/admin/js/views/overview.js",
+		"/admin/js/views/logs.js",
+		"/admin/js/views/providers.js",
+		"/admin/js/views/providers-shared.js",
+		"/admin/js/views/providers-modal.js",
+		"/admin/js/views/combos.js",
+		"/admin/js/views/keys.js",
+		"/admin/js/views/proxies.js",
+		"/admin/js/views/settings.js",
 	}
-	defer script.Body.Close()
-	js, _ := io.ReadAll(script.Body)
-	code := string(js)
-	if script.StatusCode != http.StatusOK {
-		t.Errorf("script status = %d, want 200", script.StatusCode)
+	var code strings.Builder
+	for _, path := range modules {
+		script, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("script %s: %v", path, err)
+		}
+		js, readErr := io.ReadAll(script.Body)
+		script.Body.Close()
+		if readErr != nil {
+			t.Fatalf("read script %s: %v", path, readErr)
+		}
+		if script.StatusCode != http.StatusOK {
+			t.Errorf("script %s status = %d, want 200", path, script.StatusCode)
+			continue
+		}
+		if ct := script.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+			t.Errorf("script %s content type = %q", path, ct)
+		}
+		code.Write(js)
 	}
+	source := code.String()
 	for _, path := range []string{"/admin/providers", "/admin/combos", "/admin/client-keys", "/admin/proxies", "/admin/settings", "/admin/settings/ui_language", "/admin/password", "/admin/proxy-pools"} {
-		if !strings.Contains(code, path) {
+		if !strings.Contains(source, path) {
 			t.Errorf("script does not call %s", path)
 		}
 	}
-	if !strings.Contains(code, "ОБЗОР И КВОТЫ") || !strings.Contains(code, "ui_language") {
+	if !strings.Contains(source, "ОБЗОР И КВОТЫ") || !strings.Contains(source, "ui_language") {
 		t.Errorf("script is missing the Russian dictionary or the language setting")
 	}
-	if strings.Contains(code, "\u2014") {
+	if strings.Contains(source, "\u2014") {
 		t.Errorf("script contains an em dash, which the design rules forbid")
 	}
 }

@@ -1,0 +1,349 @@
+import { lang, setLang, statusNoticeTimer, setStatusNoticeTimer } from './state.js'
+import { t } from './i18n.js'
+import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
+import { api } from './api.js'
+import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
+import { closeDrawer, makeSelect, renderStoredSection } from './ui.js'
+import { loadQuotas } from './views/overview.js'
+import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
+import { loadProviders } from './views/providers.js'
+import { loadCompatPresets } from './views/providers-shared.js'
+import { openProviderDrawer } from './views/providers-modal.js'
+import { loadCombos, openComboDrawer } from './views/combos.js'
+import { loadClientKeys, openClientKeyDrawer } from './views/keys.js'
+import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
+import { loadSettings, loadCurrencyPanel, saveCurrency, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
+
+export const login = $('login')
+
+export const app = $('app')
+
+export let statusTimer = null
+
+export let liveSeedTimer = null
+
+export let currentSection = 'overview'
+
+export let loginErrorKey = 'auth.invalid'
+
+export let languageStatusKey = ''
+
+export let languageStatusError = false
+
+export const root = document.documentElement
+
+export const savedMode = localStorage.getItem('gorizon-theme')
+if (savedMode === 'light' || savedMode === 'dark') root.dataset.mode = savedMode
+$('theme').addEventListener('click', () => {
+  root.dataset.mode = root.dataset.mode === 'dark' ? 'light' : 'dark'
+  localStorage.setItem('gorizon-theme', root.dataset.mode)
+  updateThemeLabel()
+})
+
+export function applyLanguage(next, options) {
+  if (next !== 'en' && next !== 'ru') return
+  setLang(next)
+  localStorage.setItem('gorizon-lang', lang)
+  document.documentElement.lang = lang
+  document.title = t('app.title')
+  document.querySelectorAll('[data-i18n]').forEach((element) => {
+    element.textContent = t(element.dataset.i18n)
+  })
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
+    element.placeholder = t(element.dataset.i18nPlaceholder)
+  })
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+    element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel))
+  })
+  updateLanguageButtons()
+  updateDynamicLabels()
+  if (!options || options.rerender !== false) rerenderCurrentSection()
+}
+
+export function updateLanguageButtons() {
+  document.querySelectorAll('[data-lang]').forEach((button) => {
+    const active = button.dataset.lang === lang
+    button.classList.toggle('accent', active)
+    button.setAttribute('aria-pressed', String(active))
+  })
+}
+
+export function updateThemeLabel() {
+  $('theme').textContent = root.dataset.mode === 'dark' ? t('top.light') : t('top.dark')
+}
+
+export function updateDynamicLabels() {
+  updateThemeLabel()
+  setStreamState(streamLive)
+  syncPauseLabel()
+  if (!$('login-error').hidden) showLoginError(loginErrorKey)
+  if (!$('language-status').hidden && languageStatusKey) {
+    $('language-status').textContent = t(languageStatusKey)
+    $('language-status').classList.toggle('error', languageStatusError)
+  }
+}
+
+export function rerenderCurrentSection() {
+  if (currentSection === 'overview') {
+    refreshStatus()
+    loadQuotas()
+    return
+  }
+  if (currentSection === 'logs') {
+    rerenderLiveRows()
+    if (!$('history-view').hidden) loadHistory()
+    return
+  }
+  const loader = loaders[currentSection]
+  if (loader) loader()
+}
+
+export function showLogin() {
+  login.hidden = false
+  app.hidden = true
+  stopStream()
+  if (statusTimer) {
+    clearInterval(statusTimer)
+    statusTimer = null
+  }
+  if (liveSeedTimer) {
+    clearInterval(liveSeedTimer)
+    liveSeedTimer = null
+  }
+}
+
+export function showApp() {
+  login.hidden = true
+  app.hidden = false
+  startStream()
+  loadCompatPresets()
+  if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
+  if (!liveSeedTimer) {
+    liveSeedTimer = setInterval(() => {
+      if (currentSection === 'logs' && !$('live-view').hidden) seedLiveRows()
+    }, 5000)
+  }
+}
+
+export async function refreshStatus() {
+  const result = await api('/admin/status')
+  if (!result.ok) {
+    if (!result.unauthorized) $('overview-error').hidden = false
+    return
+  }
+  $('overview-error').hidden = true
+  const status = result.data
+  showApp()
+
+  const proxies = (status.proxies_alive || 0) + '/' + (status.proxies_total || 0)
+  $('foot-proxies').textContent = proxies
+  $('foot-currency').textContent = status.currency || '-'
+
+  $('card-requests').textContent =
+    formatNumber(status.requests_24h || 0) + ' (' + formatNumber(status.rpm || 0) + ' RPM)'
+  $('card-cost').textContent =
+    formatDecimal(status.cost_24h || 0, 2) + ' / ' + formatDecimal(status.saved_cost_24h || 0, 2)
+  const hitRate = Math.round((status.cache_hit_rate || 0) * 100)
+  $('card-cache').textContent = hitRate + '% | ' + formatNumber(Math.round(status.avg_ttft_ms || 0)) + ' ms'
+  $('card-keys').textContent = (status.active_client_keys || 0) + ' / ' + proxies
+
+  const mb = (status.rss_bytes / (1024 * 1024)).toFixed(1) + ' MB'
+  $('foot-rss').textContent = mb
+  $('foot-goroutines').textContent = status.goroutines || 0
+  $('foot-uptime').textContent = formatDuration(status.uptime_seconds)
+  $('foot-version').textContent = status.version || '-'
+}
+
+export async function bootstrap() {
+  const result = await api('/admin/session')
+  if (!result.ok) {
+    showLogin()
+    return
+  }
+  if (result.data.authenticated) {
+    if (result.data.language === 'en' || result.data.language === 'ru') {
+      applyLanguage(result.data.language, { rerender: false })
+    }
+    showApp()
+    refreshStatus()
+    loadQuotas()
+    loadCurrencyPanel()
+    return
+  }
+  showLogin()
+  if (!result.data.login_enabled) {
+    showLoginError('auth.disabled')
+  }
+}
+
+export function showLoginError(key) {
+  loginErrorKey = key
+  $('login-error').textContent = t(key)
+  $('login-error').hidden = false
+}
+
+export function loginErrorKeyFor(status) {
+  if (status === 429) return 'auth.tooMany'
+  if (status === 503) return 'auth.disabled'
+  return 'auth.invalid'
+}
+
+export function showLanguageStatus(key, isError) {
+  languageStatusKey = key
+  languageStatusError = isError
+  const status = $('language-status')
+  status.textContent = t(key)
+  status.hidden = false
+  status.classList.toggle('error', isError)
+  if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
+  setStatusNoticeTimer(setTimeout(() => {
+    status.hidden = true
+  }, 4000))
+}
+
+export async function chooseLanguage(next) {
+  if (next !== 'en' && next !== 'ru') return
+  applyLanguage(next)
+  const result = await api('/admin/settings/ui_language', {
+    method: 'PUT',
+    body: JSON.stringify({ value: next }),
+  })
+  if (!result.ok) {
+    if (!result.unauthorized) showLanguageStatus('settings.languageError', true)
+    return
+  }
+  showLanguageStatus('settings.languageSaved', false)
+}
+
+$('tab-live').addEventListener('click', () => showLogsView('live'))
+$('tab-history').addEventListener('click', () => showLogsView('history'))
+$('quotas-refresh').addEventListener('click', loadQuotas)
+$('currency-save').addEventListener('click', saveCurrency)
+;['live-filter-model', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
+  const node = $(id)
+  if (node) node.addEventListener('input', rerenderLiveRows)
+})
+$('live-pause').addEventListener('click', toggleLivePause)
+document.querySelectorAll('[data-lang]').forEach((button) => {
+  button.addEventListener('click', () => chooseLanguage(button.dataset.lang))
+})
+$('history-filters').addEventListener('submit', (event) => {
+  event.preventDefault()
+  loadHistory()
+})
+$('history-reset').addEventListener('click', () => {
+  setTimeout(loadHistory, 0)
+})
+
+;['providers', 'combos', 'client-keys', 'proxies', 'settings'].forEach((name) => {
+  const input = $(name + '-search')
+  if (input) input.addEventListener('input', () => renderStoredSection(name))
+})
+$('providers-create').addEventListener('click', () => openProviderDrawer(null))
+$('combos-create').addEventListener('click', () => openComboDrawer(null))
+$('client-keys-create').addEventListener('click', () => openClientKeyDrawer(null))
+$('proxies-create').addEventListener('click', () => openProxyPoolDrawer(null))
+$('settings-create').addEventListener('click', () => openSettingDrawer(null))
+$('settings-password').addEventListener('click', openPasswordDrawer)
+
+$('drawer-close').addEventListener('click', closeDrawer)
+$('drawer-scrim').addEventListener('click', closeDrawer)
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    closeDrawer()
+    return
+  }
+  if (event.key !== 'Tab' || $('drawer').hidden) return
+  const focusable = Array.from($('drawer').querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+  if (!focusable.length) return
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+})
+
+$('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault()
+  loginErrorKey = 'auth.invalid'
+  $('login-error').hidden = true
+  let response
+  try {
+    response = await fetch('/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password: $('password').value }),
+    })
+  } catch {
+    showLoginError('auth.requestFailed')
+    return
+  }
+  if (!response.ok) {
+    showLoginError(loginErrorKeyFor(response.status))
+    return
+  }
+  $('password').value = ''
+  refreshStatus()
+  loadQuotas()
+})
+
+$('logout').addEventListener('click', async () => {
+  try {
+    await api('/admin/logout', { method: 'POST' })
+  } finally {
+    showLogin()
+  }
+})
+
+export const loaders = {
+  providers: loadProviders,
+  combos: loadCombos,
+  'client-keys': loadClientKeys,
+  proxies: loadProxies,
+  settings: loadSettings,
+}
+
+document.querySelectorAll('.nav[data-section]').forEach((button) => {
+  button.addEventListener('click', () => {
+    currentSection = button.dataset.section
+    document.querySelectorAll('.nav[data-section]').forEach((other) => other.classList.toggle('active', other === button))
+    document.querySelectorAll('.section').forEach((section) => {
+      section.hidden = section.id !== button.dataset.section
+    })
+    if (button.dataset.section === 'overview') {
+      refreshStatus()
+      loadQuotas()
+    }
+    if (button.dataset.section === 'logs' && !$('history-view').hidden) loadHistory()
+    if (button.dataset.section === 'settings') loadCurrencyPanel()
+    const loader = loaders[button.dataset.section]
+    if (loader) loader()
+  })
+})
+
+export function upgradeNativeSelect(id) {
+  const native = $(id)
+  if (!native || native.tagName !== 'SELECT') return
+  const options = [...native.options].map((option) => ({
+    value: option.value,
+    label: option.dataset.i18n ? t(option.dataset.i18n) : option.textContent,
+  }))
+  const control = makeSelect(options, native.value)
+  control.id = id
+  native.replaceWith(control)
+}
+
+;['filter-limit', 'live-filter-status', 'live-filter-client', 'currency-base'].forEach(upgradeNativeSelect)
+
+window.addEventListener('gorizon:unauthorized', showLogin)
+window.addEventListener('gorizon:refresh-status', () => {
+  refreshStatus()
+})
+
+applyLanguage(lang, { rerender: false })
+bootstrap()

@@ -1,0 +1,318 @@
+import { t } from '../i18n.js'
+import { el } from '../utils.js'
+import { api } from '../api.js'
+import { openDrawer, closeDrawer, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
+import { compatPresets, rotationOptions, poolOptions, modalityOrder, modalityLabels, modalityPaths, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
+
+export const providerPresets = [
+  { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
+  { label: 'OpenAI', name: 'openai', type: 'openai', base: 'https://api.openai.com', auth: 'bearer' },
+  { label: 'Gemini', name: 'gemini', type: 'gemini', base: 'https://generativelanguage.googleapis.com', auth: 'x-goog-api-key' },
+  { label: 'Mistral', name: 'mistral', type: 'mistral', base: 'https://api.mistral.ai', auth: 'bearer', compatPreset: 'mistral' },
+  { label: 'DeepSeek', name: 'deepseek', type: 'deepseek', base: 'https://api.deepseek.com', auth: 'bearer', compatPreset: 'deepseek' },
+  { label: 'OpenRouter', name: 'openrouter', type: 'openrouter', base: 'https://openrouter.ai/api', auth: 'bearer', compatPreset: 'openrouter' },
+  { label: 'OpenCode Go', name: 'opencode-go', type: 'opencode-go', base: 'https://opencode.ai/inference/go', auth: 'bearer', compatPreset: 'opencode-go' },
+  { label: 'Groq', name: 'groq', type: 'groq', base: 'https://api.groq.com/openai', auth: 'bearer' },
+  { label: 'Ollama', name: 'ollama', type: 'ollama', base: 'http://localhost:11434', auth: 'none' },
+  { label: 'Custom', name: 'custom', type: 'custom', base: '', auth: 'bearer' },
+]
+
+export function defaultAuthForType(providerType) {
+  if (providerType === 'anthropic') return 'x-api-key'
+  if (providerType === 'gemini') return 'x-goog-api-key'
+  if (providerType === 'ollama') return 'none'
+  return 'bearer'
+}
+
+export function authOptions() {
+  return [
+    { value: 'bearer', label: t('providers.auth.bearer') },
+    { value: 'x-api-key', label: t('providers.auth.x-api-key') },
+    { value: 'x-goog-api-key', label: t('providers.auth.x-goog-api-key') },
+    { value: 'none', label: t('providers.auth.none') },
+  ]
+}
+
+export function openModelDrawer(provider, model) {
+  const editing = !!model
+  openDrawer(t(editing ? 'providers.editModel' : 'providers.createModel'), (body) => {
+    const form = el('div', 'form-grid')
+    const modelID = makeInput('text', model ? model.ModelID : '')
+    const alias = makeInput('text', model ? model.Alias : '')
+    const selectedModalities = new Set(modelModalities(model))
+    const modalities = el('div', 'modality-grid')
+    for (const name of modalityOrder) {
+      const option = el('label', 'modality-option')
+      const box = el('input')
+      box.type = 'checkbox'
+      box.value = name
+      box.checked = selectedModalities.has(name)
+      option.append(box, modalityIcon(name), el('span', 'modality-option-label', modalityLabel(name)))
+      modalities.append(option)
+    }
+    const inputPrice = makeInput('number', model ? model.InputPrice : '0')
+    const outputPrice = makeInput('number', model ? model.OutputPrice : '0')
+    const currency = makeInput('text', model ? model.Currency : 'USD')
+    const context = makeInput('number', model ? model.ContextLength : '')
+    const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
+
+    const route = (model && model.Upstream) || {}
+    const order = makeInput('text', (route.Order || []).join(', '))
+    const ignore = makeInput('text', (route.Ignore || []).join(', '))
+    const quant = makeInput('text', (route.Quantizations || []).join(', '))
+    const fallbacks = makeSelect([
+      { value: '', label: t('providers.upstreamDefault') },
+      { value: 'true', label: t('providers.upstreamYes') },
+      { value: 'false', label: t('providers.upstreamNo') },
+    ], route.AllowFallbacks === true ? 'true' : route.AllowFallbacks === false ? 'false' : '')
+    const sort = makeSelect([
+      { value: '', label: t('providers.upstreamDefault') },
+      { value: 'price', label: t('providers.upstreamSortPrice') },
+      { value: 'throughput', label: t('providers.upstreamSortThroughput') },
+      { value: 'latency', label: t('providers.upstreamSortLatency') },
+    ], route.Sort || '')
+    const extraBody = makeTextarea(route.ExtraBody ? JSON.stringify(route.ExtraBody) : '', '{"seed": 7}')
+    const extraHeaders = makeTextarea(route.ExtraHeaders ? JSON.stringify(route.ExtraHeaders) : '', '{"X-Title": "gorizon"}')
+    form.append(
+      formField(t('providers.modelId'), modelID),
+      formField(t('providers.modelAlias'), alias),
+      formField(t('providers.modelModality'), modalities, true),
+      formField(t('providers.modelInput'), inputPrice),
+      formField(t('providers.modelOutput'), outputPrice),
+      formField(t('providers.modelCurrency'), currency),
+      formField(t('providers.modelContext'), context),
+      enabled,
+      el('h3', 'form-section-title', t('providers.upstreamTitle')),
+      formField(t('providers.upstreamOrder'), order),
+      formField(t('providers.upstreamIgnore'), ignore),
+      formField(t('providers.upstreamQuant'), quant),
+      formField(t('providers.upstreamFallbacks'), fallbacks),
+      formField(t('providers.upstreamSort'), sort),
+      formField(t('providers.upstreamExtraBody'), extraBody, true),
+      formField(t('providers.upstreamExtraHeaders'), extraHeaders, true),
+      el('p', 'note', t('providers.upstreamHint')),
+    )
+    body.append(form)
+    const actions = el('div', 'form-actions')
+    const cancel = el('button', 'btn', t('common.cancel'))
+    cancel.type = 'button'
+    cancel.addEventListener('click', closeDrawer)
+    const save = el('button', 'btn accent', t('common.save'))
+    save.type = 'button'
+    save.addEventListener('click', async () => {
+      const chosen = modalityOrder.filter((name) => {
+        const box = modalities.querySelector('input[value="' + name + '"]')
+        return box && box.checked
+      })
+      if (!chosen.length) {
+        showDrawerError(t('providers.modalityRequired'))
+        return
+      }
+      const splitList = (value) => value.split(',').map((item) => item.trim()).filter(Boolean)
+      const parseObject = (value) => {
+        const text = value.trim()
+        if (!text) return undefined
+        const parsed = JSON.parse(text)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+        return parsed
+      }
+      let extraBodyValue
+      let extraHeadersValue
+      try {
+        extraBodyValue = parseObject(extraBody.value)
+        extraHeadersValue = parseObject(extraHeaders.value)
+      } catch {
+        showDrawerError(t('providers.upstreamInvalidJson'))
+        return
+      }
+      const upstream = {}
+      const orderValue = splitList(order.value)
+      const ignoreValue = splitList(ignore.value)
+      const quantValue = splitList(quant.value)
+      if (orderValue.length) upstream.order = orderValue
+      if (ignoreValue.length) upstream.ignore = ignoreValue
+      if (quantValue.length) upstream.quantizations = quantValue
+      if (fallbacks.value) upstream.allow_fallbacks = fallbacks.value === 'true'
+      if (sort.value) upstream.sort = sort.value
+      if (extraBodyValue) upstream.extra_body = extraBodyValue
+      if (extraHeadersValue) upstream.extra_headers = extraHeadersValue
+
+      save.disabled = true
+      const payload = {
+        model_id: modelID.value.trim(),
+        alias: alias.value.trim(),
+        modality: chosen[0],
+        modalities: chosen,
+        input_price: Number(inputPrice.value) || 0,
+        output_price: Number(outputPrice.value) || 0,
+        currency: currency.value.trim().toUpperCase() || 'USD',
+        context_length: Number(context.value) || 0,
+        enabled: enabled.input.checked,
+        upstream,
+      }
+      const path = '/admin/providers/' + provider.ID + '/models' + (editing ? '/' + model.ID : '')
+      const result = await api(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+      if (!result.ok) {
+        showApiDrawerError(result)
+        save.disabled = false
+        return
+      }
+      closeDrawer()
+      reloadProviders()
+      showNotice('providers', 'providers.modelSaved', false)
+    })
+    actions.append(save, cancel)
+    body.append(actions)
+  })
+}
+
+export function openProviderDrawer(provider) {
+  const editing = !!provider
+  let createdID = editing ? provider.ID : 0
+  openDrawer(t(editing ? 'providers.editTitle' : 'providers.createTitle'), (body) => {
+    const form = el('div', 'form-grid')
+    const name = makeInput('text', provider ? provider.Name : '')
+    const type = makeInput('text', provider ? provider.Type : 'custom')
+    const base = makeInput('url', provider ? provider.BaseURL : '')
+    const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
+    const compat = makeTextarea(JSON.stringify(provider && provider.Compat ? provider.Compat : {}, null, 2))
+    compat.rows = 8
+    const compatPreset = makeSelect(
+      [{ value: '', label: t('providers.compatNone') }].concat(
+        compatPresets.map((preset) => ({ value: preset.id, label: preset.name }))
+      ),
+      ''
+    )
+    compatPreset.addEventListener('change', () => {
+      const preset = compatPresets.find((item) => item.id === compatPreset.value)
+      if (preset) compat.value = JSON.stringify(preset.config, null, 2)
+    })
+    const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
+    const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
+    const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
+    const enabled = makeCheckbox(t('providers.enabledLabel'), provider ? provider.Enabled : true)
+    const autoSync = makeCheckbox(t('providers.autoSync'), provider ? provider.AutoSyncModels : true)
+    form.append(
+      formField(t('providers.name'), name),
+      formField(t('providers.type'), type),
+      formField(t('providers.baseUrl'), base, true),
+      formField(t('providers.authScheme'), auth),
+      formField(t('providers.compatPreset'), compatPreset),
+      formField(t('providers.compat'), compat, true),
+      formField(t('providers.rotationLabel'), rotation),
+      formField(t('providers.proxyPool'), pool),
+      kill,
+      enabled,
+      autoSync,
+    )
+    body.append(form)
+    body.append(el('p', 'note', t('providers.compatHint')))
+
+    let keys = null
+    if (!editing) {
+      const presets = el('div', 'preset-grid')
+      for (const preset of providerPresets) {
+        presets.append(smallButton(preset.label, () => {
+          name.value = preset.name
+          type.value = preset.type
+          base.value = preset.base
+          auth.value = preset.auth
+          if (preset.compatPreset) {
+            const selected = compatPresets.find((item) => item.id === preset.compatPreset)
+            if (selected) compat.value = JSON.stringify(selected.config, null, 2)
+          }
+        }))
+      }
+      body.append(el('h2', 'note', t('providers.presets')), presets)
+      body.append(el('p', 'note', t('providers.presetHint')))
+      keys = el('textarea')
+      keys.value = ''
+      body.append(formField(t('providers.apiKeys'), keys, true))
+    }
+
+    const actions = el('div', 'form-actions')
+    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
+    save.type = 'button'
+    const cancel = el('button', 'btn', t('common.cancel'))
+    cancel.type = 'button'
+    cancel.addEventListener('click', closeDrawer)
+    const remove = editing ? twoStepButton('providers.deleteProvider', 'providers.deleteConfirm', async () => {
+      const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
+      if (!result.ok) {
+        showApiDrawerError(result)
+        return
+      }
+      closeDrawer()
+      reloadProviders()
+    }, 'danger') : null
+    actions.append(save, cancel)
+    if (remove) actions.append(remove)
+    body.append(actions)
+
+    save.addEventListener('click', async () => {
+      if (kill.input.checked && !Number(pool.value)) {
+        showDrawerError(t('providers.killSwitchNeedsPool'))
+        return
+      }
+      let compatValue = {}
+      if (compat.value.trim()) {
+        try {
+          compatValue = JSON.parse(compat.value)
+        } catch {
+          showDrawerError(t('providers.compatInvalid'))
+          return
+        }
+      }
+      save.disabled = true
+      const payload = {
+        name: name.value.trim(),
+        type: type.value.trim(),
+        base_url: base.value.trim(),
+        auth_scheme: auth.value,
+        compat: compatValue,
+        key_rotation: rotation.value,
+        proxy_pool_id: Number(pool.value) || null,
+        kill_switch: kill.input.checked,
+        enabled: enabled.input.checked,
+        auto_sync_models: autoSync.input.checked,
+      }
+      if (!createdID) {
+        const result = await api('/admin/providers', { method: 'POST', body: JSON.stringify(payload) })
+        if (!result.ok) {
+          showApiDrawerError(result)
+          save.disabled = false
+          return
+        }
+        createdID = result.data.id
+        const lines = keys.value.split('\n').map((line) => line.trim()).filter(Boolean)
+        let failed = 0
+        for (let i = 0; i < lines.length; i++) {
+          const keyResult = await api('/admin/providers/' + createdID + '/keys', {
+            method: 'POST',
+            body: JSON.stringify({ name: 'key ' + (i + 1), api_key: lines[i], weight: 1 }),
+          })
+          if (!keyResult.ok) failed++
+        }
+        reloadProviders()
+        if (failed) {
+          showDrawerError(t('common.failed'))
+          save.disabled = false
+          save.textContent = t('common.save')
+          return
+        }
+        closeDrawer()
+        showNotice('providers', 'providers.providerSaved', false)
+        return
+      }
+      const result = await api('/admin/providers/' + createdID, { method: 'PUT', body: JSON.stringify(payload) })
+      if (!result.ok) {
+        showApiDrawerError(result)
+        save.disabled = false
+        return
+      }
+      closeDrawer()
+      reloadProviders()
+      showNotice('providers', 'providers.providerSaved', false)
+    })
+  })
+}
