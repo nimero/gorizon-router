@@ -10,9 +10,8 @@ import (
 	"gorizon-router/internal/adminauth"
 )
 
-// LoadAdminAuth reads settings["admin_password_hash"] (bcrypt),
-// settings["admin_jwt_secret"], and the persisted session generation. Missing
-// hash or secret disables admin login.
+// LoadAdminAuth reads the bcrypt hash, JWT secret and session generation; a
+// missing hash or secret disables login.
 func LoadAdminAuth(ctx context.Context, conn *sql.DB) (*adminauth.Auth, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT key, value FROM settings

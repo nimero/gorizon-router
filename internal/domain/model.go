@@ -1,8 +1,7 @@
 package domain
 
-// Model is one normalized model: a row of the models table as the hot path
-// sees it. PublicID is the name clients request; ModelID is the upstream
-// identifier that the router translates it into.
+// Model is a row of the models table as the hot path sees it: PublicID is
+// what clients request, ModelID is the upstream identifier.
 type Model struct {
 	ID            int64
 	ProviderID    int64

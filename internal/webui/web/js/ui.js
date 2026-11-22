@@ -86,8 +86,7 @@ export function openDrawer(title, build, onClose, returnFocus) {
   else $('drawer-close').focus()
 }
 
-// requestCloseDrawer guards Esc, the scrim and the close button. A drawer with
-// changed fields closes on the second attempt within a short window.
+// requestCloseDrawer needs a second attempt when the drawer has unsaved edits.
 export function requestCloseDrawer() {
   if ($('drawer').hidden) return
   const dirty = (drawerGuard && drawerGuard()) || (drawerHasForm && drawerFormState() !== drawerBaseline)
@@ -102,8 +101,7 @@ export function requestCloseDrawer() {
   closeDrawer()
 }
 
-// setDrawerGuard adds a non-form reason to keep the drawer open. It replaces
-// the form baseline: guard-only drawers have no fields to compare.
+// setDrawerGuard clears the form baseline: guard-only drawers have no fields.
 export function setDrawerGuard(guard) {
   drawerGuard = guard
   drawerBaseline = ''
@@ -153,8 +151,7 @@ export function keyStatus(status) {
   }
 }
 
-// drawerForm builds the form grid and its Save/Cancel row. Callers append the
-// nodes where they need them.
+// drawerForm returns the nodes; callers decide where to append them.
 export function drawerForm(saveLabelKey) {
   const form = el('div', 'form-grid')
   const actions = el('div', 'form-actions')
@@ -167,7 +164,6 @@ export function drawerForm(saveLabelKey) {
   return { form, actions, save, cancel }
 }
 
-// usageBar renders a progress bar with the shared warn/bad thresholds.
 export function usageBar(used, limit, label) {
   const percent = Math.min(100, Math.max(0, Math.round((Number(used) / Number(limit)) * 100)))
   const bar = el('div', 'bar')
@@ -204,8 +200,7 @@ export function makeTextarea(value, placeholder) {
   return area
 }
 
-// makeSelect wraps a native <select>; the browser owns keyboard handling and
-// popup placement, so no global listeners are needed.
+// makeSelect wraps a native select: the browser owns keyboard and popup behavior.
 export function makeSelect(rawOptions, value) {
   const wrap = el('div', 'tselect-native')
   const select = el('select', 'tselect')
@@ -496,11 +491,8 @@ export function showNoticeMessage(section, message, isError) {
   }
 }
 
-// apiErrorText prefers a translated code, then the server message, then the
-// generic fallback. Store prefixes are stripped so the text stays readable.
-
-// apiErrorText prefers a translated code, then the server message, then the
-// generic fallback. Store prefixes are stripped so the text stays readable.
+// apiErrorText prefers a translated code, then the server message; store
+// prefixes are stripped so the text stays readable.
 export function apiErrorText(result, fallbackKey) {
   if (result && result.timeout) return t('errors.timeout')
   if (result && result.network) return t('errors.network')

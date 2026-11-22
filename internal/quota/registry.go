@@ -157,9 +157,8 @@ func (s *keyState) ensure(now time.Time) {
 	s.counter.advance(s.counter.index(now))
 }
 
-// Registry holds the runtime quota state per provider key. It is safe for
-// concurrent use; configuration comes from Sync, usage from Record, upstream
-// readings from Observe or the poller.
+// Registry holds per-key quota state, safe for concurrent use. Sync
+// configures, Record counts usage, Observe and the poller report upstream data.
 type Registry struct {
 	mu   sync.RWMutex
 	keys map[int64]*keyState
@@ -206,9 +205,8 @@ func (r *Registry) Record(keyID int64, tokens int64) {
 	state.counter.add(now, max(tokens, 0))
 }
 
-// Observe merges the latest upstream reading into the key. Header readings do
-// not erase a balance the poller already fetched. Unknown keys are ignored, so
-// a probe racing a config reload cannot resurrect a removed key.
+// Observe merges a reading without erasing a balance the poller fetched.
+// Unknown keys are ignored, so a probe cannot resurrect a removed key.
 func (r *Registry) Observe(keyID int64, obs Observation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

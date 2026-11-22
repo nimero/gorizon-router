@@ -10,9 +10,8 @@ import (
 	"gorizon-router/internal/domain"
 )
 
-// applyUpstreamPolicy rewrites a JSON request body with a model's aggregator
-// policy: the "provider" object (order, ignore, quantizations, sort) and any
-// extra body fields. A request without a policy passes through byte-identical.
+// applyUpstreamPolicy rewrites a JSON body with a model's aggregator policy.
+// A request without a policy passes through byte-identical.
 func applyUpstreamPolicy(body io.ReadSeeker, shape requestShape, cfg domain.UpstreamConfig) (io.ReadSeeker, requestShape, error) {
 	if cfg.Empty() || shape.Raw == nil {
 		return body, shape, nil

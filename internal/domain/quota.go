@@ -2,9 +2,8 @@ package domain
 
 import "time"
 
-// QuotaRule is a local rolling-window limit for one provider key, used when
-// the upstream does not report exact remaining quota. The zero value means
-// no rule.
+// QuotaRule is a local rolling-window limit for a provider key when the
+// upstream does not report exact remaining quota. The zero value means no rule.
 type QuotaRule struct {
 	Requests int64
 	Tokens   int64

@@ -11,9 +11,8 @@ import (
 //go:embed web
 var assets embed.FS
 
-// Handler serves the embedded files rooted at the web directory. The assets
-// ship inside the binary, so a revalidation on every load keeps a cached CSS or
-// JS file from outliving the build that replaced it.
+// Handler serves the embedded assets. Revalidation on every load keeps a
+// cached CSS or JS file from outliving the build.
 func Handler() http.Handler {
 	root, err := fs.Sub(assets, "web")
 	if err != nil {

@@ -1,8 +1,6 @@
-// Package secretbox encrypts credentials at rest with AES-256-GCM.
-//
-// The key comes from GORIZON_MASTER_KEY: 64 hex characters are decoded to 32
-// bytes; a longer passphrase is hashed with SHA-256. Nothing is ever written
-// to disk, so a missing key is a startup error, not a silent fallback.
+// Package secretbox encrypts credentials with AES-256-GCM. GORIZON_MASTER_KEY is
+// 64 hex bytes or a hashed passphrase; a missing key is a startup error. The key
+// is never written to disk.
 package secretbox
 
 import (
@@ -85,9 +83,8 @@ func (b *Box) Seal(plain string) (string, error) {
 	return Prefix + base64.RawStdEncoding.EncodeToString(sealed), nil
 }
 
-// Open decrypts a stored value. A value without the prefix is returned
-// unchanged so a database written before encryption keeps working until the
-// startup migration rewrites it.
+// Open decrypts a stored value. Plaintext without the prefix passes through
+// until the startup migration rewrites it.
 func (b *Box) Open(stored string) (string, error) {
 	if !IsSealed(stored) {
 		return stored, nil

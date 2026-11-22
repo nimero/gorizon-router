@@ -107,9 +107,8 @@ func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
 	})
 }
 
-// handleAdminLogout ends every admin session and clears the cookie. A valid
-// session is required to advance the epoch, so a cross-site request cannot
-// log the administrator out.
+// handleAdminLogout ends every session and clears the cookie. Only a valid
+// session advances the epoch, so cross-site requests cannot log the admin out.
 func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.adminOriginAllowed(r) {
 		writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")

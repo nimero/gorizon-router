@@ -1,6 +1,5 @@
 // Package clientip resolves the real client address behind trusted reverse
-// proxies. Forwarding headers are honored only when the direct peer is listed
-// in GORIZON_TRUSTED_PROXIES, so a public client cannot spoof its address.
+// proxies. Headers count only from a peer in GORIZON_TRUSTED_PROXIES.
 package clientip
 
 import (
@@ -76,9 +75,8 @@ func (r *Resolver) ClientIP(remoteAddr string, header http.Header) net.IP {
 		return remote
 	}
 
-	// The chain is appended left to right, so the rightmost entry is the hop
-	// nearest to us. Walk back past trusted proxies and stop at the first
-	// address a proxy did not write itself.
+	// Chain entries are appended left to right: walk back past trusted hops
+	// and stop at the first address a proxy did not write.
 	var chain []string
 	for _, value := range header.Values("X-Forwarded-For") {
 		chain = append(chain, strings.Split(value, ",")...)

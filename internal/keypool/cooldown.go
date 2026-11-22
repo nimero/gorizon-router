@@ -22,9 +22,8 @@ var resetHeaders = []string{
 	"anthropic-ratelimit-tokens-reset",
 }
 
-// cooldownFor returns how long a rate-limited key rests. The longest usable
-// hint wins; without one the default applies. No key rests longer than
-// maxCooldown, so one long subscription window cannot park it forever.
+// cooldownFor returns the longest usable hint, at least one second and at most
+// maxCooldown, or the default.
 func cooldownFor(h http.Header, now time.Time) time.Duration {
 	var longest time.Duration
 	for _, name := range resetHeaders {

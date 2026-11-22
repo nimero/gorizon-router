@@ -98,10 +98,8 @@ func UpdateProxyPool(ctx context.Context, conn *sql.DB, id int64, in ProxyPoolIn
 	return affected > 0, nil
 }
 
-// DeleteProxyPool removes a pool. Providers assigned to it fall back to direct
-// because of the ON DELETE SET NULL foreign key, except a kill-switch provider
-// or a provider key with a pinned proxy, which must not silently lose their
-// egress identity.
+// DeleteProxyPool removes a pool. Providers fall back to direct, except a
+// kill-switch provider or a pinned key, which must keep their egress identity.
 func DeleteProxyPool(ctx context.Context, conn *sql.DB, id int64) (bool, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -212,9 +210,8 @@ func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []stri
 	return added, invalid, nil
 }
 
-// UpdateProxy replaces the url and protocol of one proxy inside a pool. With
-// keepPassword, a new URL without a password keeps the stored one, so the admin
-// never has to retype a secret the API only shows as a flag.
+// UpdateProxy replaces one proxy's URL and protocol; keepPassword keeps the
+// stored password when the new URL has none.
 func UpdateProxy(ctx context.Context, conn *sql.DB, poolID, id int64, rawURL string, keepPassword bool) (bool, error) {
 	url, protocol, err := validateProxyURL(rawURL)
 	if err != nil {

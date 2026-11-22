@@ -7,9 +7,8 @@ import (
 	"strings"
 )
 
-// Join appends path to base. When the base ends with the same prefix the path
-// starts with, for example base https://host/v1 and path /v1/chat/completions,
-// the prefix is not repeated.
+// Join appends path to base without repeating a version prefix both share,
+// such as /v1.
 func Join(base, path string) string {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
 	path = "/" + strings.TrimLeft(strings.TrimSpace(path), "/")

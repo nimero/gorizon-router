@@ -17,9 +17,8 @@ const canaryPlaintext = "gorizon-master-key-canary:v1"
 
 var secretBox *secretbox.Box
 
-// SetSecretBox installs the process-wide master key. Production calls it once
-// at startup, before any read or write. Tests that do not exercise encryption
-// leave it nil, and values stay in plaintext.
+// SetSecretBox installs the process-wide master key once at startup. Tests
+// without encryption leave it nil and values stay plaintext.
 func SetSecretBox(box *secretbox.Box) { secretBox = box }
 
 // HasSecretBox reports whether writes are being encrypted.
@@ -107,10 +106,9 @@ func EncryptLegacySecrets(ctx context.Context, conn *sql.DB, box *secretbox.Box)
 	return total, nil
 }
 
-// ScrubPlaintextSecrets removes historical plaintext from the database files
-// after the one-time encryption migration. SQLite keeps old page images in the
-// WAL and in free pages, so a checkpoint plus VACUUM is what actually deletes
-// the previous values.
+// ScrubPlaintextSecrets removes historical plaintext after the encryption
+// migration. SQLite keeps old pages in the WAL and free pages, so checkpoint
+// plus VACUUM deletes them.
 func ScrubPlaintextSecrets(ctx context.Context, conn *sql.DB) error {
 	if _, err := conn.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return fmt.Errorf("store: checkpoint before scrub: %w", err)

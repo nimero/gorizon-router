@@ -1,6 +1,5 @@
-// Package netguard limits outbound dials so a provider URL cannot reach cloud
-// instance metadata. Loopback and private networks stay reachable for local
-// Ollama and vLLM deployments.
+// Package netguard blocks outbound dials to cloud instance metadata while
+// leaving loopback and private networks reachable for local Ollama and vLLM.
 package netguard
 
 import (

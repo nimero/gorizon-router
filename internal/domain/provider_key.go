@@ -16,9 +16,8 @@ type ProviderKey struct {
 	LastUsedAt    time.Time // zero until the key serves its first request
 }
 
-// Available reports whether the key may serve a request at now. A cooldown
-// ends as soon as CooldownUntil passes; exhausted and disabled keys stay
-// unavailable until an admin intervenes.
+// Available reports whether the key may serve at now. A cooldown ends at
+// CooldownUntil; exhausted and disabled keys need an admin.
 func (k ProviderKey) Available(now time.Time) bool {
 	switch k.Status {
 	case KeyActive:

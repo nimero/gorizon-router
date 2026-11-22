@@ -75,9 +75,8 @@ func New(db *sql.DB, ttl time.Duration, now func() time.Time, limits ...Limits) 
 	return &Cache{db: db, ttl: ttl, now: now, maxBytes: budget.MaxBytes, maxRows: budget.MaxRows}
 }
 
-// Hash builds the cache key from the endpoint path and the full normalized
-// body: JSON is canonicalized recursively, so field order and whitespace do
-// not matter, but every field that can affect the response stays in the key.
+// Hash canonicalizes the path and JSON body into the cache key: field order
+// and whitespace do not matter.
 func Hash(path string, body []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -151,9 +150,8 @@ func (c *Cache) StoreAsync(entry Entry) {
 // Wait blocks until the background stores queued so far finish.
 func (c *Cache) Wait() { c.stores.Wait() }
 
-// Store writes or refreshes an entry. The TTL starts now. A body larger than
-// the whole cache budget is not stored, and the oldest rows are evicted until
-// the aggregate budget fits.
+// Store writes or refreshes an entry with a fresh TTL. Bodies above the budget
+// are skipped; the oldest rows are evicted to fit.
 func (c *Cache) Store(ctx context.Context, entry Entry) error {
 	if entry.ClientKeyID <= 0 {
 		return errors.New("responsecache: store: client key id is required")

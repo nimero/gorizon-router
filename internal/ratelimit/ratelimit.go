@@ -15,9 +15,8 @@ const (
 	tpmBuckets = 60
 )
 
-// ring is a fixed window of buckets with a running total. A bucket is reused
-// when its absolute index comes around again, and the total only walks
-// forward, so a request costs O(1) once the ring is warm.
+// ring is a fixed window of buckets with a running total. Reuse is by absolute
+// bucket index, so a warm request costs O(1).
 type ring struct {
 	values      []int64
 	indexes     []int64

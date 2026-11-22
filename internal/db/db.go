@@ -1,6 +1,5 @@
 // Package db owns the SQLite boundary: connection settings, pragmas and
-// migrations. Nothing else in Gorizon opens a database handle or writes raw
-// SQL schema.
+// migrations. Other packages never open handles or write schema.
 package db
 
 import (
@@ -13,16 +12,14 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 )
 
-// Open opens a SQLite database with WAL, a 5 s busy timeout, NORMAL
-// synchronous and foreign keys. The pragmas sit in the DSN, so every pooled
-// connection gets them.
+// Open opens a SQLite database with WAL, a 5 s busy timeout, NORMAL synchronous
+// and foreign keys. The DSN pragmas reach every pooled connection.
 func Open(path string) (*sql.DB, error) {
 	return open(path, "")
 }
 
-// OpenWrite opens the dedicated write pool: one connection, and every
-// transaction starts with BEGIN IMMEDIATE so read-then-write sequences cannot
-// race another writer.
+// OpenWrite opens the single-connection write pool; BEGIN IMMEDIATE keeps
+// read-then-write sequences from racing another writer.
 func OpenWrite(path string) (*sql.DB, error) {
 	handle, err := open(path, "&_txlock=immediate")
 	if err != nil {

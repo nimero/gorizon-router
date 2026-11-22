@@ -89,9 +89,8 @@ func cutTail(value string, n int) string {
 	return value[start:]
 }
 
-// applyWindow drops the oldest non-system messages until the estimated token
-// count fits, always keeping the last KeepLast messages and every system
-// prompt. Tokens are estimated at 4 bytes each until a tokenizer lands.
+// applyWindow keeps the last KeepLast messages plus every system prompt;
+// tokens are estimated at 4 bytes until a tokenizer lands.
 func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionConfig) bool {
 	keepLast := cfg.KeepLast
 	if keepLast <= 0 {

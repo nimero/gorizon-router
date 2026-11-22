@@ -21,9 +21,8 @@ type Result struct {
 	VideoTasksPurged int64 // video_tasks rows older than VideoTaskRetention
 }
 
-// Clean runs one pass at the given instant. Logs fold one day per transaction
-// and are deleted in the same transaction, so a crash replays that day
-// instead of double counting it.
+// Clean folds one day of logs per transaction and deletes that day in the same
+// transaction, so a crash replays it without double counting.
 func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 	cutoff := now.Add(-LogRetention).Unix()
 	var result Result

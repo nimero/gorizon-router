@@ -1,6 +1,5 @@
-// Package keypool rotates one provider's upstream keys and rests the ones the
-// upstream rate-limits or rejects. All runtime key state lives here, not in
-// the cache snapshot, which only carries configuration.
+// Package keypool rotates a provider's upstream keys and rests rate-limited
+// ones. Runtime state lives here, not in the config snapshot.
 package keypool
 
 import (
@@ -101,9 +100,8 @@ func (p *Pool) choose(ready []*slot) *slot {
 	}
 }
 
-// smoothWeighted is the smooth weighted round-robin: each pick adds every
-// key's weight to its score, takes the highest score, then subtracts the
-// total weight from the winner. Equal weights reduce to plain round-robin.
+// smoothWeighted is smooth weighted round-robin: add weights, pick the
+// highest, subtract the total. Equal weights reduce to plain round-robin.
 func smoothWeighted(ready []*slot) *slot {
 	total := 0
 	var best *slot
@@ -118,9 +116,8 @@ func smoothWeighted(ready []*slot) *slot {
 	return best
 }
 
-// Report applies an upstream response to the key that served it. A 429 rests
-// the key for the window the response asks for; 401 and 402 kill it. Any other
-// status says nothing about the key and changes nothing.
+// Report applies an upstream response: 429 rests the key, 401 and 402 kill it,
+// anything else changes nothing.
 func (p *Pool) Report(keyID int64, status int, h http.Header) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -229,9 +226,8 @@ func (p *Pool) Snapshots() []KeySnapshot {
 	return out
 }
 
-// inherit carries runtime state from the previous pool into this one, so a
-// config reload keeps cooldowns, kills and use counts. Config wins when the
-// key was disabled in either place: a disable is an admin action.
+// inherit carries cooldowns, kills and use counts across a config reload. A
+// disabled key stays disabled: that is an admin action.
 func (p *Pool) inherit(prev *Pool) {
 	prev.mu.Lock()
 	defer prev.mu.Unlock()

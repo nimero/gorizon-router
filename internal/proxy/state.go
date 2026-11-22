@@ -1,8 +1,6 @@
 // Package proxy is the network boundary: pools, sticky bindings, kill switch.
-//
-// Kill switch: a route with a pool never falls back to a direct dial. With no
-// healthy proxy the request fails with ErrKillSwitchTriggered before dialing.
-// A dead sticky proxy blocks too, because a changed IP can ban an account.
+// A pooled route never falls back to direct (ErrKillSwitchTriggered), and a dead
+// sticky proxy blocks because a changed IP can ban an account.
 package proxy
 
 import (
@@ -136,9 +134,8 @@ func NewState(configs []Config) *State {
 	return s
 }
 
-// Replace atomically swaps the whole topology. An unchanged proxy keeps the
-// health observed for it; a new or edited address starts unchecked (alive
-// false), so run a health check pass after replacing.
+// Replace atomically swaps the topology. Unchanged proxies keep their health;
+// new or edited addresses start unchecked, so run a health pass after it.
 func (s *State) Replace(configs []Config) {
 	prev := s.idx.Load()
 	idx := &index{pools: make(map[int64]*poolState), byID: make(map[int64]*entry)}

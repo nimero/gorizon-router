@@ -26,9 +26,8 @@ type requestShape struct {
 	Raw         []byte
 }
 
-// readBody makes the request body replayable for retries: small JSON bodies
-// stay in memory under a shared byte budget, large multipart uploads spool to
-// a temp file instead of RAM.
+// readBody makes the body replayable: JSON stays in memory under a shared byte
+// budget, multipart spools to a temp file.
 func readBody(r *http.Request, limiter *bodyLimiter) (io.ReadSeeker, requestShape, func(), error) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		return readMultipart(r)

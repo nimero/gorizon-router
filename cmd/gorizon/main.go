@@ -290,9 +290,8 @@ func run() error {
 	return nil
 }
 
-// startPprof serves Go profiles on a loopback address when
-// GORIZON_PPROF_ADDR is set. Profiles expose memory and goroutine internals,
-// so a non-loopback address is rejected instead of being silently exposed.
+// startPprof serves profiles on a loopback address; a non-loopback address is
+// rejected because profiles expose memory and goroutines.
 func startPprof() (*http.Server, error) {
 	addr := strings.TrimSpace(os.Getenv("GORIZON_PPROF_ADDR"))
 	if addr == "" {
@@ -476,9 +475,8 @@ func envList(key string) []string {
 	return splitList(raw)
 }
 
-// settingList reads a list from settings when the environment does not set it.
-// The value is either a JSON array or a comma-separated string. Changes apply
-// on the next start, like the environment itself.
+// settingList reads a JSON array or comma-separated setting when the
+// environment is empty; changes apply on the next start.
 func settingList(ctx context.Context, conn *sql.DB, key string) []string {
 	raw, err := store.GetSetting(ctx, conn, key)
 	if err != nil || strings.TrimSpace(raw) == "" {

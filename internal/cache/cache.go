@@ -112,9 +112,8 @@ func (c *Cache) ClientKey(keyHash string) (domain.ClientKey, bool) {
 	return key, ok
 }
 
-// ModelsForClient returns the models a client key may call, by the key's
-// sha256 hash. An unknown hash yields no models and ok=false, which the
-// handler reports as an authentication failure.
+// ModelsForClient returns the models a key may call by its SHA-256 hash; an
+// unknown hash yields ok=false, which the handler reports as a 401.
 func (c *Cache) ModelsForClient(keyHash string) ([]domain.Model, bool) {
 	key, ok := c.ClientKey(keyHash)
 	if !ok {

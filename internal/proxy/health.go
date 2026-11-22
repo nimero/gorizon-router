@@ -12,10 +12,8 @@ import (
 // DefaultHealthInterval is the proxy ping cadence.
 const DefaultHealthInterval = 60 * time.Second
 
-// HealthChecker probes each proxy. With a pool health_check_url it sends an
-// HTTP request through the proxy, which also proves the credentials work; a
-// 407 answer counts as down. Without that URL it dials the proxy over TCP and
-// records reachability only.
+// HealthChecker probes each proxy through its health_check_url, which also
+// proves credentials; 407 counts as down. Without a URL it only dials TCP.
 type HealthChecker struct {
 	state   *State
 	timeout time.Duration
