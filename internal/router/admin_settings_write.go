@@ -3,7 +3,6 @@ package router
 import (
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -34,6 +33,10 @@ func (s *Server) handleAdminSettingCreate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_setting", err.Error())
 		return
 	}
+	if sensitiveSetting(payload.Key) && payload.Value == redactedValue {
+		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
+		return
+	}
 	if err := store.CreateSetting(r.Context(), s.db, payload.Key, payload.Value); err != nil {
 		writeError(w, http.StatusBadRequest, "setting_create_failed", err.Error())
 		return
@@ -61,6 +64,10 @@ func (s *Server) handleAdminSettingUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if err := store.ValidateSetting(key, payload.Value); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_setting", err.Error())
+		return
+	}
+	if sensitiveSetting(key) && payload.Value == redactedValue {
+		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
 		return
 	}
 	if err := store.SetSetting(r.Context(), s.db, key, payload.Value); err != nil {
@@ -106,13 +113,24 @@ func (s *Server) handleAdminPasswordChange(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var payload struct {
-		NewPassword string `json:"new_password"`
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
 	}
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	if len(strings.TrimSpace(payload.NewPassword)) < 8 {
-		writeError(w, http.StatusBadRequest, "weak_password", "the new password must be at least 8 characters")
+	ip := s.clientIPString(r)
+	if !s.adminAuth.Reserve(ip) {
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed attempts")
+		return
+	}
+	if !s.adminAuth.CheckPassword(payload.CurrentPassword) {
+		writeError(w, http.StatusUnauthorized, "invalid_password", "the current password is incorrect")
+		return
+	}
+	s.adminAuth.RecordSuccess(ip)
+	if len(payload.NewPassword) < 8 || len(payload.NewPassword) > 72 {
+		writeError(w, http.StatusBadRequest, "weak_password", "the new password must be 8 to 72 bytes")
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(payload.NewPassword), bcrypt.DefaultCost)

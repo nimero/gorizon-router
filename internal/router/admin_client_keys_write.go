@@ -13,28 +13,58 @@ import (
 )
 
 type clientKeyPayload struct {
-	Name          string   `json:"name"`
-	AllowedModels []string `json:"allowed_models"`
-	AllowedIPs    []string `json:"allowed_ips"`
-	RPMLimit      int64    `json:"rpm_limit"`
-	RPDLimit      int64    `json:"rpd_limit"`
-	TPMLimit      int64    `json:"tpm_limit"`
-	BudgetLimit   float64  `json:"budget_limit"`
-	ResetPeriod   string   `json:"reset_period"`
-	CacheEnabled  bool     `json:"cache_enabled"`
-	Active        bool     `json:"active"`
+	Name          string    `json:"name"`
+	AllowedModels []string  `json:"allowed_models"`
+	AllowedIPs    *[]string `json:"allowed_ips"`
+	RPMLimit      int64     `json:"rpm_limit"`
+	RPDLimit      *int64    `json:"rpd_limit"`
+	TPMLimit      int64     `json:"tpm_limit"`
+	BudgetLimit   float64   `json:"budget_limit"`
+	ResetPeriod   string    `json:"reset_period"`
+	CacheEnabled  bool      `json:"cache_enabled"`
+	Active        bool      `json:"active"`
+}
+
+func (p clientKeyPayload) period() (domain.ResetPeriod, error) {
+	if p.ResetPeriod == "" {
+		return domain.ResetNever, nil
+	}
+	return domain.ParseResetPeriod(p.ResetPeriod)
 }
 
 func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
-	period := domain.ResetNever
-	if p.ResetPeriod != "" {
-		parsed, err := domain.ParseResetPeriod(p.ResetPeriod)
-		if err != nil {
-			return store.ClientKeyInput{}, err
-		}
-		period = parsed
+	period, err := p.period()
+	if err != nil {
+		return store.ClientKeyInput{}, err
+	}
+	var allowedIPs []string
+	if p.AllowedIPs != nil {
+		allowedIPs = *p.AllowedIPs
+	}
+	var rpd int64
+	if p.RPDLimit != nil {
+		rpd = *p.RPDLimit
 	}
 	return store.ClientKeyInput{
+		Name:          p.Name,
+		AllowedModels: p.AllowedModels,
+		AllowedIPs:    allowedIPs,
+		RPMLimit:      p.RPMLimit,
+		RPDLimit:      rpd,
+		TPMLimit:      p.TPMLimit,
+		BudgetLimit:   p.BudgetLimit,
+		ResetPeriod:   period,
+		CacheEnabled:  p.CacheEnabled,
+		Active:        p.Active,
+	}, nil
+}
+
+func (p clientKeyPayload) update() (store.ClientKeyUpdate, error) {
+	period, err := p.period()
+	if err != nil {
+		return store.ClientKeyUpdate{}, err
+	}
+	return store.ClientKeyUpdate{
 		Name:          p.Name,
 		AllowedModels: p.AllowedModels,
 		AllowedIPs:    p.AllowedIPs,
@@ -46,6 +76,10 @@ func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
 		CacheEnabled:  p.CacheEnabled,
 		Active:        p.Active,
 	}, nil
+}
+
+type clientKeyActivePayload struct {
+	Active *bool `json:"active"`
 }
 
 func issueClientKey() (raw, hash, prefix string, err error) {
@@ -101,7 +135,7 @@ func (s *Server) handleAdminClientKeyUpdate(w http.ResponseWriter, r *http.Reque
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	input, err := payload.input()
+	input, err := payload.update()
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_client_key", err.Error())
 		return
@@ -109,6 +143,37 @@ func (s *Server) handleAdminClientKeyUpdate(w http.ResponseWriter, r *http.Reque
 	updated, err := store.UpdateClientKey(r.Context(), s.db, id, input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_update_failed", err.Error())
+		return
+	}
+	if !updated {
+		writeError(w, http.StatusNotFound, "client_key_not_found", "client key not found")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAdminClientKeySetActive(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	id, ok := adminID(w, r, "keyID")
+	if !ok {
+		return
+	}
+	var payload clientKeyActivePayload
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	if payload.Active == nil {
+		writeError(w, http.StatusBadRequest, "invalid_client_key", "active is required")
+		return
+	}
+	updated, err := store.SetClientKeyActive(r.Context(), s.db, id, *payload.Active)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "key_update_failed", "could not update the client key")
 		return
 	}
 	if !updated {

@@ -58,17 +58,8 @@ export function clientKeyActions(key) {
 
 export async function toggleClientKey(key) {
   const result = await api('/admin/client-keys/' + key.ID, {
-    method: 'PUT',
-    body: JSON.stringify({
-      name: key.Name,
-      allowed_models: key.AllowedModels || [],
-      rpm_limit: key.RPMLimit,
-      tpm_limit: key.TPMLimit,
-      budget_limit: key.BudgetLimit,
-      reset_period: key.ResetPeriod,
-      cache_enabled: key.CacheEnabled,
-      active: !key.Active,
-    }),
+    method: 'PATCH',
+    body: JSON.stringify({ active: !key.Active }),
   })
   if (!result.ok) {
     showApiNotice('client-keys', result)

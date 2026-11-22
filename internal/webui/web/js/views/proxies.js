@@ -293,7 +293,7 @@ export function openProxyPoolDrawer(pool) {
       if (imported) {
         showNotice('proxies', 'proxies.imported', false, {
           added: imported.added || 0,
-          invalid: (imported.invalid || []).length,
+          invalid: (imported.invalid_lines || []).length,
         })
       } else {
         showNotice('proxies', 'proxies.saved', false)

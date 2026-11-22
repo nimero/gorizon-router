@@ -87,7 +87,7 @@ func TestAdminPasswordChangeRevokesOldSessions(t *testing.T) {
 	}
 
 	req, err := http.NewRequest(http.MethodPut, srv.URL+"/admin/password",
-		strings.NewReader(`{"new_password":"new-strong-pass-1"}`))
+		strings.NewReader(`{"current_password":"hunter2","new_password":"new-strong-pass-1"}`))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}

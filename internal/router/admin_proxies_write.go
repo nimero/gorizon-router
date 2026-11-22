@@ -128,7 +128,7 @@ func (s *Server) handleAdminProxyImport(w http.ResponseWriter, r *http.Request) 
 	if !s.reloadProxiesAfterWrite(w, r, poolID) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "invalid": invalid})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added, "invalid_lines": invalid})
 }
 
 func (s *Server) handleAdminProxyUpdate(w http.ResponseWriter, r *http.Request) {

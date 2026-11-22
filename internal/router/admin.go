@@ -1,7 +1,6 @@
 package router
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,19 +14,34 @@ import (
 	"gorizon-router/internal/store"
 )
 
-// isAdmin reports a valid session cookie or the legacy static bearer token.
+// adminCSP is the content policy for every admin response. Fonts and styles
+// load from the binary, and the SSE stream connects to the same origin.
+const adminCSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+func adminSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/admin") {
+			header := w.Header()
+			header.Set("Content-Security-Policy", adminCSP)
+			header.Set("X-Content-Type-Options", "nosniff")
+			header.Set("Referrer-Policy", "no-referrer")
+			header.Set("X-Frame-Options", "DENY")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isAdmin reports a valid session cookie.
 func (s *Server) isAdmin(r *http.Request) bool {
 	if s.adminAuth != nil {
 		if cookie, err := r.Cookie(adminauth.CookieName); err == nil && s.adminAuth.Verify(cookie.Value) {
 			return true
 		}
 	}
-	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	return s.admin != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.admin)) == 1
+	return false
 }
 
-// requireAdmin accepts a valid session cookie or the legacy static bearer
-// token. Both paths use constant-time comparisons where applicable.
+// requireAdmin accepts a valid session cookie.
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if s.isAdmin(r) {
 		return true
@@ -46,7 +60,7 @@ func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": s.isAdmin(r),
-		"login_enabled": s.adminAuth != nil || s.admin != "",
+		"login_enabled": s.adminAuth != nil,
 		"language":      language,
 	})
 }
@@ -58,7 +72,7 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := s.clientIPString(r)
-	if !s.adminAuth.Allow(ip) {
+	if !s.adminAuth.Reserve(ip) {
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed logins")
 		return
 	}
@@ -72,7 +86,6 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	token, ok := s.adminAuth.Login(payload.Password)
 	if !ok {
-		s.adminAuth.RecordFailure(ip)
 		writeError(w, http.StatusUnauthorized, "invalid_password", "invalid password")
 		return
 	}

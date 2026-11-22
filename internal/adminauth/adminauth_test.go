@@ -1,6 +1,9 @@
 package adminauth_test
 
 import (
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -132,6 +135,57 @@ func TestSuccessClearsFailures(t *testing.T) {
 			t.Fatalf("attempt %d blocked after a successful login", i)
 		}
 		auth.RecordFailure("ip")
+	}
+}
+
+func TestReserveIsAtomicUnderConcurrency(t *testing.T) {
+	auth := newAuth(t, nil)
+	var allowed atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if auth.Reserve("1.2.3.4") {
+				allowed.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := allowed.Load(); got != 5 {
+		t.Errorf("reserved attempts = %d, want 5", got)
+	}
+}
+
+func TestGlobalLoginLimit(t *testing.T) {
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	auth := newAuth(t, clock)
+
+	for i := 0; i < 30; i++ {
+		if !auth.Reserve(fmt.Sprintf("10.0.0.%d", i+1)) {
+			t.Fatalf("attempt %d blocked early", i)
+		}
+	}
+	if auth.Reserve("10.0.1.1") {
+		t.Fatal("the 31st attempt crossed the global limit")
+	}
+	now = now.Add(61 * time.Second)
+	if !auth.Reserve("10.0.1.1") {
+		t.Fatal("a new attempt after the global window was blocked")
+	}
+}
+
+func TestSuccessReleasesTheGlobalSlot(t *testing.T) {
+	auth := newAuth(t, nil)
+	for i := 0; i < 30; i++ {
+		if !auth.Reserve(fmt.Sprintf("10.0.0.%d", i+1)) {
+			t.Fatalf("attempt %d blocked early", i)
+		}
+	}
+	auth.RecordSuccess("10.0.0.30")
+	if !auth.Reserve("10.0.1.1") {
+		t.Fatal("a successful login did not release its global slot")
 	}
 }
 

@@ -120,11 +120,39 @@ func TestBruteForceBlocksTheSixthLogin(t *testing.T) {
 	}
 }
 
-func TestLiveTailRequiresTheAdminToken(t *testing.T) {
+func TestAdminResponsesCarrySecurityHeaders(t *testing.T) {
+	_, srv := adminFixture(t)
+	for _, path := range []string{"/admin/session", "/admin/"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("get %s: %v", path, err)
+		}
+		resp.Body.Close()
+		header := resp.Header
+		if got := header.Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'none'") || !strings.Contains(got, "font-src 'self'") {
+			t.Errorf("%s CSP = %q", path, got)
+		}
+		if header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s nosniff = %q", path, header.Get("X-Content-Type-Options"))
+		}
+		if header.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s referrer = %q", path, header.Get("Referrer-Policy"))
+		}
+		if header.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s frame options = %q", path, header.Get("X-Frame-Options"))
+		}
+	}
+}
+
+func TestLiveTailRequiresAdminSession(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
 	f := newFixture(fixtureOpts{
-		providers:  []domain.Provider{provider(1, "openai", "https://unused")},
-		live:       livetail.NewHub(),
-		adminToken: "secret",
+		providers: []domain.Provider{provider(1, "openai", "https://unused")},
+		live:      livetail.NewHub(),
+		admin:     adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
 	})
 	srv := f.server(t)
 
@@ -141,19 +169,24 @@ func TestLiveTailRequiresTheAdminToken(t *testing.T) {
 func TestLiveTailStreamsRequestEvents(t *testing.T) {
 	var calls atomic.Int64
 	upstream := newCountingUpstream(t, &calls)
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
 	f := newFixture(fixtureOpts{
-		providers:  []domain.Provider{provider(1, "openai", upstream)},
-		models:     []domain.Model{model(1, 1, "chat-model", 1)},
-		keys:       []domain.ProviderKey{key(1, 1, "upstream-key")},
-		live:       livetail.NewHub(),
-		adminToken: "secret",
+		providers: []domain.Provider{provider(1, "openai", upstream)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		live:      livetail.NewHub(),
+		admin:     adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
 	})
 	srv := f.server(t)
+	cookie := loginCookie(t, srv)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/admin/logs/stream", nil)
-	req.Header.Set("Authorization", "Bearer secret")
+	req.AddCookie(cookie)
 	stream, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("stream: %v", err)

@@ -173,6 +173,8 @@ docker compose up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 
+Порт опубликован только на `127.0.0.1`; для внешнего доступа поставьте TLS-терминатор и включите `GORIZON_COOKIE_SECURE=true`.
+
 `GORIZON_VERSION` уходит в сборку как `-X ...version`, поэтому версия видна в `/admin/status` и в админке. Без неё образ собирается с `0.1.0-dev`, а тег остаётся `gorizon-router:latest`; с ней тег становится `gorizon-router:0.1.0`. Сохраните `GORIZON_MASTER_KEY`: без него база не расшифруется.
 
 Данные лежат в named volume `gorizon-data`, а не в `./data`. Volume переживает `docker compose down` и удаляется только вместе с `docker compose down -v`; владельца ему выставляет образ, поэтому на Linux не нужно вручную подбирать права. Контейнер работает от `nonroot`, healthcheck опрашивает `/healthz`, остановка идёт через graceful shutdown с финальным flush и `PRAGMA wal_checkpoint(TRUNCATE)`.

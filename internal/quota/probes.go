@@ -12,6 +12,7 @@ import (
 
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/endpoint"
+	"gorizon-router/internal/netguard"
 	"gorizon-router/internal/proxy"
 )
 
@@ -20,7 +21,7 @@ type Probe interface {
 	Probe(ctx context.Context, provider domain.Provider, key domain.ProviderKey) (Observation, error)
 }
 
-var defaultProbeClient = &http.Client{Timeout: 10 * time.Second}
+var defaultProbeClient = netguard.Client(10 * time.Second)
 
 // OpenRouterProbe reads GET {base}/api/v1/auth/key. Balance is the remaining
 // credit, limit minus usage; an unlimited key reports no balance.

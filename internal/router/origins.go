@@ -103,7 +103,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 			}
 			setCORSHeaders(w, origin, wildcard)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Gorizon-Cache, X-Gorizon-Upstream")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Gorizon-Cache, X-Gorizon-Upstream, x-api-key, anthropic-version, anthropic-beta")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 			w.WriteHeader(http.StatusNoContent)
 			return

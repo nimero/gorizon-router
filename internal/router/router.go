@@ -28,6 +28,7 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/livetail"
+	"gorizon-router/internal/netguard"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
@@ -50,17 +51,8 @@ const (
 // x-api-key or x-goog-api-key would otherwise survive a cross-host redirect.
 func newUpstreamClient(transport http.RoundTripper) *http.Client {
 	return &http.Client{
-		Transport: transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return errors.New("router: stopped after 10 redirects")
-			}
-			origin := via[0].URL
-			if req.URL.Scheme != origin.Scheme || req.URL.Host != origin.Host {
-				return errors.New("router: upstream redirect to another origin blocked")
-			}
-			return nil
-		},
+		Transport:     transport,
+		CheckRedirect: netguard.SameOriginRedirect,
 	}
 }
 
@@ -85,7 +77,6 @@ type Deps struct {
 	Video                 *videotask.Store
 	Routes                *customroute.Registry
 	Live                  *livetail.Hub
-	AdminToken            string
 	Admin                 *adminauth.Auth
 	CookieSecure          bool
 	ClientIP              *clientip.Resolver
@@ -115,7 +106,6 @@ type Server struct {
 	video         *videotask.Store
 	routes        *customroute.Registry
 	live          *livetail.Hub
-	admin         string
 	adminAuth     *adminauth.Auth
 	cookieSecure  bool
 	clientIP      *clientip.Resolver
@@ -169,7 +159,6 @@ func New(d Deps) http.Handler {
 		video:         d.Video,
 		routes:        d.Routes,
 		live:          d.Live,
-		admin:         d.AdminToken,
 		adminAuth:     d.Admin,
 		cookieSecure:  d.CookieSecure,
 		clientIP:      d.ClientIP,
@@ -212,6 +201,7 @@ func New(d Deps) http.Handler {
 	}
 
 	mux := chi.NewRouter()
+	mux.Use(adminSecurityHeaders)
 	mux.Get("/healthz", s.handleHealthz)
 	mux.Get("/v1/models", s.withClientKey(s.handleModels))
 	for _, path := range proxyPaths {
@@ -245,6 +235,7 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
 	mux.Post("/admin/client-keys", s.handleAdminClientKeyCreate)
 	mux.Put("/admin/client-keys/{keyID}", s.handleAdminClientKeyUpdate)
+	mux.Patch("/admin/client-keys/{keyID}", s.handleAdminClientKeySetActive)
 	mux.Post("/admin/client-keys/{keyID}/reissue", s.handleAdminClientKeyReissue)
 	mux.Delete("/admin/client-keys/{keyID}", s.handleAdminClientKeyDelete)
 	mux.Get("/admin/combos", s.handleAdminCombos)

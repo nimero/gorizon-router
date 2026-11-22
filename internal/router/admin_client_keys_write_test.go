@@ -23,6 +23,65 @@ func modelsWithClientKey(t *testing.T, srvURL, rawKey string) *http.Response {
 	return resp
 }
 
+func clientKeyLimits(t *testing.T, srvURL string, cookie *http.Cookie) (rpd int64, ips []string, active bool) {
+	t.Helper()
+	_, body := adminJSONRequest(t, srvURL, http.MethodGet, "/admin/client-keys", "", cookie)
+	var payload struct {
+		Data []struct {
+			Name       string   `json:"Name"`
+			RPDLimit   int64    `json:"RPDLimit"`
+			AllowedIPs []string `json:"AllowedIPs"`
+			Active     bool     `json:"Active"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatalf("decode client keys: %v", err)
+	}
+	for _, key := range payload.Data {
+		if key.Name == "keep-limits" {
+			return key.RPDLimit, key.AllowedIPs, key.Active
+		}
+	}
+	t.Fatalf("keep-limits not found in %s", body)
+	return 0, nil, false
+}
+
+func TestAdminClientKeyToggleKeepsLimitsAndAllowlist(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/client-keys", `{
+		"name":"keep-limits","rpd_limit":7,"allowed_ips":["203.0.113.0/24"],"active":true
+	}`, cookie)
+	if status != http.StatusCreated {
+		t.Fatalf("issue = %d %s", status, body)
+	}
+	var issued struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &issued); err != nil {
+		t.Fatalf("decode issued: %v", err)
+	}
+	path := "/admin/client-keys/" + strconv.FormatInt(issued.ID, 10)
+
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPatch, path, `{"active":false}`, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("toggle = %d %s", status, body)
+	}
+	rpd, ips, active := clientKeyLimits(t, srv.URL, cookie)
+	if rpd != 7 || len(ips) != 1 || ips[0] != "203.0.113.0/24" || active {
+		t.Fatalf("after toggle rpd=%d ips=%v active=%v", rpd, ips, active)
+	}
+
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, path, `{"name":"keep-limits","active":true}`, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("partial update = %d %s", status, body)
+	}
+	rpd, ips, active = clientKeyLimits(t, srv.URL, cookie)
+	if rpd != 7 || len(ips) != 1 || ips[0] != "203.0.113.0/24" || !active {
+		t.Fatalf("after partial update rpd=%d ips=%v active=%v", rpd, ips, active)
+	}
+}
+
 func TestAdminClientKeyIssueUpdateAndRevoke(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)

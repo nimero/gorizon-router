@@ -135,7 +135,7 @@ func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response) (int6
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return 0, 0, ""
 	}
-	copyHeaders(w.Header(), resp.Header)
+	copyResponseHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
 	prompt, completion := usageTokens(body)

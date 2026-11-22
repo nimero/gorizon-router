@@ -42,6 +42,19 @@ func TestTrustedProxyTakesTheRightmostUntrustedHop(t *testing.T) {
 	}
 }
 
+func TestSpoofedLeftmostHopIsIgnored(t *testing.T) {
+	resolver, err := clientip.New("127.0.0.1/32")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ip := resolver.ClientIP("127.0.0.1:54321", header(map[string]string{
+		"X-Forwarded-For": "6.6.6.6, 203.0.113.9",
+	}))
+	if ip.String() != "203.0.113.9" {
+		t.Errorf("ip = %v, want the hop the proxy appended", ip)
+	}
+}
+
 func TestAllTrustedHopsFallBackToThePeer(t *testing.T) {
 	resolver, err := clientip.New("127.0.0.1/32,10.0.0.0/8")
 	if err != nil {

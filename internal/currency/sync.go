@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"gorizon-router/internal/netguard"
 )
 
 // DefaultSyncInterval is the daily refresh cadence from the specification.
@@ -26,7 +28,7 @@ type Syncer struct {
 // {"base":"USD","rates":{"EUR":1.1}}.
 func NewSyncer(client *http.Client, url string, interval time.Duration, apply func(context.Context, *Converter) error) *Syncer {
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = netguard.Client(10 * time.Second)
 	}
 	if interval <= 0 {
 		interval = DefaultSyncInterval

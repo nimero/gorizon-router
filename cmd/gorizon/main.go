@@ -33,6 +33,7 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/livetail"
+	"gorizon-router/internal/netguard"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
@@ -209,7 +210,7 @@ func run() error {
 	start(retention.NewWorker(conn, time.Hour).Run)
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 
-	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second}
+	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second, CheckRedirect: netguard.SameOriginRedirect}
 	probes := map[string]quota.Probe{
 		"openrouter": quota.OpenRouterProbe{Client: probeClient},
 		"deepseek":   quota.DeepSeekProbe{Client: probeClient},
@@ -221,7 +222,7 @@ func run() error {
 		})
 	})
 	if syncURL := currencySyncURL(signalCtx, conn); syncURL != "" {
-		syncer := currency.NewSyncer(&http.Client{Timeout: 10 * time.Second}, syncURL, 0, func(ctx context.Context, converter *currency.Converter) error {
+		syncer := currency.NewSyncer(netguard.Client(10*time.Second), syncURL, 0, func(ctx context.Context, converter *currency.Converter) error {
 			return store.SaveCurrency(ctx, conn, converter)
 		})
 		start(syncer.Run)
@@ -372,7 +373,14 @@ func bootstrapAdmin(ctx context.Context, conn *sql.DB) error {
 		if _, err := rand.Read(buf); err != nil {
 			return fmt.Errorf("generate admin jwt secret: %w", err)
 		}
-		if err := store.SetSetting(ctx, conn, "admin_jwt_secret", base64.RawURLEncoding.EncodeToString(buf)); err != nil {
+		secret = base64.RawURLEncoding.EncodeToString(buf)
+	}
+	if !secretbox.IsSealed(secret) {
+		sealed, err := store.SealAdminJWTSecret(secret)
+		if err != nil {
+			return fmt.Errorf("encrypt admin jwt secret: %w", err)
+		}
+		if err := store.SetSetting(ctx, conn, "admin_jwt_secret", sealed); err != nil {
 			return err
 		}
 	}

@@ -171,8 +171,9 @@ func AddProxy(ctx context.Context, conn *sql.DB, poolID int64, rawURL string) (i
 	return result.LastInsertId()
 }
 
-// ImportProxies inserts every valid line and reports the invalid ones.
-func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []string) (int, []string, error) {
+// ImportProxies inserts every valid line and reports the 1-based numbers of
+// the invalid ones without echoing their credentials.
+func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []string) (int, []int, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, fmt.Errorf("store: import proxies: %w", err)
@@ -185,15 +186,15 @@ func ImportProxies(ctx context.Context, conn *sql.DB, poolID int64, lines []stri
 	defer stmt.Close()
 
 	added := 0
-	var invalid []string
-	for _, line := range lines {
+	var invalid []int
+	for i, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 		url, protocol, err := validateProxyURL(line)
 		if err != nil {
-			invalid = append(invalid, line)
+			invalid = append(invalid, i+1)
 			continue
 		}
 		secret, err := sealSecret(url)

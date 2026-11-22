@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"gorizon-router/internal/db"
+	"gorizon-router/internal/secretbox"
 	"gorizon-router/internal/store"
 )
 
@@ -46,6 +48,53 @@ func TestBootstrapAdminInitializesOnlyOnce(t *testing.T) {
 	}
 	if _, ok := auth2.Login("second-password"); ok {
 		t.Fatal("bootstrap accepted the environment password over the stored one")
+	}
+}
+
+func TestBootstrapAdminEncryptsJWTSecret(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "secret.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	ctx := context.Background()
+	if err := db.Migrate(ctx, conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	box, err := secretbox.New(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatalf("secretbox: %v", err)
+	}
+	store.SetSecretBox(box)
+	t.Cleanup(func() { store.SetSecretBox(nil) })
+	t.Setenv("GORIZON_ADMIN_PASSWORD", "first-password")
+	if err := bootstrapAdmin(ctx, conn); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+
+	var stored string
+	if err := conn.QueryRow(`SELECT value FROM settings WHERE key = 'admin_jwt_secret'`).Scan(&stored); err != nil {
+		t.Fatalf("read secret: %v", err)
+	}
+	if !secretbox.IsSealed(stored) {
+		t.Fatalf("admin_jwt_secret = %q, want ciphertext", stored)
+	}
+
+	if err := store.SetSetting(ctx, conn, "admin_jwt_secret", "legacy-plain-signing-key"); err != nil {
+		t.Fatalf("write legacy secret: %v", err)
+	}
+	if err := bootstrapAdmin(ctx, conn); err != nil {
+		t.Fatalf("second bootstrap: %v", err)
+	}
+	if err := conn.QueryRow(`SELECT value FROM settings WHERE key = 'admin_jwt_secret'`).Scan(&stored); err != nil {
+		t.Fatalf("read secret: %v", err)
+	}
+	if !secretbox.IsSealed(stored) || strings.Contains(stored, "legacy-plain-signing-key") {
+		t.Fatalf("legacy secret = %q, want ciphertext", stored)
+	}
+	plain, err := store.OpenAdminJWTSecret(stored)
+	if err != nil || plain != "legacy-plain-signing-key" {
+		t.Fatalf("opened secret = %q, %v", plain, err)
 	}
 }
 

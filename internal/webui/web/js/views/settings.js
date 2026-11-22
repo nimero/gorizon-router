@@ -50,12 +50,14 @@ export function settingsActions(setting) {
 
 export function openSettingDrawer(setting) {
   const editing = !!setting
+  const masked = editing && setting.Value === '[redacted]'
   openDrawer(t(editing ? 'settings.editTitle' : 'settings.createTitle'), (body) => {
     const form = el('div', 'form-grid')
     const key = makeInput('text', setting ? setting.Key : '')
     key.disabled = editing
     const value = el('textarea')
-    value.value = setting ? setting.Value : ''
+    value.value = setting && !masked ? setting.Value : ''
+    if (masked) value.placeholder = t('settings.redactedPlaceholder')
     form.append(formField(t('settings.key'), key, true), formField(t('settings.value'), value, true))
     body.append(form)
     const actions = el('div', 'form-actions')
@@ -67,6 +69,10 @@ export function openSettingDrawer(setting) {
     actions.append(save, cancel)
     body.append(actions)
     save.addEventListener('click', async () => {
+      if (masked && value.value === '') {
+        closeDrawer()
+        return
+      }
       save.disabled = true
       const path = editing ? '/admin/settings/' + encodeURIComponent(setting.Key) : '/admin/settings'
       const payload = editing ? { value: value.value } : { key: key.value.trim(), value: value.value }
@@ -86,9 +92,11 @@ export function openSettingDrawer(setting) {
 export function openPasswordDrawer() {
   openDrawer(t('settings.passwordTitle'), (body) => {
     const form = el('div', 'form-grid')
+    const current = makeInput('password', '')
     const password = makeInput('password', '')
     const confirm = makeInput('password', '')
     form.append(
+      formField(t('settings.currentPassword'), current, true),
       formField(t('settings.newPassword'), password, true),
       formField(t('settings.confirmPassword'), confirm, true),
     )
@@ -113,7 +121,7 @@ export function openPasswordDrawer() {
       save.disabled = true
       const result = await api('/admin/password', {
         method: 'PUT',
-        body: JSON.stringify({ new_password: password.value }),
+        body: JSON.stringify({ current_password: current.value, new_password: password.value }),
       })
       if (!result.ok) {
         showApiDrawerError(result)

@@ -26,12 +26,27 @@ type ClientKeyInput struct {
 	Active        bool
 }
 
-func (in ClientKeyInput) allowedJSON() (any, error) {
-	if len(in.AllowedModels) == 0 {
+// ClientKeyUpdate carries an edit of an existing key. A nil AllowedIPs or
+// RPDLimit keeps the stored value, so a partial request cannot widen access.
+type ClientKeyUpdate struct {
+	Name          string
+	AllowedModels []string
+	AllowedIPs    *[]string
+	RPMLimit      int64
+	RPDLimit      *int64
+	TPMLimit      int64
+	BudgetLimit   float64
+	ResetPeriod   domain.ResetPeriod
+	CacheEnabled  bool
+	Active        bool
+}
+
+func allowedModelsJSON(models []string) (any, error) {
+	if len(models) == 0 {
 		return nil, nil
 	}
-	cleaned := make([]string, 0, len(in.AllowedModels))
-	for _, model := range in.AllowedModels {
+	cleaned := make([]string, 0, len(models))
+	for _, model := range models {
 		if model = strings.TrimSpace(model); model != "" {
 			cleaned = append(cleaned, model)
 		}
@@ -46,9 +61,9 @@ func (in ClientKeyInput) allowedJSON() (any, error) {
 	return string(raw), nil
 }
 
-func (in ClientKeyInput) ipsJSON() (any, error) {
-	cleaned := make([]string, 0, len(in.AllowedIPs))
-	for _, raw := range in.AllowedIPs {
+func allowedIPsJSON(list []string) (any, error) {
+	cleaned := make([]string, 0, len(list))
+	for _, raw := range list {
 		if value := strings.TrimSpace(raw); value != "" {
 			cleaned = append(cleaned, value)
 		}
@@ -88,11 +103,11 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 	if err := validateClientKeyInput(in, true); err != nil {
 		return 0, fmt.Errorf("store: create client key: %w", err)
 	}
-	allowed, err := in.allowedJSON()
+	allowed, err := allowedModelsJSON(in.AllowedModels)
 	if err != nil {
 		return 0, err
 	}
-	allowedIPs, err := in.ipsJSON()
+	allowedIPs, err := allowedIPsJSON(in.AllowedIPs)
 	if err != nil {
 		return 0, err
 	}
@@ -111,25 +126,44 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 	return result.LastInsertId()
 }
 
-func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyInput) (bool, error) {
-	if err := validateClientKeyInput(in, false); err != nil {
+// UpdateClientKey edits an existing key. Nil AllowedIPs and RPDLimit keep the
+// stored values, so a caller that omits them cannot widen the key.
+func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUpdate) (bool, error) {
+	if strings.TrimSpace(in.Name) == "" {
+		return false, fmt.Errorf("store: update client key: name is required")
+	}
+	if in.RPMLimit < 0 || in.TPMLimit < 0 || in.BudgetLimit < 0 {
+		return false, fmt.Errorf("store: update client key: limits must not be negative")
+	}
+	if in.RPDLimit != nil && *in.RPDLimit < 0 {
+		return false, fmt.Errorf("store: update client key: limits must not be negative")
+	}
+	if _, err := domain.ParseResetPeriod(string(in.ResetPeriod)); err != nil {
 		return false, fmt.Errorf("store: update client key: %w", err)
 	}
-	allowed, err := in.allowedJSON()
+	allowed, err := allowedModelsJSON(in.AllowedModels)
 	if err != nil {
 		return false, err
 	}
-	allowedIPs, err := in.ipsJSON()
-	if err != nil {
-		return false, err
+	var allowedIPs any
+	if in.AllowedIPs != nil {
+		allowedIPs, err = allowedIPsJSON(*in.AllowedIPs)
+		if err != nil {
+			return false, err
+		}
+	}
+	var rpd any
+	if in.RPDLimit != nil {
+		rpd = *in.RPDLimit
 	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE client_keys SET
-			name = ?, allowed_models_json = ?, allowed_ips_json = ?,
-			rpm_limit = ?, rpd_limit = ?, tpm_limit = ?,
+			name = ?, allowed_models_json = ?,
+			allowed_ips_json = COALESCE(?, allowed_ips_json),
+			rpm_limit = ?, rpd_limit = COALESCE(?, rpd_limit), tpm_limit = ?,
 			budget_limit = ?, reset_period = ?, cache_enabled = ?, is_active = ?
 		WHERE id = ?
-	`, in.Name, allowed, allowedIPs, in.RPMLimit, in.RPDLimit, in.TPMLimit,
+	`, in.Name, allowed, allowedIPs, in.RPMLimit, rpd, in.TPMLimit,
 		in.BudgetLimit, string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update client key: %w", err)
@@ -137,6 +171,22 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyIn
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("store: update client key rows: %w", err)
+	}
+	return affected > 0, nil
+}
+
+// SetClientKeyActive flips only the active flag. Limits, the IP allowlist and
+// the secret stay untouched.
+func SetClientKeyActive(ctx context.Context, conn *sql.DB, id int64, active bool) (bool, error) {
+	result, err := conn.ExecContext(ctx, `
+		UPDATE client_keys SET is_active = ? WHERE id = ?
+	`, boolInt(active), id)
+	if err != nil {
+		return false, fmt.Errorf("store: set client key active: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: set client key active rows: %w", err)
 	}
 	return affected > 0, nil
 }

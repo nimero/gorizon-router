@@ -201,7 +201,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	if shape.Size > 0 {
 		req.ContentLength = shape.Size
 	}
-	copyHeaders(req.Header, r.Header)
+	copyRequestHeaders(req.Header, r.Header)
 	applyProviderHeaders(req.Header, provider.Compat)
 	for name, value := range model.Upstream.ExtraHeaders {
 		req.Header.Set(name, value)
@@ -288,7 +288,7 @@ func readFirstByte(body io.Reader, timeout time.Duration) ([]byte, error) {
 }
 
 func writeResponse(w http.ResponseWriter, resp *http.Response, first []byte) error {
-	copyHeaders(w.Header(), resp.Header)
+	copyResponseHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 
 	flusher, _ := w.(http.Flusher)
@@ -343,15 +343,77 @@ var hopHeaders = map[string]bool{
 	"Set-Cookie": true,
 }
 
-func copyHeaders(dst, src http.Header) {
+// clientHeaders carry provenance or browser context that the router owns. A
+// client must not tell a provider its address, origin, or fetch metadata.
+var clientHeaders = map[string]bool{
+	"Forwarded":      true,
+	"X-Real-Ip":      true,
+	"True-Client-Ip": true,
+	"Via":            true,
+	"Origin":         true,
+	"Referer":        true,
+}
+
+var clientHeaderPrefixes = []string{"X-Forwarded-", "Cf-", "Sec-Fetch-", "Sec-Ch-"}
+
+// responseHeaders would duplicate the router's own CORS or transport policy.
+var responseHeaders = map[string]bool{
+	"Alt-Svc":                   true,
+	"Strict-Transport-Security": true,
+}
+
+func copyRequestHeaders(dst, src http.Header) {
+	drop := connectionTokens(src)
 	for name, values := range src {
-		if hopHeaders[http.CanonicalHeaderKey(name)] {
+		canonical := http.CanonicalHeaderKey(name)
+		if hopHeaders[canonical] || clientHeaders[canonical] || drop[canonical] {
 			continue
 		}
-		for _, v := range values {
-			dst.Add(name, v)
+		if hasPrefix(canonical, clientHeaderPrefixes) {
+			continue
+		}
+		for _, value := range values {
+			dst.Add(name, value)
 		}
 	}
+}
+
+func copyResponseHeaders(dst, src http.Header) {
+	drop := connectionTokens(src)
+	for name, values := range src {
+		canonical := http.CanonicalHeaderKey(name)
+		if hopHeaders[canonical] || responseHeaders[canonical] || drop[canonical] {
+			continue
+		}
+		if strings.HasPrefix(canonical, "Access-Control-") {
+			continue
+		}
+		for _, value := range values {
+			dst.Add(name, value)
+		}
+	}
+}
+
+func hasPrefix(value string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(value, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// connectionTokens lists the headers a hop declared connection-scoped.
+func connectionTokens(header http.Header) map[string]bool {
+	tokens := map[string]bool{}
+	for _, value := range header.Values("Connection") {
+		for _, token := range strings.Split(value, ",") {
+			if token = strings.TrimSpace(token); token != "" {
+				tokens[http.CanonicalHeaderKey(token)] = true
+			}
+		}
+	}
+	return tokens
 }
 
 func closeBody(body io.ReadCloser) {

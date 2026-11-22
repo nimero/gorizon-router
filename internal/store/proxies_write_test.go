@@ -39,7 +39,7 @@ func TestProxyPoolCRUDImportAndPingData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportProxies: %v", err)
 	}
-	if added != 2 || len(invalid) != 1 {
+	if added != 2 || len(invalid) != 1 || invalid[0] != 2 {
 		t.Errorf("import = %d added, %v invalid", added, invalid)
 	}
 

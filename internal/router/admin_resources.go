@@ -139,11 +139,13 @@ func (s *Server) handleAdminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range settings {
 		if sensitiveSetting(settings[i].Key) {
-			settings[i].Value = "[redacted]"
+			settings[i].Value = redactedValue
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": settings})
 }
+
+const redactedValue = "[redacted]"
 
 func sensitiveSetting(key string) bool {
 	lower := strings.ToLower(key)

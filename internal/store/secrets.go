@@ -42,6 +42,13 @@ func openSecret(stored string) (string, error) {
 	return secretBox.Open(stored)
 }
 
+// SealAdminJWTSecret encrypts the admin token signing key for storage.
+func SealAdminJWTSecret(plain string) (string, error) { return sealSecret(plain) }
+
+// OpenAdminJWTSecret decrypts the admin token signing key. A legacy plaintext
+// value is returned unchanged until the next bootstrap rewrites it.
+func OpenAdminJWTSecret(stored string) (string, error) { return openSecret(stored) }
+
 // EnsureMasterKeyCanary creates the canary on a fresh database and verifies it
 // on every later start, so a wrong key fails before any row is rewritten.
 func EnsureMasterKeyCanary(ctx context.Context, conn *sql.DB, box *secretbox.Box) error {

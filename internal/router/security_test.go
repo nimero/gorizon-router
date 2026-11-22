@@ -8,9 +8,14 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"gorizon-router/internal/adminauth"
 	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/store"
@@ -72,6 +77,91 @@ func TestClientKeyIPACLBlocksForeignAddress(t *testing.T) {
 	}
 }
 
+func TestUpstreamRequestAndClientResponseDropLeakyHeaders(t *testing.T) {
+	var mu sync.Mutex
+	var seen http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = r.Header.Clone()
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Access-Control-Allow-Origin", "https://upstream.example")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Set("Alt-Svc", `h3=":443"`)
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		w.Header().Set("Connection", "X-Upstream-Hop")
+		w.Header().Set("X-Upstream-Hop", "drop")
+		w.Header().Set("X-Upstream", "keep")
+		w.Write([]byte(`{"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
+	}))
+	defer upstream.Close()
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		models:    []domain.Model{model(1, 1, "mock-chat", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream")},
+	})
+	srv := f.server(t)
+
+	req, _ := newAuthedRequest("POST", srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"mock-chat","messages":[]}`))
+	leaky := map[string]string{
+		"X-Forwarded-For":  "1.2.3.4",
+		"Forwarded":        "for=1.2.3.4",
+		"X-Real-IP":        "1.2.3.4",
+		"CF-Connecting-IP": "1.2.3.4",
+		"True-Client-IP":   "1.2.3.4",
+		"Via":              "1.1 evil.example",
+		"Origin":           "https://evil.example",
+		"Referer":          "https://evil.example/steal",
+		"Sec-Fetch-Site":   "cross-site",
+		"Sec-Ch-Ua":        "chromium",
+	}
+	for name, value := range leaky {
+		req.Header.Set(name, value)
+	}
+	req.Header.Set("Connection", "X-Hop")
+	req.Header.Set("X-Hop", "drop")
+	req.Header.Set("X-Keep-Me", "yes")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+
+	mu.Lock()
+	upstreamHeaders := seen
+	mu.Unlock()
+	for name := range leaky {
+		if value := upstreamHeaders.Get(name); value != "" {
+			t.Errorf("upstream received %s: %q", name, value)
+		}
+	}
+	if upstreamHeaders.Get("X-Hop") != "" {
+		t.Error("a Connection-listed header reached the upstream")
+	}
+	if upstreamHeaders.Get("X-Keep-Me") != "yes" {
+		t.Error("an ordinary client header was dropped")
+	}
+
+	if values := resp.Header.Values("Access-Control-Allow-Origin"); len(values) != 1 {
+		t.Errorf("Access-Control-Allow-Origin = %v, want exactly one value", values)
+	}
+	if resp.Header.Get("Alt-Svc") != "" || resp.Header.Get("Strict-Transport-Security") != "" {
+		t.Error("transport policy headers leaked from the upstream")
+	}
+	if resp.Header.Get("X-Upstream-Hop") != "" {
+		t.Error("a Connection-listed upstream header reached the client")
+	}
+	if resp.Header.Get("X-Upstream") != "keep" {
+		t.Error("an ordinary upstream header was dropped")
+	}
+}
+
 func TestCORSPreflightDefaultsToWildcard(t *testing.T) {
 	f := newFixture(fixtureOpts{})
 	srv := f.server(t)
@@ -117,19 +207,24 @@ func TestCORSAllowListRejectsUnknownOrigin(t *testing.T) {
 
 func TestTrustedOriginAllowsAdminMutation(t *testing.T) {
 	_, conn := startLogs(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
 	f := newFixture(fixtureOpts{
-		adminToken:     "admin-secret",
+		admin:          adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
 		trustedOrigins: []string{"https://ops.example"},
 		db:             conn,
 	})
 	srv := f.server(t)
+	cookie := loginCookie(t, srv)
 
 	post := func(origin string) int {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/admin/settings",
 			strings.NewReader(`{"key":"audit_origin","value":"1"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", origin)
-		req.Header.Set("Authorization", "Bearer admin-secret")
+		req.AddCookie(cookie)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("admin request: %v", err)

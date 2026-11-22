@@ -61,7 +61,6 @@ type fixtureOpts struct {
 	video           *videotask.Store
 	routes          *customroute.Registry
 	live            *livetail.Hub
-	adminToken      string
 	admin           *adminauth.Auth
 	cookieSecure    bool
 	customBody      int64
@@ -124,7 +123,6 @@ func newFixture(o fixtureOpts) *fixture {
 			Video:                 o.video,
 			Routes:                o.routes,
 			Live:                  o.live,
-			AdminToken:            o.adminToken,
 			Admin:                 o.admin,
 			CookieSecure:          o.cookieSecure,
 			ClientIP:              o.clientIP,

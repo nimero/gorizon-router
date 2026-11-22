@@ -16,7 +16,8 @@ func TestClientKeyCRUD(t *testing.T) {
 	id, err := store.CreateClientKey(ctx, conn, store.ClientKeyInput{
 		Name: "app", KeyHash: "hash-1", KeyPrefix: "sk-grzn-app",
 		AllowedModels: []string{"gpt-4o", "smart-chat"},
-		RPMLimit:      60, TPMLimit: 100000, BudgetLimit: 25,
+		AllowedIPs:    []string{"10.0.0.0/8"},
+		RPMLimit:      60, RPDLimit: 1000, TPMLimit: 100000, BudgetLimit: 25,
 		ResetPeriod: domain.ResetMonthly, CacheEnabled: true, Active: true,
 	})
 	if err != nil {
@@ -38,18 +39,23 @@ func TestClientKeyCRUD(t *testing.T) {
 		t.Errorf("allowed = %v", allowed)
 	}
 
-	updated, err := store.UpdateClientKey(ctx, conn, id, store.ClientKeyInput{
+	updated, err := store.UpdateClientKey(ctx, conn, id, store.ClientKeyUpdate{
 		Name: "app-renamed", RPMLimit: 120, ResetPeriod: domain.ResetNever,
 		CacheEnabled: false, Active: false,
 	})
 	if err != nil || !updated {
 		t.Fatalf("UpdateClientKey = %v, %v", updated, err)
 	}
+	var rpd int64
+	var allowedIPs sql.NullString
 	if err := conn.QueryRow(`
-		SELECT name, key_hash, allowed_models_json, rpm_limit, reset_period, cache_enabled, is_active
+		SELECT name, key_hash, allowed_models_json, rpm_limit, rpd_limit, allowed_ips_json, reset_period, cache_enabled, is_active
 		FROM client_keys WHERE id = ?
-	`, id).Scan(&name, &hash, &allowed, new(int64), &reset, &cache, &active); err != nil {
+	`, id).Scan(&name, &hash, &allowed, new(int64), &rpd, &allowedIPs, &reset, &cache, &active); err != nil {
 		t.Fatalf("read updated client key: %v", err)
+	}
+	if rpd != 1000 || !allowedIPs.Valid || allowedIPs.String != `["10.0.0.0/8"]` {
+		t.Errorf("partial update wiped limits: rpd=%d ips=%v", rpd, allowedIPs)
 	}
 	if name != "app-renamed" || hash != "hash-1" || allowed.Valid || reset != "never" || cache != 0 || active != 0 {
 		t.Errorf("updated key = %s %s %v %s %d %d", name, hash, allowed, reset, cache, active)

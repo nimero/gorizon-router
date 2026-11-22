@@ -73,10 +73,10 @@ func TestAdminProxyPoolCRUDImportAndPing(t *testing.T) {
 		t.Fatalf("import = %d %s", status, body)
 	}
 	var imported struct {
-		Added   int      `json:"added"`
-		Invalid []string `json:"invalid"`
+		Added   int   `json:"added"`
+		Invalid []int `json:"invalid_lines"`
 	}
-	if err := json.Unmarshal([]byte(body), &imported); err != nil || imported.Added != 2 || len(imported.Invalid) != 1 {
+	if err := json.Unmarshal([]byte(body), &imported); err != nil || imported.Added != 2 || len(imported.Invalid) != 1 || imported.Invalid[0] != 3 {
 		t.Errorf("import = %+v, %v, body %s", imported, err, body)
 	}
 

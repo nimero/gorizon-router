@@ -60,6 +60,52 @@ func TestAdminMutationsRejectCrossOriginAndNonJSON(t *testing.T) {
 	}
 }
 
+func TestAdminSettingRejectsRedactedPlaceholder(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/settings", `{"key":"upstream_api_key","value":"real-secret"}`, cookie)
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %s", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/settings/upstream_api_key", `{"value":"[redacted]"}`, cookie)
+	if status != http.StatusBadRequest || !strings.Contains(body, "redacted_value") {
+		t.Fatalf("redacted update = %d %s, want 400 redacted_value", status, body)
+	}
+	var stored string
+	if err := f.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, "upstream_api_key").Scan(&stored); err != nil {
+		t.Fatalf("read setting: %v", err)
+	}
+	if stored != "real-secret" {
+		t.Errorf("stored value = %q, want the previous secret", stored)
+	}
+}
+
+func TestAdminPasswordChangeRequiresCurrentPassword(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"new_password":"another-strong-pass"}`, cookie)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("missing current password = %d %s, want 401", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"current_password":"wrong","new_password":"another-strong-pass"}`, cookie)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("wrong current password = %d %s, want 401", status, body)
+	}
+	longPassword := strings.Repeat("a", 73)
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password",
+		`{"current_password":"hunter2","new_password":"`+longPassword+`"}`, cookie)
+	if status != http.StatusBadRequest {
+		t.Fatalf("oversized password = %d %s, want 400", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password",
+		`{"current_password":"hunter2","new_password":"another-strong-pass"}`, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("password change = %d %s, want 200", status, body)
+	}
+}
+
 func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)
@@ -90,7 +136,7 @@ func TestAdminSettingsCRUDAndPasswordChange(t *testing.T) {
 		t.Errorf("deleted setting still listed: %s", settingsBody)
 	}
 
-	if status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"new_password":"new-hunter2"}`, cookie); status != http.StatusOK {
+	if status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"current_password":"hunter2","new_password":"new-hunter2"}`, cookie); status != http.StatusOK {
 		t.Fatalf("password change = %d %s", status, body)
 	}
 	oldLogin, err := http.Post(srv.URL+"/admin/login", "application/json", strings.NewReader(`{"password":"hunter2"}`))

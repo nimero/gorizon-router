@@ -83,7 +83,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		return
 	}
 	req.ContentLength = r.ContentLength
-	copyHeaders(req.Header, r.Header)
+	copyRequestHeaders(req.Header, r.Header)
 	applyProviderHeaders(req.Header, provider.Compat)
 	req.Header.Del("Host")
 	req.Header.Del("Accept-Encoding")

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
+
+	"gorizon-router/internal/netguard"
 )
 
 // Header and TLS handshakes are bounded even when a caller forgets a context
@@ -21,6 +23,11 @@ const (
 // uses a dialer; http and https use the standard proxy hook.
 func buildTransport(e *entry) *http.Transport {
 	tr := &http.Transport{
+		DialContext:           netguard.Dialer().DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          512,
+		MaxIdleConnsPerHost:   64,
+		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: responseHeaderTimeout,
 		TLSHandshakeTimeout:   tlsHandshakeTimeout,
 	}

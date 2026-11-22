@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
+
+	"gorizon-router/internal/netguard"
 )
 
 // ErrKillSwitchTriggered means a route's pool has no healthy proxy. Nothing was dialed; map it to 503.
@@ -122,6 +124,11 @@ type State struct {
 // NewState builds the topology. Invalid configs are logged and skipped.
 func NewState(configs []Config) *State {
 	s := &State{direct: &http.Transport{
+		DialContext:           netguard.Dialer().DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          512,
+		MaxIdleConnsPerHost:   64,
+		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: responseHeaderTimeout,
 		TLSHandshakeTimeout:   tlsHandshakeTimeout,
 	}}
@@ -138,12 +145,12 @@ func (s *State) Replace(configs []Config) {
 	for _, c := range configs {
 		u, err := url.Parse(c.URL)
 		if err != nil || u.Host == "" {
-			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "url", c.URL, "error", err)
+			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "error", err)
 			continue
 		}
 		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol, healthCheckURL: c.HealthCheckURL}
 		if c.Protocol == ProtocolSOCKS5 {
-			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), proxy.Direct)
+			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), netguard.Dialer())
 			if err != nil {
 				slog.Warn("proxy: skipping socks5 config", "id", c.ID, "error", err)
 				continue
@@ -172,6 +179,17 @@ func (s *State) Replace(configs []Config) {
 		idx.byID[c.ID] = e
 	}
 	s.idx.Store(idx)
+	if prev != nil {
+		for id, old := range prev.byID {
+			next := idx.byID[id]
+			if next != nil && next.rt.Load() == old.rt.Load() {
+				continue
+			}
+			if transport := old.rt.Load(); transport != nil {
+				transport.CloseIdleConnections()
+			}
+		}
+	}
 }
 
 func socksAuth(u *url.URL) *proxy.Auth {
