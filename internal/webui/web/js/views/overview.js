@@ -1,6 +1,6 @@
 import { t } from '../i18n.js'
-import { $, el, badge, formatNumber, formatDecimal, formatDuration, formatDateTime, remaining } from '../utils.js'
-import { loadSection, keyStatus } from '../ui.js'
+import { el, formatNumber, formatDecimal, formatDateTime, remaining } from '../utils.js'
+import { loadSection, keyStatus, usageBar } from '../ui.js'
 
 export const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderQuota)
 
@@ -58,23 +58,14 @@ export function renderQuota(quota) {
 }
 
 export function quotaRow(labelKey, used, limit) {
-  const percent = Math.min(100, Math.round((used / limit) * 100))
   const label = t(labelKey)
   const box = el('div', 'quota-row')
+  const { bar, percent } = usageBar(used, limit, t('quotas.ariaUsed', { label }))
   const head = el('div', 'quota-row-head mono')
   head.append(
     el('span', '', label),
     el('span', '', formatNumber(used) + ' / ' + formatNumber(limit) + ' (' + percent + '%)'),
   )
-  const bar = el('div', 'bar')
-  bar.setAttribute('role', 'progressbar')
-  bar.setAttribute('aria-label', t('quotas.ariaUsed', { label }))
-  bar.setAttribute('aria-valuemin', '0')
-  bar.setAttribute('aria-valuemax', String(limit))
-  bar.setAttribute('aria-valuenow', String(used))
-  const fill = el('span', percent >= 95 ? 'bad' : percent >= 75 ? 'warn' : '')
-  fill.style.width = percent + '%'
-  bar.append(fill)
   box.append(head, bar)
   return box
 }

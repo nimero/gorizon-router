@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, chip, formatNumber, formatDecimal, formatDateTime } from '../utils.js'
+import { $, el, cell, badge, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
 
 export function matchClientKeys(key, term) {
   const parts = [key.Name, key.KeyPrefix, key.ResetPeriod]
@@ -13,6 +13,7 @@ export const loadClientKeys = () => loadSection('client-keys', '/admin/client-ke
 
 export function renderClientKey(key) {
   const row = el('tr')
+  row.classList.add(key.Active ? 'row-ok' : 'row-muted')
   row.append(
     clientCell(key),
     limitsCell(key),
@@ -31,6 +32,8 @@ export function clientKeyActions(key) {
     { label: t('common.edit'), action: () => openClientKeyDrawer(key) },
     {
       label: t(key.Active ? 'clientKeys.revoke' : 'clientKeys.activate'),
+      confirmLabel: key.Active ? t('clientKeys.revokeConfirm') : null,
+      danger: key.Active,
       action: () => toggleClientKey(key),
     },
     {
@@ -338,18 +341,23 @@ export function showIssuedKey(rawKey) {
   const actions = el('div', 'form-actions')
   const copy = el('button', 'btn accent', t('clientKeys.copy'))
   copy.type = 'button'
+  let copied = false
   copy.addEventListener('click', async () => {
     if (await copyToClipboard(rawKey)) {
+      copied = true
       copy.textContent = t('clientKeys.copied')
       setTimeout(() => { copy.textContent = t('clientKeys.copy') }, 2000)
+      return
     }
+    showDrawerError(t('clientKeys.copyFailed'))
   })
   const done = el('button', 'btn', t('common.done'))
   done.type = 'button'
-  done.addEventListener('click', closeDrawer)
+  done.addEventListener('click', requestCloseDrawer)
   actions.append(copy, done)
   panel.append(actions)
   body.append(panel)
+  setDrawerGuard(() => !copied)
   copy.focus()
 }
 
@@ -371,12 +379,9 @@ export function limitsCell(key) {
 
 export function flagsCell(key) {
   const td = el('td')
-  const stack = el('div', 'flag-stack')
-  stack.append(
-    badge(key.Active ? t('status.clientActive') : t('status.clientDisabled'), key.Active ? 'status-ok' : 'status-muted'),
-    badge(key.CacheEnabled ? t('status.cacheOn') : t('status.cacheOff'), key.CacheEnabled ? 'status-ok' : 'status-muted'),
-  )
-  td.append(stack)
+  const label = (key.Active ? t('status.clientActive') : t('status.clientDisabled')) +
+    (key.CacheEnabled ? ' · ' + t('status.cacheOn') : '')
+  td.append(badge(label, key.Active ? 'status-ok' : 'status-muted'))
   return td
 }
 
@@ -392,22 +397,13 @@ export function budgetCell(key) {
     td.append(el('span', 'note mono', t('common.unlimited')))
     return td
   }
-  const percent = Math.min(100, Math.round((key.BudgetUsed / key.BudgetLimit) * 100))
+  const { bar, percent } = usageBar(key.BudgetUsed, key.BudgetLimit, t('clientKeys.budgetAria', { name: key.Name }))
   const box = el('div', 'budget')
   box.append(el('span', 'budget-label mono', t('clientKeys.budgetLabel', {
     used: formatDecimal(key.BudgetUsed, 2),
     limit: formatDecimal(key.BudgetLimit, 2),
     percent,
   })))
-  const bar = el('div', 'bar')
-  bar.setAttribute('role', 'progressbar')
-  bar.setAttribute('aria-label', t('clientKeys.budgetAria', { name: key.Name }))
-  bar.setAttribute('aria-valuemin', '0')
-  bar.setAttribute('aria-valuemax', String(key.BudgetLimit))
-  bar.setAttribute('aria-valuenow', String(key.BudgetUsed))
-  const fill = el('span', percent >= 95 ? 'bad' : percent >= 75 ? 'warn' : '')
-  fill.style.width = percent + '%'
-  bar.append(fill)
   box.append(bar)
   td.append(box)
   return td

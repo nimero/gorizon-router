@@ -1,11 +1,16 @@
 import { t } from './i18n.js'
-import { $, el, cell, badge, chip, formatDuration, formatClock, formatDateTime, formatNumber, formatDecimal, remaining, detailValue, nameWithID, statusClass, tokenSummary, latencySummary, cost, grid } from './utils.js'
+import { $, el, badge } from './utils.js'
 import { api } from './api.js'
 import { sectionBoxes, sectionData, sectionMatchers, sectionRenderers } from './state.js'
 
 export let drawerReturnFocus = null
 
 export let drawerOnClose = null
+
+let drawerBaseline = ''
+let drawerHasForm = false
+let drawerGuard = null
+let drawerCloseArmed = false
 
 export const noticeTimers = {}
 
@@ -69,6 +74,10 @@ export function openDrawer(title, build, onClose, returnFocus) {
   const body = $('drawer-body')
   body.textContent = ''
   build(body)
+  drawerBaseline = drawerFormState()
+  drawerHasForm = body.querySelector('input, textarea, select') !== null
+  drawerGuard = null
+  drawerCloseArmed = false
   $('drawer').hidden = false
   $('drawer-scrim').hidden = false
   $('drawer').setAttribute('aria-hidden', 'false')
@@ -77,12 +86,44 @@ export function openDrawer(title, build, onClose, returnFocus) {
   else $('drawer-close').focus()
 }
 
+// requestCloseDrawer guards Esc, the scrim and the close button. A drawer with
+// changed fields closes on the second attempt within a short window.
+export function requestCloseDrawer() {
+  if ($('drawer').hidden) return
+  const dirty = (drawerGuard && drawerGuard()) || (drawerHasForm && drawerFormState() !== drawerBaseline)
+  if (dirty && !drawerCloseArmed) {
+    drawerCloseArmed = true
+    showDrawerError(t('drawer.unsaved'))
+    setTimeout(() => {
+      drawerCloseArmed = false
+    }, 4000)
+    return
+  }
+  closeDrawer()
+}
+
+// setDrawerGuard adds a non-form reason to keep the drawer open.
+export function setDrawerGuard(guard) {
+  drawerGuard = guard
+}
+
+function drawerFormState() {
+  const nodes = $('drawer-body').querySelectorAll('input, textarea, select')
+  return Array.from(nodes)
+    .map((node) => (node.type === 'checkbox' || node.type === 'radio' ? (node.checked ? '1' : '0') : node.value))
+    .join('\u0000')
+}
+
 export function closeDrawer() {
   if ($('drawer').hidden) return
   $('drawer').hidden = true
   $('drawer-scrim').hidden = true
   $('drawer').setAttribute('aria-hidden', 'true')
   $('drawer-body').textContent = ''
+  drawerBaseline = ''
+  drawerHasForm = false
+  drawerGuard = null
+  drawerCloseArmed = false
   const callback = drawerOnClose
   drawerOnClose = null
   if (callback) callback()
@@ -109,6 +150,35 @@ export function keyStatus(status) {
   }
 }
 
+// drawerForm builds the form grid and its Save/Cancel row. Callers append the
+// nodes where they need them.
+export function drawerForm(saveLabelKey) {
+  const form = el('div', 'form-grid')
+  const actions = el('div', 'form-actions')
+  const save = el('button', 'btn accent', t(saveLabelKey || 'common.save'))
+  save.type = 'button'
+  const cancel = el('button', 'btn', t('common.cancel'))
+  cancel.type = 'button'
+  cancel.addEventListener('click', closeDrawer)
+  actions.append(save, cancel)
+  return { form, actions, save, cancel }
+}
+
+// usageBar renders a progress bar with the shared warn/bad thresholds.
+export function usageBar(used, limit, label) {
+  const percent = Math.min(100, Math.max(0, Math.round((Number(used) / Number(limit)) * 100)))
+  const bar = el('div', 'bar')
+  bar.setAttribute('role', 'progressbar')
+  bar.setAttribute('aria-label', label || '')
+  bar.setAttribute('aria-valuemin', '0')
+  bar.setAttribute('aria-valuemax', String(limit))
+  bar.setAttribute('aria-valuenow', String(used))
+  const fill = el('span', percent >= 95 ? 'bad' : percent >= 75 ? 'warn' : '')
+  fill.style.width = percent + '%'
+  bar.append(fill)
+  return { bar, percent }
+}
+
 export function formField(label, control, wide) {
   const field = el('div', 'form-field' + (wide ? ' wide' : ''))
   field.append(el('label', '', label), control)
@@ -131,126 +201,58 @@ export function makeTextarea(value, placeholder) {
   return area
 }
 
+// makeSelect wraps a native <select>; the browser owns keyboard handling and
+// popup placement, so no global listeners are needed.
 export function makeSelect(rawOptions, value) {
-  const wrap = el('div', 'tselect')
-  const toggle = el('button', 'tselect-toggle')
-  toggle.type = 'button'
-  toggle.setAttribute('aria-haspopup', 'listbox')
-  toggle.setAttribute('aria-expanded', 'false')
-  const label = el('span', 'tselect-label')
-  toggle.append(label, el('span', 'tselect-caret', '▾'))
+  const wrap = el('div', 'tselect-native')
+  const select = el('select', 'tselect')
+  let options = normalizeOptions(rawOptions)
 
-  const menu = el('div', 'tselect-menu')
-  menu.hidden = true
-  menu.setAttribute('role', 'listbox')
-  wrap.append(toggle, menu)
-
-  let options = rawOptions.map((option) => ({ value: String(option.value), label: String(option.label) }))
-  let current = value === undefined || value === null ? '' : String(value)
-  let items = []
-
-  const match = () => options.find((option) => option.value === current)
-
-  function sync() {
-    const selected = match()
-    label.textContent = selected ? selected.label : ''
-    for (const item of items) item.node.setAttribute('aria-selected', String(item.value === current))
+  const rebuild = () => {
+    select.textContent = ''
+    for (const option of options) select.append(optionNode(option))
+  }
+  const choose = (next) => {
+    if (next === undefined || next === null) return
+    select.value = String(next)
   }
 
-  function renderMenu() {
-    menu.textContent = ''
-    items = options.map((option) => {
-      const node = el('button', 'tselect-option')
-      node.type = 'button'
-      node.setAttribute('role', 'option')
-      node.dataset.value = option.value
-      node.textContent = option.label
-      node.addEventListener('click', () => {
-        setValue(option.value, true)
-        close()
-      })
-      menu.append(node)
-      return { value: option.value, node }
-    })
-    sync()
-  }
-
-  function setValue(next, emit) {
-    current = String(next)
-    sync()
-    if (emit) wrap.dispatchEvent(new Event('change'))
-  }
-
-  function open() {
-    document.dispatchEvent(new CustomEvent('tselect-open', { detail: wrap }))
-    menu.hidden = false
-    toggle.setAttribute('aria-expanded', 'true')
-    wrap.classList.add('open')
-    const rect = toggle.getBoundingClientRect()
-    const width = Math.max(rect.width, 160)
-    menu.style.minWidth = width + 'px'
-    menu.style.left = Math.min(rect.left, window.innerWidth - width - 8) + 'px'
-    const estimated = Math.min(items.length, 8) * 33 + 8
-    const below = rect.bottom + 2
-    menu.style.top = (below + estimated > window.innerHeight ? Math.max(8, rect.top - estimated - 2) : below) + 'px'
-    const selected = items.find((item) => item.value === current)
-    if (selected) selected.node.focus()
-    else if (items[0]) items[0].node.focus()
-  }
-
-  function close() {
-    menu.hidden = true
-    toggle.setAttribute('aria-expanded', 'false')
-    wrap.classList.remove('open')
-  }
-
-  toggle.addEventListener('click', () => (menu.hidden ? open() : close()))
-  toggle.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      open()
-    }
-  })
-  menu.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      close()
-      toggle.focus()
-      return
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const index = items.findIndex((item) => item.node === document.activeElement)
-    const next = event.key === 'ArrowDown' ? index + 1 : index - 1
-    if (next >= 0 && next < items.length) items[next].node.focus()
-  })
-  document.addEventListener('tselect-open', (event) => {
-    if (event.detail !== wrap) close()
-  })
-  document.addEventListener('click', (event) => {
-    if (!wrap.contains(event.target)) close()
-  })
-  window.addEventListener('scroll', () => close(), true)
-  window.addEventListener('resize', () => close())
+  rebuild()
+  choose(value)
+  wrap.append(select)
 
   Object.defineProperty(wrap, 'value', {
-    get: () => current,
-    set: (next) => setValue(next, false),
+    get: () => select.value,
+    set: (next) => {
+      select.value = String(next)
+    },
   })
   wrap.setOptions = (nextOptions, nextValue) => {
-    options = nextOptions.map((option) => ({ value: String(option.value), label: String(option.label) }))
-    renderMenu()
-    setValue(nextValue === undefined ? current : nextValue, false)
+    options = normalizeOptions(nextOptions)
+    rebuild()
+    choose(nextValue)
   }
   wrap.addOption = (option) => {
-    const next = String(option.value)
-    if (options.some((item) => item.value === next)) return
-    options.push({ value: next, label: String(option.label) })
-    renderMenu()
+    const next = { value: String(option.value), label: String(option.label) }
+    if (options.some((item) => item.value === next.value)) return
+    options.push(next)
+    select.append(optionNode(next))
   }
-  wrap.focus = () => toggle.focus()
-
-  renderMenu()
+  wrap.focus = () => select.focus()
   return wrap
+}
+
+function normalizeOptions(options) {
+  return (options || []).map((option) => ({
+    value: String(option.value),
+    label: String(option.label),
+  }))
+}
+
+function optionNode(option) {
+  const node = el('option', '', option.label)
+  node.value = option.value
+  return node
 }
 
 export function makeCheckbox(label, checked) {
@@ -479,6 +481,8 @@ export function showNoticeMessage(section, message, isError) {
   }
   node.textContent = message
   node.classList.toggle('error', !!isError)
+  node.setAttribute('role', isError ? 'alert' : 'status')
+  node.setAttribute('aria-live', isError ? 'assertive' : 'polite')
   node.hidden = false
   if (noticeTimers[section]) clearTimeout(noticeTimers[section])
   if (!isError) {
@@ -494,6 +498,8 @@ export function showNoticeMessage(section, message, isError) {
 // apiErrorText prefers a translated code, then the server message, then the
 // generic fallback. Store prefixes are stripped so the text stays readable.
 export function apiErrorText(result, fallbackKey) {
+  if (result && result.timeout) return t('errors.timeout')
+  if (result && result.network) return t('errors.network')
   const code = result && result.error && result.error.code
   if (code) {
     const key = 'serverErrors.' + code

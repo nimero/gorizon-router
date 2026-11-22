@@ -2,10 +2,12 @@
 export async function api(path, options) {
   const init = Object.assign({ credentials: 'same-origin' }, options || {})
   if (init.body && !init.headers) init.headers = { 'Content-Type': 'application/json' }
+  if (!init.signal) init.signal = AbortSignal.timeout(30000)
   let response
   try {
     response = await fetch(path, init)
-  } catch {
+  } catch (error) {
+    if (error && error.name === 'TimeoutError') return { ok: false, timeout: true }
     return { ok: false, network: true }
   }
   if (response.status === 401) {

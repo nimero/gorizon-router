@@ -1,7 +1,25 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, chip, formatNumber, formatDateTime, grid } from '../utils.js'
+import { el, cell, badge, chip, formatDateTime, grid } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, cellNode, showNotice } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, cellNode, showNotice, twoStepButton } from '../ui.js'
+
+function confirmForceUnbind(path, done) {
+  openDrawer(t('proxies.proxyDelete'), (body) => {
+    body.append(el('p', 'notice-line', t('proxies.proxyForceUnbind')))
+    const actions = el('div', 'form-actions')
+    const force = twoStepButton('proxies.forceUnbind', 'proxies.forceUnbindConfirm', async () => {
+      const result = await api(path + '?force=true', { method: 'DELETE' })
+      if (!result.ok) {
+        showApiDrawerError(result)
+        return
+      }
+      closeDrawer()
+      done()
+    }, 'danger')
+    actions.append(force, smallButton(t('common.cancel'), closeDrawer))
+    body.append(actions)
+  })
+}
 
 export function matchProxies(pool, term) {
   const parts = [pool.Name, pool.Strategy, pool.HealthCheckURL]
@@ -70,13 +88,10 @@ export function renderPool(pool) {
         danger: true,
         action: async () => {
           const path = '/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID
-          let result = await api(path, { method: 'DELETE' })
+          const result = await api(path, { method: 'DELETE' })
           if (!result.ok && result.error && result.error.code === 'proxy_in_use_by_sticky_key') {
-            if (!window.confirm(t('proxies.proxyForceUnbind'))) {
-              showApiNotice('proxies', result)
-              return
-            }
-            result = await api(path + '?force=true', { method: 'DELETE' })
+            confirmForceUnbind(path, () => loadProxies())
+            return
           }
           if (!result.ok) {
             showApiNotice('proxies', result)
@@ -88,7 +103,7 @@ export function renderPool(pool) {
     ]))
     const endpoint = el('td', 'proxy-endpoint')
     endpoint.append(el('span', 'mono', proxy.URL || '-'))
-    if (proxy.Username) endpoint.append(el('span', 'note mono', 'user: ' + proxy.Username))
+    if (proxy.Username) endpoint.append(el('span', 'note mono', t('proxies.userLabel') + ': ' + proxy.Username))
     endpoint.append(el('span', 'note mono', proxy.HasPassword ? t('proxies.passwordSet') : t('proxies.passwordNone')))
     row.append(
       cell(proxy.ID),

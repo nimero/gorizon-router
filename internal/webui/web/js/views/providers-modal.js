@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el } from '../utils.js'
 import { api } from '../api.js'
 import { openDrawer, closeDrawer, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
-import { compatPresets, rotationOptions, poolOptions, modalityOrder, modalityLabels, modalityPaths, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
+import { compatPresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
 
 export const providerPresets = [
   { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
@@ -226,7 +226,10 @@ export function openProviderDrawer(provider) {
       body.append(el('h2', 'note', t('providers.presets')), presets)
       body.append(el('p', 'note', t('providers.presetHint')))
       keys = el('textarea')
+      keys.className = 'masked'
       keys.value = ''
+      keys.setAttribute('autocomplete', 'off')
+      keys.setAttribute('spellcheck', 'false')
       body.append(formField(t('providers.apiKeys'), keys, true))
     }
 
@@ -249,7 +252,38 @@ export function openProviderDrawer(provider) {
     if (remove) actions.append(remove)
     body.append(actions)
 
+    let retryOnly = false
+    const createKeys = async (lines) => {
+      const failed = []
+      for (let i = 0; i < lines.length; i++) {
+        const keyResult = await api('/admin/providers/' + createdID + '/keys', {
+          method: 'POST',
+          body: JSON.stringify({ name: 'key ' + (i + 1), api_key: lines[i], weight: 1 }),
+        })
+        if (!keyResult.ok) failed.push(i + 1)
+      }
+      return failed
+    }
+    const retryKeys = async () => {
+      save.disabled = true
+      const lines = keys.value.split('\n').map((line) => line.trim()).filter(Boolean)
+      const failed = await createKeys(lines)
+      if (failed.length) {
+        keys.value = failed.map((line) => lines[line - 1]).join('\n')
+        showDrawerError(t('providers.keysFailed', { count: failed.length, lines: failed.join(', ') }))
+        save.disabled = false
+        return
+      }
+      closeDrawer()
+      reloadProviders()
+      showNotice('providers', 'providers.providerSaved', false)
+    }
+
     save.addEventListener('click', async () => {
+      if (retryOnly) {
+        await retryKeys()
+        return
+      }
       if (kill.input.checked && !Number(pool.value)) {
         showDrawerError(t('providers.killSwitchNeedsPool'))
         return
@@ -285,19 +319,14 @@ export function openProviderDrawer(provider) {
         }
         createdID = result.data.id
         const lines = keys.value.split('\n').map((line) => line.trim()).filter(Boolean)
-        let failed = 0
-        for (let i = 0; i < lines.length; i++) {
-          const keyResult = await api('/admin/providers/' + createdID + '/keys', {
-            method: 'POST',
-            body: JSON.stringify({ name: 'key ' + (i + 1), api_key: lines[i], weight: 1 }),
-          })
-          if (!keyResult.ok) failed++
-        }
+        const failed = await createKeys(lines)
         reloadProviders()
-        if (failed) {
-          showDrawerError(t('common.failed'))
+        if (failed.length) {
+          keys.value = failed.map((line) => lines[line - 1]).join('\n')
+          retryOnly = true
+          save.textContent = t('common.retryKeys')
+          showDrawerError(t('providers.keysFailed', { count: failed.length, lines: failed.join(', ') }))
           save.disabled = false
-          save.textContent = t('common.save')
           return
         }
         closeDrawer()

@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
-import { closeDrawer, makeSelect, renderStoredSection } from './ui.js'
+import { requestCloseDrawer, makeSelect, renderStoredSection } from './ui.js'
 import { loadQuotas } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
@@ -139,19 +139,22 @@ export async function refreshStatus() {
   $('foot-proxies').textContent = proxies
   $('foot-currency').textContent = status.currency || '-'
 
-  $('card-requests').textContent =
-    formatNumber(status.requests_24h || 0) + ' (' + formatNumber(status.rpm || 0) + ' RPM)'
-  $('card-cost').textContent =
-    formatDecimal(status.cost_24h || 0, 2) + ' / ' + formatDecimal(status.saved_cost_24h || 0, 2)
-  const hitRate = Math.round((status.cache_hit_rate || 0) * 100)
-  $('card-cache').textContent = hitRate + '% | ' + formatNumber(Math.round(status.avg_ttft_ms || 0)) + ' ms'
-  $('card-keys').textContent = (status.active_client_keys || 0) + ' / ' + proxies
+  $('overview-status').textContent = t('overview.statusLine', {
+    requests: formatNumber(status.requests_24h || 0),
+    rpm: formatNumber(status.rpm || 0),
+    cost: formatDecimal(status.cost_24h || 0, 2) + ' / ' + formatDecimal(status.saved_cost_24h || 0, 2),
+    hit: Math.round((status.cache_hit_rate || 0) * 100),
+    ttft: formatNumber(Math.round(status.avg_ttft_ms || 0)),
+    keys: status.active_client_keys || 0,
+    proxies,
+  })
 
   const mb = (status.rss_bytes / (1024 * 1024)).toFixed(1) + ' MB'
   $('foot-rss').textContent = mb
   $('foot-goroutines').textContent = status.goroutines || 0
   $('foot-uptime').textContent = formatDuration(status.uptime_seconds)
   $('foot-version').textContent = status.version || '-'
+  $('brand-version').textContent = status.version || '-'
 }
 
 export async function bootstrap() {
@@ -246,11 +249,11 @@ $('proxies-create').addEventListener('click', () => openProxyPoolDrawer(null))
 $('settings-create').addEventListener('click', () => openSettingDrawer(null))
 $('settings-password').addEventListener('click', openPasswordDrawer)
 
-$('drawer-close').addEventListener('click', closeDrawer)
-$('drawer-scrim').addEventListener('click', closeDrawer)
+$('drawer-close').addEventListener('click', requestCloseDrawer)
+$('drawer-scrim').addEventListener('click', requestCloseDrawer)
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    closeDrawer()
+    requestCloseDrawer()
     return
   }
   if (event.key !== 'Tab' || $('drawer').hidden) return

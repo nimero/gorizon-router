@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, chip, formatClock, formatDateTime, formatNumber, formatDecimal, detailValue, nameWithID, statusClass, tokenSummary, latencySummary, cost } from '../utils.js'
+import { $, el, cell, badge, formatClock, formatDateTime, formatNumber, formatDecimal, detailValue, nameWithID, statusClass, tokenSummary, latencySummary, cost } from '../utils.js'
 import { api } from '../api.js'
-import { openDrawer, smallButton, cellNode } from '../ui.js'
+import { openDrawer, smallButton } from '../ui.js'
 
 export let liveSeeding = false
 
@@ -186,7 +186,7 @@ export function openLogDetail(entry, trigger) {
       [t('logs.clientKey'), nameWithID(entry.ClientKeyName, entry.ClientKeyID)],
       [t('logs.clientIp'), entry.ClientIP || '-'],
       [t('logs.modality'), entry.Modality || '-'],
-      [t('logs.stream'), entry.Stream ? 'ON' : 'OFF'],
+      [t('logs.stream'), entry.Stream ? t('common.on') : t('common.off')],
     ])
     addSection('logs.sectionRouting', [
       [t('logs.provider'), nameWithID(entry.ProviderName, entry.ProviderID)],

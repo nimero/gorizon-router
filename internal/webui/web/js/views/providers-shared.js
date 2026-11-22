@@ -24,7 +24,7 @@ export function poolOptions(selected) {
   const options = [{ value: 0, label: t('providers.direct') }]
   for (const pool of adminPools) options.push({ value: pool.ID, label: pool.Name })
   if (selected && !options.some((option) => Number(option.value) === Number(selected))) {
-    options.push({ value: selected, label: 'POOL ' + selected })
+    options.push({ value: selected, label: t('providers.poolFallback', { id: selected }) })
   }
   return options
 }

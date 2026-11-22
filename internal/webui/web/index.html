@@ -20,7 +20,7 @@
 
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver">v0.1</span></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver" id="brand-version">-</span></div>
       <div class="telemetry mono">
         <span><span data-i18n="top.stream">STREAM</span>: <span id="stream-state" class="state off">OFFLINE</span></span>
       </div>
@@ -44,12 +44,7 @@
       <main class="content">
         <section id="overview" class="section">
           <h1 data-i18n="overview.title">OVERVIEW &amp; QUOTAS</h1>
-          <div class="cards">
-            <article class="card"><h2 data-i18n="overview.requests">REQUESTS (24H / RPM)</h2><p id="card-requests" class="metric mono">0 (0 RPM)</p></article>
-            <article class="card"><h2 data-i18n="overview.cost">SPEND (24H / CACHE SAVED)</h2><p id="card-cost" class="metric mono">0.00 / 0.00</p></article>
-            <article class="card"><h2 data-i18n="overview.cacheTtft">CACHE HIT RATE / AVG TTFT</h2><p id="card-cache" class="metric mono">0% | 0 ms</p></article>
-            <article class="card"><h2 data-i18n="overview.activeKeys">ACTIVE KEYS / PROXIES</h2><p id="card-keys" class="metric mono">0 / 0/0</p></article>
-          </div>
+          <p id="overview-status" class="status-line mono">-</p>
           <div class="section-head">
             <h2 data-i18n="overview.quotasTitle">PROVIDER QUOTAS</h2>
             <button id="quotas-refresh" class="btn" type="button" data-i18n="common.refresh">REFRESH</button>
@@ -64,7 +59,7 @@
         <section id="logs" class="section" hidden>
           <h1 data-i18n="logs.title">LIVE LOGS &amp; HISTORY</h1>
           <div class="toolbar">
-            <div class="tabs" role="group" aria-label="Log views">
+            <div class="tabs" role="group" aria-label="Log views" data-i18n-aria-label="logs.views">
               <button id="tab-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.live">LIVE</button>
               <button id="tab-history" class="btn tab" type="button" aria-pressed="false" data-i18n="logs.history">HISTORY</button>
             </div>
@@ -142,7 +137,7 @@
               <h1 data-i18n="providers.title">PROVIDERS &amp; KEYS</h1>
             </div>
             <div class="action-tools">
-              <input id="providers-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <input id="providers-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="providers-create" class="btn accent" type="button" data-i18n="providers.add">[ + ADD PROVIDER ]</button>
             </div>
           </div>
@@ -158,7 +153,7 @@
               <h1 data-i18n="combos.title">SMART COMBOS</h1>
             </div>
             <div class="action-tools">
-              <input id="combos-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <input id="combos-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="combos-create" class="btn accent" type="button" data-i18n="combos.add">[ + NEW COMBO ]</button>
             </div>
           </div>
@@ -174,7 +169,7 @@
               <h1 data-i18n="clientKeys.title">CLIENT KEYS</h1>
             </div>
             <div class="action-tools">
-              <input id="client-keys-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <input id="client-keys-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="client-keys-create" class="btn accent" type="button" data-i18n="clientKeys.add">[ + ISSUE KEY ]</button>
             </div>
           </div>
@@ -201,7 +196,7 @@
               <h1 data-i18n="proxies.title">PROXY POOLS</h1>
             </div>
             <div class="action-tools">
-              <input id="proxies-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <input id="proxies-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="proxies-create" class="btn accent" type="button" data-i18n="proxies.add">[ + CREATE POOL ]</button>
             </div>
           </div>
@@ -217,7 +212,7 @@
               <h1 data-i18n="settings.title">SETTINGS</h1>
             </div>
             <div class="action-tools">
-              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" placeholder="Search...">
+              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="settings-password" class="btn" type="button" data-i18n="settings.changePassword">[ CHANGE PASSWORD ]</button>
               <button id="settings-create" class="btn accent" type="button" data-i18n="settings.add">[ + ADD SETTING ]</button>
             </div>
@@ -276,8 +271,8 @@
     </div>
 
     <footer class="footer mono">
-      <span>RSS: <span id="foot-rss">-</span></span>
-      <span>SQLITE: WAL</span>
+      <span><span data-i18n="footer.rss">RSS</span>: <span id="foot-rss">-</span></span>
+      <span data-i18n="footer.sqlite">SQLITE: WAL</span>
       <span><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
       <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
       <span><span data-i18n="top.proxies">PROXIES</span>: <span id="foot-proxies">0/0</span></span>

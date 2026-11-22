@@ -1,8 +1,8 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, chip, formatDuration, formatClock, formatDateTime, formatNumber, formatDecimal, remaining, grid } from '../utils.js'
+import { el, cell, badge, chip, formatDateTime, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { loadSection, setSectionState, renderStoredSection, openDrawer, closeDrawer, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, keyStatus, cellNode, showNotice } from '../ui.js'
+import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showDrawerError, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -81,12 +81,29 @@ export function renderProvider(provider) {
   const lock = el('button', 'toggle ' + (provider.KillSwitch ? 'danger' : ''), t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'))
   lock.type = 'button'
   lock.setAttribute('aria-pressed', String(provider.KillSwitch))
+  let lockArmed = false
+  let lockTimer = null
+  const resetLock = () => {
+    lockArmed = false
+    if (lockTimer) clearTimeout(lockTimer)
+    lockTimer = null
+    lock.textContent = t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff')
+    lock.classList.toggle('danger', provider.KillSwitch)
+  }
   lock.addEventListener('click', () => {
     if (!provider.KillSwitch && !provider.ProxyPoolID) {
       openProviderDrawer(provider)
       showDrawerError(t('providers.killSwitchNeedsPool'))
       return
     }
+    if (!provider.KillSwitch && !lockArmed) {
+      lockArmed = true
+      lock.textContent = t('providers.killSwitchConfirm')
+      lock.classList.add('danger')
+      lockTimer = setTimeout(resetLock, 4000)
+      return
+    }
+    resetLock()
     patchProvider(provider, { kill_switch: !provider.KillSwitch })
   })
   title.append(lock)

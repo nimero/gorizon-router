@@ -1,8 +1,8 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, chip, formatNumber, formatDecimal } from '../utils.js'
+import { el, badge, chip } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { loadSection, setSectionState, renderStoredSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, smallButton, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError } from '../ui.js'
+import { setSectionState, renderStoredSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError } from '../ui.js'
 
 export function matchCombos(combo, term) {
   const parts = [combo.Name, String(combo.Strategy || '')]

@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { $, el, cell, badge } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice } from '../ui.js'
 import { statusNoticeTimer, setStatusNoticeTimer } from '../state.js'
 
 export function matchSettings(setting, term) {
@@ -52,22 +52,14 @@ export function openSettingDrawer(setting) {
   const editing = !!setting
   const masked = editing && setting.Value === '[redacted]'
   openDrawer(t(editing ? 'settings.editTitle' : 'settings.createTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
     const key = makeInput('text', setting ? setting.Key : '')
     key.disabled = editing
     const value = el('textarea')
     value.value = setting && !masked ? setting.Value : ''
     if (masked) value.placeholder = t('settings.redactedPlaceholder')
     form.append(formField(t('settings.key'), key, true), formField(t('settings.value'), value, true))
-    body.append(form)
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    actions.append(save, cancel)
-    body.append(actions)
+    body.append(form, actions)
     save.addEventListener('click', async () => {
       if (masked && value.value === '') {
         closeDrawer()
@@ -91,7 +83,7 @@ export function openSettingDrawer(setting) {
 
 export function openPasswordDrawer() {
   openDrawer(t('settings.passwordTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm('common.save')
     const current = makeInput('password', '')
     const password = makeInput('password', '')
     const confirm = makeInput('password', '')
@@ -100,15 +92,7 @@ export function openPasswordDrawer() {
       formField(t('settings.newPassword'), password, true),
       formField(t('settings.confirmPassword'), confirm, true),
     )
-    body.append(form)
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t('common.save'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    actions.append(save, cancel)
-    body.append(actions)
+    body.append(form, actions)
     save.addEventListener('click', async () => {
       if (password.value.length < 8) {
         showDrawerError(t('settings.passwordWeak'))
