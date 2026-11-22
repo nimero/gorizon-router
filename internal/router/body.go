@@ -79,21 +79,22 @@ func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error)
 	}
 	reader := io.LimitReader(r.Body, maxJSONBody+1)
 	chunk := make([]byte, 32<<10)
+	var read int64
 	for {
 		n, err := reader.Read(chunk)
 		if n > 0 {
-			if acquired+int64(n) > limiter.budget() {
-				release()
-				return nil, func() {}, errServerBusy
-			}
-			if !limiter.acquire(r.Context(), int64(n)) {
-				release()
-				if r.Context().Err() != nil {
-					return nil, func() {}, r.Context().Err()
+			read += int64(n)
+			if limiter != nil && read > acquired {
+				delta := read - acquired
+				if acquired+delta > limiter.budget() || !limiter.acquire(r.Context(), delta) {
+					release()
+					if r.Context().Err() != nil {
+						return nil, func() {}, r.Context().Err()
+					}
+					return nil, func() {}, errServerBusy
 				}
-				return nil, func() {}, errServerBusy
+				acquired += delta
 			}
-			acquired += int64(n)
 			buf.Write(chunk[:n])
 		}
 		if err == io.EOF {

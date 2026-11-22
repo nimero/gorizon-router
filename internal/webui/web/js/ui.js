@@ -102,9 +102,12 @@ export function requestCloseDrawer() {
   closeDrawer()
 }
 
-// setDrawerGuard adds a non-form reason to keep the drawer open.
+// setDrawerGuard adds a non-form reason to keep the drawer open. It replaces
+// the form baseline: guard-only drawers have no fields to compare.
 export function setDrawerGuard(guard) {
   drawerGuard = guard
+  drawerBaseline = ''
+  drawerHasForm = false
 }
 
 function drawerFormState() {

@@ -53,8 +53,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 // handleAdminSession tells the UI whether a session exists without a 401.
 func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 	language := ""
-	if s.writeDB() != nil {
-		if value, err := store.GetSetting(r.Context(), s.writeDB(), languageSetting); err == nil {
+	if s.db != nil {
+		if value, err := store.GetSetting(r.Context(), s.db, languageSetting); err == nil {
 			language = value
 		}
 	}

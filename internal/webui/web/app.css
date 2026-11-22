@@ -421,7 +421,6 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
 .detail-row dd { margin: 0; font-family: var(--mono); font-size: 11px; color: var(--text-main); word-break: break-word; }
 .detail-status { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .detail-error { margin: 0; padding: 10px; border: 1.5px solid var(--danger-color); background: var(--bg-main); color: var(--danger-color); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; }
-.flag-stack { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 
 .status-ok { color: var(--ok-color); }
 .status-warn { color: var(--warn-color); }
