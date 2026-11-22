@@ -40,7 +40,7 @@ func (s *Server) handleAdminProviderKeyCreate(w http.ResponseWriter, r *http.Req
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	id, err := store.CreateProviderKey(r.Context(), s.db, providerID, payload.input())
+	id, err := store.CreateProviderKey(r.Context(), s.writeDB(), providerID, payload.input())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_create_failed", err.Error())
 		return
@@ -67,7 +67,7 @@ func (s *Server) handleAdminProviderKeyUpdate(w http.ResponseWriter, r *http.Req
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	updated, err := store.UpdateProviderKey(r.Context(), s.db, providerID, keyID, payload.input())
+	updated, err := store.UpdateProviderKey(r.Context(), s.writeDB(), providerID, keyID, payload.input())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_update_failed", err.Error())
 		return
@@ -104,7 +104,7 @@ func (s *Server) handleAdminProviderKeyPatch(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "missing_active", "active is required")
 		return
 	}
-	updated, err := store.SetProviderKeyActive(r.Context(), s.db, providerID, keyID, *payload.Active)
+	updated, err := store.SetProviderKeyActive(r.Context(), s.writeDB(), providerID, keyID, *payload.Active)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_patch_failed", "could not update the provider key")
 		return
@@ -139,7 +139,7 @@ func (s *Server) handleAdminProviderKeyQuota(w http.ResponseWriter, r *http.Requ
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	updated, err := store.SetProviderKeyQuota(r.Context(), s.db, providerID, keyID, payload.Requests, payload.Tokens, payload.WindowSeconds)
+	updated, err := store.SetProviderKeyQuota(r.Context(), s.writeDB(), providerID, keyID, payload.Requests, payload.Tokens, payload.WindowSeconds)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "quota_update_failed", err.Error())
 		return
@@ -166,7 +166,7 @@ func (s *Server) handleAdminProviderKeyDelete(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteProviderKey(r.Context(), s.db, providerID, keyID)
+	deleted, err := store.DeleteProviderKey(r.Context(), s.writeDB(), providerID, keyID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_delete_failed", "could not delete the provider key")
 		return

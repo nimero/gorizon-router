@@ -74,7 +74,7 @@ func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusProxyAuthRequired {
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusBadRequest {
 			e.alive.Store(false)
 			return
 		}

@@ -37,7 +37,7 @@ func (s *Server) handleAdminSettingCreate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
 		return
 	}
-	if err := store.CreateSetting(r.Context(), s.db, payload.Key, payload.Value); err != nil {
+	if err := store.CreateSetting(r.Context(), s.writeDB(), payload.Key, payload.Value); err != nil {
 		writeError(w, http.StatusBadRequest, "setting_create_failed", err.Error())
 		return
 	}
@@ -70,7 +70,7 @@ func (s *Server) handleAdminSettingUpdate(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
 		return
 	}
-	if err := store.SetSetting(r.Context(), s.db, key, payload.Value); err != nil {
+	if err := store.SetSetting(r.Context(), s.writeDB(), key, payload.Value); err != nil {
 		writeError(w, http.StatusInternalServerError, "setting_update_failed", "could not save the setting")
 		return
 	}
@@ -89,7 +89,7 @@ func (s *Server) handleAdminSettingDelete(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusForbidden, "setting_reserved", "this setting is managed by a dedicated endpoint")
 		return
 	}
-	deleted, err := store.DeleteSetting(r.Context(), s.db, key)
+	deleted, err := store.DeleteSetting(r.Context(), s.writeDB(), key)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "setting_delete_failed", "could not delete the setting")
 		return
@@ -139,12 +139,12 @@ func (s *Server) handleAdminPasswordChange(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	version := s.adminAuth.SessionVersion() + 1
-	if err := store.SetSetting(r.Context(), s.db, "admin_session_epoch", fmt.Sprint(version)); err != nil {
+	if err := store.SetSetting(r.Context(), s.writeDB(), "admin_session_epoch", fmt.Sprint(version)); err != nil {
 		writeError(w, http.StatusInternalServerError, "password_save_failed", "could not revoke existing sessions")
 		return
 	}
 	s.adminAuth.SetSessionVersion(version)
-	if err := store.SetSetting(r.Context(), s.db, "admin_password_hash", string(hash)); err != nil {
+	if err := store.SetSetting(r.Context(), s.writeDB(), "admin_password_hash", string(hash)); err != nil {
 		writeError(w, http.StatusInternalServerError, "password_save_failed", "could not save the password")
 		return
 	}

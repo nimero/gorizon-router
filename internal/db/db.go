@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 )
@@ -16,18 +17,43 @@ import (
 // synchronous and foreign keys. The pragmas sit in the DSN, so every pooled
 // connection gets them.
 func Open(path string) (*sql.DB, error) {
+	return open(path, "")
+}
+
+// OpenWrite opens the dedicated write pool: one connection, and every
+// transaction starts with BEGIN IMMEDIATE so read-then-write sequences cannot
+// race another writer.
+func OpenWrite(path string) (*sql.DB, error) {
+	handle, err := open(path, "&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	handle.SetMaxOpenConns(1)
+	handle.SetMaxIdleConns(1)
+	return handle, nil
+}
+
+func open(path, extra string) (*sql.DB, error) {
 	if path == "" {
 		return nil, fmt.Errorf("db: empty database path")
 	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("db: resolve %q: %w", path, err)
+	}
+	slash := filepath.ToSlash(abs)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash // file:///C:/... on Windows
+	}
 	u := url.URL{
 		Scheme: "file",
-		Path:   "/" + filepath.ToSlash(path), // file:///C:/... on Windows
+		Path:   slash,
 	}
 	u.RawQuery = "_pragma=busy_timeout(5000)" +
 		"&_pragma=journal_mode(WAL)" +
 		"&_pragma=synchronous(NORMAL)" +
 		"&_pragma=foreign_keys(ON)" +
-		"&_pragma=secure_delete(ON)"
+		"&_pragma=secure_delete(ON)" + extra
 
 	handle, err := sql.Open("sqlite", u.String())
 	if err != nil {

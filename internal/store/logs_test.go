@@ -34,6 +34,31 @@ func seedLog(t *testing.T, conn *sql.DB, createdAt int64, keyID int64, model str
 	}
 }
 
+func TestQueryLogsClampsLargeLimitsTo500(t *testing.T) {
+	conn := logDB(t)
+	if _, err := conn.Exec(`
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)
+		INSERT INTO request_logs (created_at, model_requested, model_used, modality, status_code, duration_ms)
+		SELECT 1700000000 + i, 'm', 'm', 'chat', 200, 1 FROM n
+	`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	rows, err := store.QueryLogs(context.Background(), conn, store.LogFilter{Limit: 5000})
+	if err != nil {
+		t.Fatalf("QueryLogs: %v", err)
+	}
+	if len(rows) != 500 {
+		t.Errorf("rows = %d, want 500", len(rows))
+	}
+	rows, err = store.QueryLogs(context.Background(), conn, store.LogFilter{})
+	if err != nil {
+		t.Fatalf("QueryLogs default: %v", err)
+	}
+	if len(rows) != 100 {
+		t.Errorf("default rows = %d, want 100", len(rows))
+	}
+}
+
 func TestQueryLogsFiltersByProviderKey(t *testing.T) {
 	conn := logDB(t)
 	if _, err := conn.Exec(`INSERT INTO providers (id, name, type, base_url) VALUES (7, 'openai', 'openai', 'https://x')`); err != nil {

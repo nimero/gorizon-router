@@ -61,5 +61,6 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 		"active_client_keys":   stats.ActiveClientKeys,
 		"active_provider_keys": stats.ActiveProviderKeys,
 		"currency":             currencyCode,
+		"skipped_rows":         s.skippedRows,
 	})
 }

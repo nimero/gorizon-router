@@ -39,6 +39,33 @@ func event(n int) requestlog.Event {
 	}
 }
 
+func TestWriterCountsEventsThatCannotBeWritten(t *testing.T) {
+	conn := testDB(t)
+	if _, err := conn.Exec(`DROP TABLE request_logs`); err != nil {
+		t.Fatalf("drop table: %v", err)
+	}
+	w := requestlog.NewWriter(conn, 16, 4, 10*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.Run(ctx)
+	}()
+	for i := 0; i < 4; i++ {
+		w.Enqueue(event(i))
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for w.Dropped() < 4 {
+		if time.Now().After(deadline) {
+			t.Fatalf("dropped = %d, want 4", w.Dropped())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+}
+
 func waitForRows(t *testing.T, conn *sql.DB, want int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

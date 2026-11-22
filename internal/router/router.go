@@ -81,11 +81,13 @@ type Deps struct {
 	Routes                *customroute.Registry
 	Live                  *livetail.Hub
 	Admin                 *adminauth.Auth
+	SkippedRows           int
 	CookieSecure          bool
 	ClientIP              *clientip.Resolver
 	TrustedOrigins        []string
 	CORSOrigins           []string
 	DB                    *sql.DB
+	DBWrite               *sql.DB
 }
 
 // Server serves the /v1 API.
@@ -116,7 +118,10 @@ type Server struct {
 	trustedOrigin []string
 	corsOrigins   []string
 	db            *sql.DB
+	dbWrite       *sql.DB
 	started       time.Time
+
+	skippedRows int
 
 	reloadMu    sync.Mutex
 	comboMu     sync.Mutex
@@ -165,11 +170,13 @@ func New(d Deps) http.Handler {
 		routes:        d.Routes,
 		live:          d.Live,
 		adminAuth:     d.Admin,
+		skippedRows:   d.SkippedRows,
 		cookieSecure:  d.CookieSecure,
 		clientIP:      d.ClientIP,
 		trustedOrigin: normalizeOrigins(d.TrustedOrigins),
 		corsOrigins:   normalizeOrigins(d.CORSOrigins),
 		db:            d.DB,
+		dbWrite:       d.DBWrite,
 		started:       time.Now(),
 		comboWeight:   map[string][]int{},
 		latency:       map[int64]time.Duration{},
@@ -272,6 +279,15 @@ func New(d Deps) http.Handler {
 	return s.corsMiddleware(s.resolveClientIP(mux))
 }
 
+// writeDB returns the dedicated write pool when configured, so admin writes
+// never contend with reads on the general pool.
+func (s *Server) writeDB() *sql.DB {
+	if s.dbWrite != nil {
+		return s.dbWrite
+	}
+	return s.db
+}
+
 // reload republishes the hot snapshot and syncs the runtime registries after an
 // admin write. It never touches proxy topology; proxy changes use their own path.
 func (s *Server) reload(ctx context.Context) error {
@@ -287,6 +303,7 @@ func (s *Server) reload(ctx context.Context) error {
 		return err
 	}
 	s.cache.Replace(cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos))
+	s.skippedRows = cfg.Skipped
 	if s.keys != nil {
 		s.keys.Sync(cfg.Providers, cfg.ProviderKeys)
 	}

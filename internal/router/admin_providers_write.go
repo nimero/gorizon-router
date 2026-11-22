@@ -70,7 +70,7 @@ func (s *Server) handleAdminProviderCreate(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_provider", err.Error())
 		return
 	}
-	id, err := store.CreateProvider(r.Context(), s.db, input)
+	id, err := store.CreateProvider(r.Context(), s.writeDB(), input)
 	if err != nil {
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
 			writeError(w, http.StatusBadRequest, "kill_switch_requires_pool", err.Error())
@@ -102,7 +102,7 @@ func (s *Server) handleAdminProviderUpdate(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_provider", err.Error())
 		return
 	}
-	updated, err := store.UpdateProvider(r.Context(), s.db, id, input)
+	updated, err := store.UpdateProvider(r.Context(), s.writeDB(), id, input)
 	if err != nil {
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
 			writeError(w, http.StatusBadRequest, "kill_switch_requires_pool", err.Error())
@@ -162,7 +162,7 @@ func (s *Server) handleAdminProviderPatch(w http.ResponseWriter, r *http.Request
 		}
 		patch.Compat = &compat
 	}
-	updated, err := store.PatchProvider(r.Context(), s.db, id, patch)
+	updated, err := store.PatchProvider(r.Context(), s.writeDB(), id, patch)
 	if err != nil {
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
 			writeError(w, http.StatusBadRequest, "kill_switch_requires_pool", err.Error())
@@ -196,7 +196,7 @@ func (s *Server) handleAdminProviderDelete(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteProvider(r.Context(), s.db, id)
+	deleted, err := store.DeleteProvider(r.Context(), s.writeDB(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "provider_delete_failed", "could not delete the provider")
 		return

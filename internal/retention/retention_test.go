@@ -223,6 +223,28 @@ func TestCleanIsIdempotentAndAccumulatesSplitDays(t *testing.T) {
 	}
 }
 
+func TestCleanFoldsSavedCost(t *testing.T) {
+	conn := migrate(t)
+	if _, err := conn.Exec(`
+		INSERT INTO request_logs (
+			created_at, client_key_id, model_requested, model_used,
+			modality, status_code, saved_tokens, saved_cost
+		) VALUES (?, 1, 'm', 'm', 'chat', 200, 5, 2.5)
+	`, fixedNow.Add(-8*24*time.Hour).Unix()); err != nil {
+		t.Fatalf("insert log: %v", err)
+	}
+	if _, err := retention.Clean(context.Background(), conn, fixedNow); err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	var saved float64
+	if err := conn.QueryRow(`SELECT saved_cost FROM daily_stats WHERE client_key_id = 1`).Scan(&saved); err != nil {
+		t.Fatalf("read saved_cost: %v", err)
+	}
+	if saved != 2.5 {
+		t.Errorf("saved_cost = %v, want 2.5", saved)
+	}
+}
+
 func TestCleanOnEmptyDatabase(t *testing.T) {
 	conn := migrate(t)
 

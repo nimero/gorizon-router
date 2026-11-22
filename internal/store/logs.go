@@ -22,8 +22,11 @@ type LogFilter struct {
 
 // QueryLogs returns recent logs, newest first.
 func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlog.Event, error) {
-	if filter.Limit <= 0 || filter.Limit > 500 {
+	if filter.Limit <= 0 {
 		filter.Limit = 100
+	}
+	if filter.Limit > 500 {
+		filter.Limit = 500
 	}
 	query := `
 		SELECT l.id, l.created_at, l.client_key_id, l.client_key_name, l.client_ip, l.provider_id,

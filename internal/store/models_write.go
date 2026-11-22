@@ -96,8 +96,8 @@ func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelIn
 		return 0, err
 	}
 	result, err := conn.ExecContext(ctx, `
-		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, upstream_config_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, upstream_config_json, price_source)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')
 	`, providerID, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
 		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream)
 	if err != nil {
@@ -121,7 +121,7 @@ func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64
 	result, err := conn.ExecContext(ctx, `
 		UPDATE models SET
 			model_id = ?, alias = ?, modality = ?, modalities_json = ?, input_price = ?, output_price = ?,
-			currency = ?, context_length = ?, is_enabled = ?, upstream_config_json = ?
+			currency = ?, context_length = ?, is_enabled = ?, upstream_config_json = ?, price_source = 'manual'
 		WHERE id = ? AND provider_id = ?
 	`, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
 		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream, modelRowID, providerID)
@@ -193,6 +193,7 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		UPDATE models
 		SET modality = ?, modalities_json = ?
 		WHERE provider_id = ? AND model_id = ?
+		  AND price_source = 'sync'
 		  AND (modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]')
 	`)
 	if err != nil {
@@ -207,6 +208,7 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		    currency = CASE WHEN input_price = 0 AND output_price = 0 AND ? = 1 THEN ? ELSE currency END,
 		    context_length = CASE WHEN (context_length IS NULL OR context_length = 0) AND ? > 0 THEN ? ELSE context_length END
 		WHERE provider_id = ? AND model_id = ?
+		  AND price_source = 'sync'
 	`)
 	if err != nil {
 		return 0, fmt.Errorf("store: prepare price refresh: %w", err)

@@ -59,7 +59,10 @@ func main() {
 }
 
 func run() error {
-	dataDir := env("GORIZON_DATA_DIR", "./data")
+	dataDir, err := filepath.Abs(env("GORIZON_DATA_DIR", "./data"))
+	if err != nil {
+		return fmt.Errorf("resolve data dir: %w", err)
+	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
@@ -70,6 +73,11 @@ func run() error {
 		return err
 	}
 	defer conn.Close()
+	writeConn, err := db.OpenWrite(dbPath)
+	if err != nil {
+		return err
+	}
+	defer writeConn.Close()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		_ = os.Chmod(dbPath+suffix, 0o600)
 	}
@@ -147,13 +155,13 @@ func run() error {
 	routeRegistry.Sync(routes)
 
 	ttl := settingDuration(signalCtx, conn, "cache_ttl_seconds", 24*time.Hour)
-	responses := responsecache.New(conn, ttl, time.Now, responsecache.Limits{
+	responses := responsecache.New(writeConn, ttl, time.Now, responsecache.Limits{
 		MaxBytes: settingInt64(signalCtx, conn, "cache_max_bytes", responsecache.DefaultMaxBytes),
 		MaxRows:  int(settingInt64(signalCtx, conn, "cache_max_rows", int64(responsecache.DefaultMaxRows))),
 	})
 	live := livetail.NewHub()
-	video := videotask.NewStore(conn)
-	writer := requestlog.NewWriter(conn, 2048, 256, time.Second)
+	video := videotask.NewStore(writeConn)
+	writer := requestlog.NewWriter(writeConn, 2048, 256, time.Second)
 
 	trustedProxyList := envList("GORIZON_TRUSTED_PROXIES")
 	if len(trustedProxyList) == 0 {
@@ -190,11 +198,13 @@ func run() error {
 		Routes:               routeRegistry,
 		Live:                 live,
 		Admin:                adminAuth,
+		SkippedRows:          hotConfig.Skipped,
 		CookieSecure:         envBool("GORIZON_COOKIE_SECURE", false),
 		ClientIP:             trustedProxies,
 		TrustedOrigins:       trustedOrigins,
 		CORSOrigins:          corsOrigins,
 		DB:                   conn,
+		DBWrite:              writeConn,
 	})
 
 	workCtx, stopWork := context.WithCancel(context.Background())
@@ -208,8 +218,8 @@ func run() error {
 		}()
 	}
 	start(writer.Run)
-	start(runtimepersist.NewWriter(conn, keys, quotas, budgets, 0).Run)
-	start(retention.NewWorker(conn, time.Hour).Run)
+	start(runtimepersist.NewWriter(writeConn, keys, quotas, budgets, 0).Run)
+	start(retention.NewWorker(writeConn, time.Hour).Run)
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 
 	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second, CheckRedirect: netguard.SameOriginRedirect}
@@ -225,7 +235,7 @@ func run() error {
 	})
 	if syncURL := currencySyncURL(signalCtx, conn); syncURL != "" {
 		syncer := currency.NewSyncer(netguard.Client(10*time.Second), syncURL, 0, func(ctx context.Context, converter *currency.Converter) error {
-			return store.SaveCurrency(ctx, conn, converter)
+			return store.SaveCurrency(ctx, writeConn, converter)
 		})
 		start(syncer.Run)
 	}

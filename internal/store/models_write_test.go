@@ -114,6 +114,49 @@ func TestModelCRUDAndSync(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsManualPricesAndModalities(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+
+	manualID, err := store.CreateModel(ctx, conn, 1, store.ModelInput{
+		ModelID: "manual-model", Modality: domain.ModalityChat,
+		Modalities: []domain.Modality{domain.ModalityChat}, Currency: "USD", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateModel: %v", err)
+	}
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality, modalities_json) VALUES (2, 1, 'synced-model', 'chat', '["chat"]')`)
+
+	if _, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{
+		{ModelID: "manual-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
+			InputPrice: 3, OutputPrice: 9, Currency: "USD", ContextLength: 128000},
+		{ModelID: "synced-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
+			InputPrice: 1, OutputPrice: 2, Currency: "USD", ContextLength: 32000},
+	}); err != nil {
+		t.Fatalf("UpsertSyncedModels: %v", err)
+	}
+
+	var source, modalities string
+	var input, output float64
+	var context sql.NullInt64
+	if err := conn.QueryRow(`SELECT price_source, modalities_json, input_price, output_price, context_length FROM models WHERE id = ?`, manualID).
+		Scan(&source, &modalities, &input, &output, &context); err != nil {
+		t.Fatalf("read manual model: %v", err)
+	}
+	if source != "manual" || modalities != `["chat"]` || input != 0 || output != 0 || context.Int64 != 0 {
+		t.Errorf("manual model changed: source=%s modalities=%s price=%v/%v context=%v", source, modalities, input, output, context)
+	}
+
+	if err := conn.QueryRow(`SELECT price_source, modalities_json, input_price, output_price, context_length FROM models WHERE id = 2`).
+		Scan(&source, &modalities, &input, &output, &context); err != nil {
+		t.Fatalf("read synced model: %v", err)
+	}
+	if source != "sync" || modalities != `["chat","image"]` || input != 1 || output != 2 || !context.Valid || context.Int64 != 32000 {
+		t.Errorf("synced model = source=%s modalities=%s price=%v/%v context=%v", source, modalities, input, output, context)
+	}
+}
+
 func TestCreateModelRejectsInvalidModality(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'x', 'custom', 'https://x')`)

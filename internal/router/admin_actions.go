@@ -30,7 +30,7 @@ func (s *Server) handleAdminLanguage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_language", "language must be en or ru")
 		return
 	}
-	if err := store.SetSetting(r.Context(), s.db, languageSetting, payload.Value); err != nil {
+	if err := store.SetSetting(r.Context(), s.writeDB(), languageSetting, payload.Value); err != nil {
 		writeError(w, http.StatusInternalServerError, "language_save_failed", "could not save the language")
 		return
 	}
@@ -48,7 +48,7 @@ func (s *Server) handleAdminKeyReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := store.ResetProviderKey(r.Context(), s.db, providerID, keyID)
+	updated, err := store.ResetProviderKey(r.Context(), s.writeDB(), providerID, keyID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_reset_failed", "could not reset the provider key")
 		return

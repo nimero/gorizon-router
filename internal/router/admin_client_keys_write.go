@@ -112,7 +112,7 @@ func (s *Server) handleAdminClientKeyCreate(w http.ResponseWriter, r *http.Reque
 	}
 	input.KeyHash = hash
 	input.KeyPrefix = prefix
-	id, err := store.CreateClientKey(r.Context(), s.db, input)
+	id, err := store.CreateClientKey(r.Context(), s.writeDB(), input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_create_failed", err.Error())
 		return
@@ -140,7 +140,7 @@ func (s *Server) handleAdminClientKeyUpdate(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid_client_key", err.Error())
 		return
 	}
-	updated, err := store.UpdateClientKey(r.Context(), s.db, id, input)
+	updated, err := store.UpdateClientKey(r.Context(), s.writeDB(), id, input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_update_failed", err.Error())
 		return
@@ -171,7 +171,7 @@ func (s *Server) handleAdminClientKeySetActive(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "invalid_client_key", "active is required")
 		return
 	}
-	updated, err := store.SetClientKeyActive(r.Context(), s.db, id, *payload.Active)
+	updated, err := store.SetClientKeyActive(r.Context(), s.writeDB(), id, *payload.Active)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_update_failed", "could not update the client key")
 		return
@@ -199,7 +199,7 @@ func (s *Server) handleAdminClientKeyReissue(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, "key_issue_failed", "could not generate a client key")
 		return
 	}
-	updated, err := store.ReissueClientKey(r.Context(), s.db, id, hash, prefix)
+	updated, err := store.ReissueClientKey(r.Context(), s.writeDB(), id, hash, prefix)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_reissue_failed", "could not reissue the client key")
 		return
@@ -222,7 +222,7 @@ func (s *Server) handleAdminClientKeyDelete(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteClientKey(r.Context(), s.db, id)
+	deleted, err := store.DeleteClientKey(r.Context(), s.writeDB(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "key_delete_failed", "could not delete the client key")
 		return

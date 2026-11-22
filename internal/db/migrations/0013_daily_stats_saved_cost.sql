@@ -1,0 +1,1 @@
+ALTER TABLE daily_stats ADD COLUMN saved_cost REAL NOT NULL DEFAULT 0;

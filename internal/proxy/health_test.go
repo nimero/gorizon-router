@@ -62,6 +62,18 @@ func TestHealthCheckerUsesHTTPProbeThroughProxy(t *testing.T) {
 	if alive, _ := state.ProxyAlive(1); alive {
 		t.Fatal("proxy still alive after it answered 407")
 	}
+
+	status = http.StatusInternalServerError
+	checker.Check(t.Context())
+	if alive, _ := state.ProxyAlive(1); alive {
+		t.Fatal("proxy still alive after it answered 500")
+	}
+
+	status = http.StatusFound
+	checker.Check(t.Context())
+	if alive, _ := state.ProxyAlive(1); !alive {
+		t.Fatal("proxy marked dead after a 302 probe")
+	}
 }
 
 // The worker keeps pinging on a ticker and stops on cancellation.

@@ -53,8 +53,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 // handleAdminSession tells the UI whether a session exists without a 401.
 func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 	language := ""
-	if s.db != nil {
-		if value, err := store.GetSetting(r.Context(), s.db, languageSetting); err == nil {
+	if s.writeDB() != nil {
+		if value, err := store.GetSetting(r.Context(), s.writeDB(), languageSetting); err == nil {
 			language = value
 		}
 	}
@@ -117,8 +117,8 @@ func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.adminAuth != nil && s.isAdmin(r) {
 		version := s.adminAuth.SessionVersion() + 1
-		if s.db != nil {
-			if err := store.SetSetting(r.Context(), s.db, "admin_session_epoch", fmt.Sprint(version)); err != nil {
+		if s.writeDB() != nil {
+			if err := store.SetSetting(r.Context(), s.writeDB(), "admin_session_epoch", fmt.Sprint(version)); err != nil {
 				slog.Error("admin: persist logout epoch", "error", err)
 			}
 		}

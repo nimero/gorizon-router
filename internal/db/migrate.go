@@ -31,6 +31,9 @@ var migrations = []migration{
 	{version: 10, name: "0010_kill_switch_pool_guard.sql"},
 	{version: 11, name: "0011_security_and_routing.sql"},
 	{version: 12, name: "0012_provider_compat.sql"},
+	{version: 13, name: "0013_daily_stats_saved_cost.sql"},
+	{version: 14, name: "0014_request_log_indexes.sql"},
+	{version: 15, name: "0015_model_price_source.sql"},
 }
 
 // Migrate applies pending migrations, each in its own transaction. Applied

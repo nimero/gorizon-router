@@ -488,8 +488,8 @@ func hintSecret(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	if len(raw) <= 8 {
+	if len(raw) <= 4 {
 		return "[set]"
 	}
-	return raw[:3] + "..." + raw[len(raw)-4:]
+	return "..." + raw[len(raw)-4:]
 }

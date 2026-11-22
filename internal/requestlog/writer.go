@@ -85,9 +85,7 @@ func (w *Writer) Run(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		if err := w.insert(context.Background(), batch); err != nil {
-			slog.Error("requestlog: batch insert failed", "events", len(batch), "error", err)
-		}
+		w.insertWithRetry(batch)
 		batch = batch[:0]
 	}
 
@@ -117,6 +115,29 @@ func (w *Writer) Run(ctx context.Context) {
 			flush()
 		}
 	}
+}
+
+// insertWithRetry retries a failed batch with linear backoff, then splits it
+// in half until the events that cannot be written are counted in Dropped.
+func (w *Writer) insertWithRetry(batch []Event) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 100 * time.Millisecond)
+		}
+		lastErr = w.insert(context.Background(), batch)
+		if lastErr == nil {
+			return
+		}
+	}
+	if len(batch) > 1 {
+		mid := len(batch) / 2
+		w.insertWithRetry(batch[:mid])
+		w.insertWithRetry(batch[mid:])
+		return
+	}
+	slog.Error("requestlog: dropping an event that cannot be written", "error", lastErr)
+	w.dropped.Add(1)
 }
 
 func (w *Writer) insert(ctx context.Context, batch []Event) error {

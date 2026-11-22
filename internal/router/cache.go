@@ -14,7 +14,9 @@ const maxCacheBody = 8 << 20
 
 func modalityForPath(path string) string {
 	switch {
-	case path == "/v1/rerank", strings.HasPrefix(path, "/v1/embeddings"):
+	case path == "/v1/rerank":
+		return "rerank"
+	case strings.HasPrefix(path, "/v1/embeddings"):
 		return "embedding"
 	case path == "/v1/audio/speech":
 		return "tts"

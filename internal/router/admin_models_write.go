@@ -74,7 +74,7 @@ func (s *Server) handleAdminModelCreate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_model", err.Error())
 		return
 	}
-	id, err := store.CreateModel(r.Context(), s.db, providerID, input)
+	id, err := store.CreateModel(r.Context(), s.writeDB(), providerID, input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "model_create_failed", err.Error())
 		return
@@ -106,7 +106,7 @@ func (s *Server) handleAdminModelUpdate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_model", err.Error())
 		return
 	}
-	updated, err := store.UpdateModel(r.Context(), s.db, providerID, modelID, input)
+	updated, err := store.UpdateModel(r.Context(), s.writeDB(), providerID, modelID, input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "model_update_failed", err.Error())
 		return
@@ -133,7 +133,7 @@ func (s *Server) handleAdminModelDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteModel(r.Context(), s.db, providerID, modelID)
+	deleted, err := store.DeleteModel(r.Context(), s.writeDB(), providerID, modelID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "model_delete_failed", "could not delete the model")
 		return

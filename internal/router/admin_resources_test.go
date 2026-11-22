@@ -105,7 +105,7 @@ func TestAdminProvidersUseLiveKeyStatusAndHideSecrets(t *testing.T) {
 	if strings.Contains(body, "sk-very-secret-key-1234") {
 		t.Errorf("providers response leaked the raw key")
 	}
-	if !strings.Contains(body, "sk-...1234") {
+	if !strings.Contains(body, "...1234") {
 		t.Errorf("providers response lost the key hint: %s", body)
 	}
 	if !strings.Contains(body, `"Status":"cooldown"`) {

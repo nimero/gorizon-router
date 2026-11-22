@@ -150,6 +150,35 @@ func TestLoadSnapshot(t *testing.T) {
 	}
 }
 
+func TestLoadHotConfigSkipsBrokenRows(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, compat_json) VALUES (1, 'good', 'openai', 'https://good', '{}')`)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, compat_json) VALUES (2, 'broken', 'openai', 'https://broken', '{')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality) VALUES (1, 1, 'good-model', 'chat')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality, upstream_config_json) VALUES (2, 1, 'broken-model', 'chat', '{')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (1, 1, 'good', 'sk-good')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token) VALUES (2, 1, 'broken', 'enc:v1:not-ciphertext')`)
+
+	cfg, err := store.LoadHotConfig(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadHotConfig with broken rows: %v", err)
+	}
+	if cfg.Skipped != 3 {
+		t.Errorf("skipped = %d, want 3", cfg.Skipped)
+	}
+	if len(cfg.Providers) != 1 || cfg.Providers[0].Name != "good" {
+		t.Errorf("providers = %+v, want only the readable one", cfg.Providers)
+	}
+	if len(cfg.Models) != 1 || cfg.Models[0].ModelID != "good-model" {
+		t.Errorf("models = %+v, want only the readable one", cfg.Models)
+	}
+	if len(cfg.ProviderKeys) != 1 || cfg.ProviderKeys[0].APIKey.Reveal() != "sk-good" {
+		t.Errorf("provider keys = %+v, want only the readable one", cfg.ProviderKeys)
+	}
+}
+
 func TestLoadSnapshotEmptyDB(t *testing.T) {
 	conn := migrate(t)
 

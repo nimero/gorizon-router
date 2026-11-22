@@ -14,7 +14,7 @@ type comboTargetJSON struct {
 	Weight int    `json:"weight"`
 }
 
-func loadCombos(ctx context.Context, conn *sql.DB) ([]domain.Combo, error) {
+func loadCombos(ctx context.Context, conn queryer) ([]domain.Combo, error) {
 	rows, err := conn.QueryContext(ctx, `SELECT id, name, strategy, targets_json, config_json FROM combos`)
 	if err != nil {
 		return nil, fmt.Errorf("store: query combos: %w", err)

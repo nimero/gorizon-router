@@ -55,7 +55,7 @@ func (s *Server) handleAdminComboCreate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_combo", err.Error())
 		return
 	}
-	id, err := store.CreateCombo(r.Context(), s.db, input)
+	id, err := store.CreateCombo(r.Context(), s.writeDB(), input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "combo_create_failed", err.Error())
 		return
@@ -83,7 +83,7 @@ func (s *Server) handleAdminComboUpdate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_combo", err.Error())
 		return
 	}
-	updated, err := store.UpdateCombo(r.Context(), s.db, id, input)
+	updated, err := store.UpdateCombo(r.Context(), s.writeDB(), id, input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "combo_update_failed", err.Error())
 		return
@@ -106,7 +106,7 @@ func (s *Server) handleAdminComboDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteCombo(r.Context(), s.db, id)
+	deleted, err := store.DeleteCombo(r.Context(), s.writeDB(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "combo_delete_failed", "could not delete the combo")
 		return

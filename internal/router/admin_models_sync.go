@@ -51,7 +51,7 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	for _, model := range models {
 		ids = append(ids, model.ModelID)
 	}
-	added, err := store.UpsertSyncedModels(r.Context(), s.db, providerID, models)
+	added, err := store.UpsertSyncedModels(r.Context(), s.writeDB(), providerID, models)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "model_sync_failed", "could not save synced models")
 		return

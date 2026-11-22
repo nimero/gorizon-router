@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -203,6 +204,33 @@ func TestForeignKeysEnforced(t *testing.T) {
 	}
 	if count != 0 {
 		t.Errorf("provider_keys rows = %d, want 0 after provider delete", count)
+	}
+}
+
+func TestOpenRelativePathStaysInTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	conn, err := db.Open(filepath.Join("data", "gorizon.db"))
+	if err != nil {
+		t.Fatalf("Open relative: %v", err)
+	}
+	conn.Close()
+	if _, err := os.Stat(filepath.Join(dir, "data", "gorizon.db")); err != nil {
+		t.Fatalf("database was not created in the working directory: %v", err)
+	}
+}
+
+func TestOpenWriteUsesOneConnection(t *testing.T) {
+	conn, err := db.OpenWrite(filepath.Join(t.TempDir(), "write.db"))
+	if err != nil {
+		t.Fatalf("OpenWrite: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if got := conn.Stats().MaxOpenConnections; got != 1 {
+		t.Errorf("MaxOpenConnections = %d, want 1", got)
 	}
 }
 

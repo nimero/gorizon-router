@@ -23,7 +23,7 @@ func (s *Server) handleAdminProxyPoolCreate(w http.ResponseWriter, r *http.Reque
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	id, err := store.CreateProxyPool(r.Context(), s.db, store.ProxyPoolInput{
+	id, err := store.CreateProxyPool(r.Context(), s.writeDB(), store.ProxyPoolInput{
 		Name: payload.Name, Strategy: payload.Strategy,
 		HealthCheckURL: payload.HealthCheckURL, CheckIntervalSec: payload.CheckIntervalSec,
 	})
@@ -49,7 +49,7 @@ func (s *Server) handleAdminProxyPoolUpdate(w http.ResponseWriter, r *http.Reque
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	updated, err := store.UpdateProxyPool(r.Context(), s.db, poolID, store.ProxyPoolInput{
+	updated, err := store.UpdateProxyPool(r.Context(), s.writeDB(), poolID, store.ProxyPoolInput{
 		Name: payload.Name, Strategy: payload.Strategy,
 		HealthCheckURL: payload.HealthCheckURL, CheckIntervalSec: payload.CheckIntervalSec,
 	})
@@ -75,7 +75,7 @@ func (s *Server) handleAdminProxyPoolDelete(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	deleted, err := store.DeleteProxyPool(r.Context(), s.db, poolID)
+	deleted, err := store.DeleteProxyPool(r.Context(), s.writeDB(), poolID)
 	if err != nil {
 		if errors.Is(err, store.ErrPoolInUseByKillSwitch) {
 			writeError(w, http.StatusConflict, "pool_in_use_by_kill_switch", err.Error())
@@ -120,7 +120,7 @@ func (s *Server) handleAdminProxyImport(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "too_many_proxies", "import at most 1000 proxies at once")
 		return
 	}
-	added, invalid, err := store.ImportProxies(r.Context(), s.db, poolID, lines)
+	added, invalid, err := store.ImportProxies(r.Context(), s.writeDB(), poolID, lines)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "proxy_import_failed", err.Error())
 		return
@@ -150,7 +150,7 @@ func (s *Server) handleAdminProxyUpdate(w http.ResponseWriter, r *http.Request) 
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	updated, err := store.UpdateProxy(r.Context(), s.db, poolID, proxyID, payload.URL, payload.KeepPassword)
+	updated, err := store.UpdateProxy(r.Context(), s.writeDB(), poolID, proxyID, payload.URL, payload.KeepPassword)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "proxy_update_failed", err.Error())
 		return
@@ -178,7 +178,7 @@ func (s *Server) handleAdminProxyDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	force := r.URL.Query().Get("force") == "true"
-	deleted, err := store.DeleteProxy(r.Context(), s.db, poolID, proxyID, force)
+	deleted, err := store.DeleteProxy(r.Context(), s.writeDB(), poolID, proxyID, force)
 	if errors.Is(err, store.ErrProxyInUseByStickyKey) {
 		writeError(w, http.StatusConflict, "proxy_in_use_by_sticky_key", "proxy is pinned by one or more provider keys; repeat with force=true to unbind them")
 		return

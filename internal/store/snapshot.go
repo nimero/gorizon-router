@@ -20,26 +20,45 @@ type HotConfig struct {
 	ProviderKeys []domain.ProviderKey
 	Providers    []domain.Provider
 	Combos       []domain.Combo
+	Skipped      int
 }
 
-// LoadHotConfig reads all hot-path configuration in one pass.
+// queryer is implemented by both *sql.DB and *sql.Tx.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// LoadHotConfig reads all hot-path configuration in one read-only transaction,
+// so every loader sees the same database snapshot.
 func LoadHotConfig(ctx context.Context, conn *sql.DB) (HotConfig, error) {
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return HotConfig{}, fmt.Errorf("store: begin config snapshot: %w", err)
+	}
+	defer tx.Rollback()
+
 	var cfg HotConfig
-	var err error
-	if cfg.Models, err = loadModels(ctx, conn); err != nil {
+	var skipped int
+	if cfg.Models, skipped, err = loadModels(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
-	if cfg.ProviderKeys, err = loadProviderKeys(ctx, conn); err != nil {
+	cfg.Skipped += skipped
+	if cfg.ProviderKeys, skipped, err = loadProviderKeys(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
-	if cfg.ClientKeys, err = loadClientKeys(ctx, conn); err != nil {
+	cfg.Skipped += skipped
+	if cfg.ClientKeys, err = loadClientKeys(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
-	if cfg.Providers, err = loadProviders(ctx, conn); err != nil {
+	if cfg.Providers, skipped, err = loadProviders(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
-	if cfg.Combos, err = loadCombos(ctx, conn); err != nil {
+	cfg.Skipped += skipped
+	if cfg.Combos, err = loadCombos(ctx, tx); err != nil {
 		return HotConfig{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return HotConfig{}, fmt.Errorf("store: commit config snapshot: %w", err)
 	}
 	return cfg, nil
 }
@@ -53,7 +72,7 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 	return cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos), nil
 }
 
-func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error) {
+func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy,
 		       custom_headers_json, compat_json
@@ -61,11 +80,12 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 		WHERE is_enabled = 1
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("store: query providers: %w", err)
+		return nil, 0, fmt.Errorf("store: query providers: %w", err)
 	}
 	defer rows.Close()
 
 	var providers []domain.Provider
+	skipped := 0
 	for rows.Next() {
 		var (
 			p        domain.Provider
@@ -75,11 +95,13 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 			compat   string
 		)
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers, &compat); err != nil {
-			return nil, fmt.Errorf("store: scan provider: %w", err)
+			return nil, 0, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)
 		if err != nil {
-			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+			slog.Warn("store: skipping provider with an invalid rotation", "provider_id", p.ID, "error", err)
+			skipped++
+			continue
 		}
 		p.KeyRotation = strategy
 		if poolID.Valid {
@@ -89,27 +111,33 @@ func loadProviders(ctx context.Context, conn *sql.DB) ([]domain.Provider, error)
 		if headers.Valid {
 			plain, err := decryptNullable(headers)
 			if err != nil {
-				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+				slog.Warn("store: skipping provider with unreadable headers", "provider_id", p.ID, "error", err)
+				skipped++
+				continue
 			}
 			scheme, err := parseProviderAuthScheme(plain)
 			if err != nil {
-				return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+				slog.Warn("store: skipping provider with an invalid auth scheme", "provider_id", p.ID, "error", err)
+				skipped++
+				continue
 			}
 			p.AuthScheme = scheme
 		}
 		p.Compat, err = domain.ParseCompat(compat)
 		if err != nil {
-			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+			slog.Warn("store: skipping provider with invalid compat", "provider_id", p.ID, "error", err)
+			skipped++
+			continue
 		}
 		providers = append(providers, p)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: iterate providers: %w", err)
+		return nil, 0, fmt.Errorf("store: iterate providers: %w", err)
 	}
-	return providers, nil
+	return providers, skipped, nil
 }
 
-func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
+func loadModels(ctx context.Context, conn queryer) ([]domain.Model, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT m.id, m.provider_id, m.model_id, m.alias, m.modality, m.modalities_json,
 		       m.input_price, m.output_price, m.currency, m.context_length, m.upstream_config_json
@@ -118,11 +146,12 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 		WHERE m.is_enabled = 1 AND p.is_enabled = 1
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("store: query models: %w", err)
+		return nil, 0, fmt.Errorf("store: query models: %w", err)
 	}
 	defer rows.Close()
 
 	var models []domain.Model
+	skipped := 0
 	for rows.Next() {
 		var (
 			m          domain.Model
@@ -134,11 +163,13 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 		)
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ModelID, &alias, &modStr, &modsJSON,
 			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &upstreamJS); err != nil {
-			return nil, fmt.Errorf("store: scan model: %w", err)
+			return nil, 0, fmt.Errorf("store: scan model: %w", err)
 		}
 		modality, err := domain.ParseModality(modStr)
 		if err != nil {
-			return nil, fmt.Errorf("store: model %d: %w", m.ID, err)
+			slog.Warn("store: skipping model with an invalid modality", "model_id", m.ID, "error", err)
+			skipped++
+			continue
 		}
 		m.Modality = modality
 		m.Modalities = modelModalities(modStr, modsJSON)
@@ -147,29 +178,32 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 		if upstreamJS.Valid && upstreamJS.String != "" {
 			cfg, err := domain.ParseUpstreamConfig(upstreamJS.String)
 			if err != nil {
-				return nil, fmt.Errorf("store: model %d: %w", m.ID, err)
+				slog.Warn("store: skipping model with invalid upstream config", "model_id", m.ID, "error", err)
+				skipped++
+				continue
 			}
 			m.Upstream = cfg
 		}
 		models = append(models, m)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: iterate models: %w", err)
+		return nil, 0, fmt.Errorf("store: iterate models: %w", err)
 	}
-	return models, nil
+	return models, skipped, nil
 }
 
-func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, error) {
+func loadProviderKeys(ctx context.Context, conn queryer) ([]domain.ProviderKey, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id, quota_config_json, last_used_at
 		FROM provider_keys
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("store: query provider keys: %w", err)
+		return nil, 0, fmt.Errorf("store: query provider keys: %w", err)
 	}
 	defer rows.Close()
 
 	var keys []domain.ProviderKey
+	skipped := 0
 	for rows.Next() {
 		var (
 			k             domain.ProviderKey
@@ -182,16 +216,20 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 		)
 		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &apiKey, &k.Weight, &statusStr,
 			&cooldownUntil, &stickyProxy, &quotaJSON, &lastUsed); err != nil {
-			return nil, fmt.Errorf("store: scan provider key: %w", err)
+			return nil, 0, fmt.Errorf("store: scan provider key: %w", err)
 		}
 		status, err := domain.ParseKeyStatus(statusStr)
 		if err != nil {
-			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+			slog.Warn("store: skipping provider key with an invalid status", "key_id", k.ID, "error", err)
+			skipped++
+			continue
 		}
 		k.Status = status
 		secret, err := openSecret(apiKey)
 		if err != nil {
-			return nil, fmt.Errorf("store: provider key %d: %w", k.ID, err)
+			slog.Warn("store: skipping provider key that cannot be decrypted", "key_id", k.ID, "error", err)
+			skipped++
+			continue
 		}
 		k.APIKey = domain.Secret(secret)
 		if quotaJSON.Valid {
@@ -215,12 +253,12 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 		keys = append(keys, k)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: iterate provider keys: %w", err)
+		return nil, 0, fmt.Errorf("store: iterate provider keys: %w", err)
 	}
-	return keys, nil
+	return keys, skipped, nil
 }
 
-func loadClientKeys(ctx context.Context, conn *sql.DB) ([]domain.ClientKey, error) {
+func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
 		       rpm_limit, rpd_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
