@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"gorizon-router/internal/compress"
 	"gorizon-router/internal/domain"
@@ -83,6 +84,50 @@ func TestWindowDropsOnlyAsManyMessagesAsNeeded(t *testing.T) {
 	}
 	if len(messages) >= 10 {
 		t.Fatalf("messages = %d, want the body trimmed under the budget", len(messages))
+	}
+}
+
+func TestWindowNeverSplitsAToolCallFromItsResult(t *testing.T) {
+	body := []byte(`{"model":"m","messages":[
+		{"role":"user","content":"` + strings.Repeat("x", 600) + `"},
+		{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"f","arguments":"{}"}}]},
+		{"role":"tool","tool_call_id":"c1","content":"` + strings.Repeat("y", 600) + `"},
+		{"role":"user","content":"final"}
+	]}`)
+
+	out, err := compress.Apply(body, domain.CompressionConfig{MaxTokens: 50, KeepLast: 2})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	messages := messagesOf(t, out)
+	for i, message := range messages {
+		if message["role"] != "tool" {
+			continue
+		}
+		if i == 0 || messages[i-1]["role"] != "assistant" {
+			t.Fatalf("tool message at %d lost its assistant: %+v", i, messages)
+		}
+	}
+	if len(messages) < 2 || messages[len(messages)-1]["role"] != "user" {
+		t.Errorf("messages = %+v, want the last user turn kept", messages)
+	}
+}
+
+func TestToolTruncationStaysOnRuneBoundaries(t *testing.T) {
+	long := strings.Repeat("привет", 200)
+	body := []byte(`{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"tool","content":"` + long + `"}]}`)
+
+	out, err := compress.Apply(body, domain.CompressionConfig{ToolChars: 101})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	messages := messagesOf(t, out)
+	tool := messages[1]["content"].(string)
+	if !utf8.ValidString(tool) {
+		t.Fatalf("truncated content is not valid UTF-8: %q", tool)
+	}
+	if strings.ContainsRune(tool, utf8.RuneError) {
+		t.Errorf("truncated content contains a replacement rune")
 	}
 }
 

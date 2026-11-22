@@ -83,7 +83,9 @@ func readMultipart(r *http.Request) (io.ReadSeeker, requestShape, func(), error)
 		cleanup()
 		return nil, requestShape{}, func() {}, fmt.Errorf("rewind upload: %w", err)
 	}
-	return file, requestShape{Model: model, Size: size}, cleanup, nil
+	// The transport closes the request body after every attempt. Keep the file
+	// open for the next key or combo fallback; cleanup owns the real Close.
+	return struct{ io.ReadSeeker }{file}, requestShape{Model: model, Size: size}, cleanup, nil
 }
 
 // multipartModel finds the model field by reading parts, then leaves the

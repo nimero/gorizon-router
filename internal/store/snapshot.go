@@ -161,7 +161,7 @@ func loadModels(ctx context.Context, conn *sql.DB) ([]domain.Model, error) {
 
 func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id, quota_config_json
+		SELECT id, provider_id, name, api_key_or_token, weight, status, cooldown_until, sticky_proxy_id, quota_config_json, last_used_at
 		FROM provider_keys
 	`)
 	if err != nil {
@@ -178,9 +178,10 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 			cooldownUntil sql.NullInt64
 			stickyProxy   sql.NullInt64
 			quotaJSON     sql.NullString
+			lastUsed      sql.NullInt64
 		)
 		if err := rows.Scan(&k.ID, &k.ProviderID, &k.Name, &apiKey, &k.Weight, &statusStr,
-			&cooldownUntil, &stickyProxy, &quotaJSON); err != nil {
+			&cooldownUntil, &stickyProxy, &quotaJSON, &lastUsed); err != nil {
 			return nil, fmt.Errorf("store: scan provider key: %w", err)
 		}
 		status, err := domain.ParseKeyStatus(statusStr)
@@ -207,6 +208,9 @@ func loadProviderKeys(ctx context.Context, conn *sql.DB) ([]domain.ProviderKey, 
 		if stickyProxy.Valid {
 			id := stickyProxy.Int64
 			k.StickyProxyID = &id
+		}
+		if lastUsed.Valid {
+			k.LastUsedAt = time.Unix(lastUsed.Int64, 0).UTC()
 		}
 		keys = append(keys, k)
 	}

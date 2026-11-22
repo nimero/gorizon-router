@@ -2,6 +2,7 @@ package resethint_test
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -31,6 +32,15 @@ func TestParseAcceptsTheFormsUpstreamsSend(t *testing.T) {
 		if ok != tt.ok || got != tt.want {
 			t.Errorf("Parse(%q) = %v, %v; want %v, %v", tt.in, got, ok, tt.want, tt.ok)
 		}
+	}
+}
+
+func TestParseTreatsLargeIntegersAsUnixTimestamps(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	stamp := strconv.FormatInt(now.Add(3*time.Minute).Unix(), 10)
+	wait, ok := resethint.Parse(stamp, now)
+	if !ok || wait != 3*time.Minute {
+		t.Fatalf("Parse(%q) = %v, %v; want 3m", stamp, wait, ok)
 	}
 }
 

@@ -58,13 +58,13 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	defer delivery.cancel()
 	defer delivery.resp.Body.Close()
 
-	responseBody, err := io.ReadAll(io.LimitReader(delivery.resp.Body, maxCacheBody+1))
-	if err != nil || len(responseBody) > maxCacheBody {
+	responseBody, fits, err := readBounded(delivery.resp.Body)
+	if err != nil {
 		s.logRejection(key, r, shape.Model, "video", shape.Stream, http.StatusBadGateway, "could not read the upstream response", start)
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return
 	}
-	if delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300 && s.video != nil {
+	if fits && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300 && s.video != nil {
 		if taskID := videotask.ExtractID(responseBody); taskID != "" {
 			task := videotask.Task{
 				ID:             taskID,
@@ -83,6 +83,9 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	copyResponseHeaders(w.Header(), delivery.resp.Header)
 	w.WriteHeader(delivery.resp.StatusCode)
 	_, _ = w.Write(responseBody)
+	if !fits {
+		_, _ = io.Copy(w, delivery.resp.Body)
+	}
 	s.quotas.Record(delivery.key.ID, 0)
 	s.logEvent(key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }

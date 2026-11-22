@@ -97,6 +97,22 @@ func TestProviderKeyCRUDQuotaAndPause(t *testing.T) {
 		t.Errorf("resumed status = %s, %v", status, err)
 	}
 
+	exec(t, conn, `UPDATE provider_keys SET status = 'exhausted', cooldown_until = 12345 WHERE id = ?`, keyID)
+	replaced, err := store.UpdateProviderKey(ctx, conn, 1, keyID, store.ProviderKeyInput{
+		Name: "primary-renamed", APIKey: "sk-new-secret", Weight: 1,
+	})
+	if err != nil || !replaced {
+		t.Fatalf("replace secret = %v, %v", replaced, err)
+	}
+	var cooldown sql.NullInt64
+	if err := conn.QueryRow(`SELECT api_key_or_token, status, cooldown_until FROM provider_keys WHERE id = ?`, keyID).
+		Scan(&secret, &status, &cooldown); err != nil {
+		t.Fatalf("read replaced key: %v", err)
+	}
+	if secret != "sk-new-secret" || status != "active" || cooldown.Valid {
+		t.Errorf("replaced key = %s %s %v, want an active key without a cooldown", secret, status, cooldown)
+	}
+
 	if cleared, err := store.SetProviderKeyQuota(ctx, conn, 1, keyID, 0, 0, 0); err != nil || !cleared {
 		t.Fatalf("clear quota = %v, %v", cleared, err)
 	}

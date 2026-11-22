@@ -5,6 +5,7 @@ package keypool
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"slices"
@@ -22,10 +23,11 @@ var (
 )
 
 type slot struct {
-	key      domain.ProviderKey
-	uses     int64
-	lastUsed time.Time
-	current  int // smooth weighted round-robin score
+	key         domain.ProviderKey
+	uses        int64
+	lastUsed    time.Time
+	current     int      // smooth weighted round-robin score
+	fingerprint [32]byte // detects a replaced secret across reloads
 }
 
 // Pool holds the runtime state of one provider's keys. A single mutex guards
@@ -41,7 +43,11 @@ type Pool struct {
 func New(strategy domain.RotationStrategy, keys []domain.ProviderKey, now func() time.Time) *Pool {
 	p := &Pool{strategy: strategy, now: now}
 	for _, k := range keys {
-		p.slots = append(p.slots, slot{key: k})
+		p.slots = append(p.slots, slot{
+			key:         k,
+			lastUsed:    k.LastUsedAt,
+			fingerprint: sha256.Sum256([]byte(k.APIKey.Reveal())),
+		})
 	}
 	slices.SortFunc(p.slots, func(a, b slot) int { return cmp.Compare(a.key.ID, b.key.ID) })
 	return p
@@ -141,6 +147,28 @@ func (p *Pool) find(keyID int64) *slot {
 	return nil
 }
 
+// RetryAfter reports the nearest moment a cooldown key becomes usable.
+func (p *Pool) RetryAfter() (time.Duration, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	var soonest time.Time
+	for i := range p.slots {
+		s := &p.slots[i]
+		s.key.Thaw(now)
+		if s.key.Available(now) {
+			return 0, true
+		}
+		if s.key.Status == domain.KeyCooldown && (soonest.IsZero() || s.key.CooldownUntil.Before(soonest)) {
+			soonest = s.key.CooldownUntil
+		}
+	}
+	if soonest.IsZero() {
+		return 0, false
+	}
+	return soonest.Sub(now), true
+}
+
 // Key returns a snapshot of one key's current state.
 func (p *Pool) Key(keyID int64) (domain.ProviderKey, bool) {
 	p.mu.Lock()
@@ -214,7 +242,12 @@ func (p *Pool) inherit(prev *Pool) {
 		if old == nil {
 			continue
 		}
-		s.uses, s.current = old.uses, old.current
+		if s.fingerprint != old.fingerprint {
+			// A new secret is a new identity: never inherit a kill or cooldown
+			// that belongs to the old credential.
+			continue
+		}
+		s.uses, s.current, s.lastUsed = old.uses, old.current, old.lastUsed
 		if s.key.Status == domain.KeyDisabled || old.key.Status == domain.KeyDisabled {
 			continue
 		}

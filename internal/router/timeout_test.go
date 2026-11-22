@@ -85,6 +85,45 @@ func TestStreamingRequestTimesOutBeforeHeadersAndFailsOver(t *testing.T) {
 	}
 }
 
+func TestNonStreamingComboFailsOverOnHeaderTimeout(t *testing.T) {
+	var secondCalls atomic.Int64
+	second := newCountingUpstream(t, &secondCalls)
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{
+			provider(1, "openai", silentUpstream(t)),
+			provider(2, "openai", second),
+		},
+		models: []domain.Model{
+			model(1, 1, "first", 1),
+			model(2, 2, "second", 1),
+		},
+		keys: []domain.ProviderKey{
+			key(1, 1, "upstream-key-1"),
+			key(2, 2, "upstream-key-2"),
+		},
+		combos: []domain.Combo{{
+			ID: 1, Name: "combo", Strategy: domain.ComboFallback,
+			Targets: []domain.ComboTarget{{Model: "first", Weight: 1}, {Model: "second", Weight: 1}},
+		}},
+		headerTimeout:   150 * time.Millisecond,
+		upstreamTimeout: 5 * time.Second,
+	})
+	srv := f.server(t)
+
+	start := time.Now()
+	resp := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(`{"model":"combo","messages":[]}`), "application/json")
+	body := readBody(t, resp)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("failover took %v, want the header deadline to bound it", elapsed)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "resp-1") {
+		t.Fatalf("status = %d body = %q, want the second provider's response", resp.StatusCode, body)
+	}
+	if secondCalls.Load() != 1 {
+		t.Errorf("second provider calls = %d, want 1", secondCalls.Load())
+	}
+}
+
 func TestStreamingBodyIsCancelledWhenItStalls(t *testing.T) {
 	release := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

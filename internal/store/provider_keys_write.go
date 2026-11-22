@@ -123,8 +123,8 @@ func UpdateProviderKey(ctx context.Context, conn *sql.DB, providerID, keyID int6
 		if err != nil {
 			return false, fmt.Errorf("store: encrypt provider key: %w", err)
 		}
-		sets = append(sets, "api_key_or_token = ?")
-		args = append(args, secret)
+		sets = append(sets, "api_key_or_token = ?", "status = ?", "cooldown_until = NULL")
+		args = append(args, secret, string(domain.KeyActive))
 	}
 	args = append(args, keyID, providerID)
 	result, err := conn.ExecContext(ctx,

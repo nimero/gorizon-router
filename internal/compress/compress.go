@@ -5,6 +5,7 @@ package compress
 import (
 	"encoding/json"
 	"fmt"
+	"unicode/utf8"
 
 	"gorizon-router/internal/domain"
 )
@@ -59,10 +60,33 @@ func truncateToolOutputs(messages []any, limit int) bool {
 		}
 		head := limit * 7 / 10
 		tail := limit - head
-		message["content"] = content[:head] + truncatedMarker + content[len(content)-tail:]
+		message["content"] = cutHead(content, head) + truncatedMarker + cutTail(content, tail)
 		changed = true
 	}
 	return changed
+}
+
+// cutHead keeps at most n bytes without splitting a UTF-8 rune.
+func cutHead(value string, n int) string {
+	if n >= len(value) {
+		return value
+	}
+	for n > 0 && !utf8.RuneStart(value[n]) {
+		n--
+	}
+	return value[:n]
+}
+
+// cutTail drops bytes from the front without splitting a UTF-8 rune.
+func cutTail(value string, n int) string {
+	start := len(value) - n
+	if start <= 0 {
+		return value
+	}
+	for start < len(value) && !utf8.RuneStart(value[start]) {
+		start++
+	}
+	return value[start:]
 }
 
 // applyWindow drops the oldest non-system messages until the estimated token
@@ -103,13 +127,23 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 	total := len(encoded)
 
 	dropped := false
+	groups := groupMessages(conversation)
 	for len(conversation) > keepLast && total/4 > cfg.MaxTokens {
-		size, err := json.Marshal(conversation[0])
-		if err != nil {
-			return false
+		group := groups[0]
+		// A tool-call turn and its results are one unit: drop all of it or
+		// none, so the window never leaves an orphan tool message.
+		if len(conversation)-len(group) < keepLast {
+			break
 		}
-		total -= len(size) + 1
-		conversation = conversation[1:]
+		for _, message := range group {
+			size, err := json.Marshal(message)
+			if err != nil {
+				return false
+			}
+			total -= len(size) + 1
+		}
+		conversation = conversation[len(group):]
+		groups = groups[1:]
 		dropped = true
 	}
 	if !dropped {
@@ -117,4 +151,39 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 	}
 	payload["messages"] = append(system, conversation...)
 	return true
+}
+
+// groupMessages pairs every assistant tool-call turn with the tool results
+// that answer it. A stray tool message forms its own group.
+func groupMessages(conversation []any) [][]any {
+	groups := make([][]any, 0, len(conversation))
+	for i := 0; i < len(conversation); {
+		end := i + 1
+		if hasToolCalls(conversation[i]) || roleOf(conversation[i]) == "tool" {
+			for end < len(conversation) && roleOf(conversation[end]) == "tool" {
+				end++
+			}
+		}
+		groups = append(groups, conversation[i:end])
+		i = end
+	}
+	return groups
+}
+
+func hasToolCalls(message any) bool {
+	m, ok := message.(map[string]any)
+	if !ok {
+		return false
+	}
+	calls, ok := m["tool_calls"].([]any)
+	return ok && len(calls) > 0
+}
+
+func roleOf(message any) string {
+	m, ok := message.(map[string]any)
+	if !ok {
+		return ""
+	}
+	role, _ := m["role"].(string)
+	return role
 }

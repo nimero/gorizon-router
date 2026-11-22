@@ -8,21 +8,23 @@ import (
 	"sync"
 )
 
-// usageReader observes SSE frames as they pass through and keeps the last
-// prompt/completion totals. It never buffers the whole stream.
+// usageReader observes SSE frames as they pass through and keeps the largest
+// cumulative prompt/completion totals. It never buffers the whole stream.
 type usageReader struct {
-	body io.ReadCloser
+	body     io.ReadCloser
+	modality string
 
-	mu         sync.Mutex
-	pending    []byte
-	bytes      int64
-	prompt     int64
-	completion int64
-	provider   string
+	mu           sync.Mutex
+	pending      []byte
+	bytes        int64
+	contentBytes int64
+	prompt       int64
+	completion   int64
+	provider     string
 }
 
-func newUsageReader(body io.ReadCloser) *usageReader {
-	return &usageReader{body: body}
+func newUsageReader(body io.ReadCloser, modality string) *usageReader {
+	return &usageReader{body: body, modality: modality}
 }
 
 func (u *usageReader) Read(p []byte) (int, error) {
@@ -39,10 +41,13 @@ func (u *usageReader) Close() error { return u.body.Close() }
 func (u *usageReader) Tokens() (int64, int64) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.prompt == 0 && u.completion == 0 && u.bytes > 0 {
-		return u.bytes / 4, 0
+	if u.prompt > 0 || u.completion > 0 {
+		return u.prompt, u.completion
 	}
-	return u.prompt, u.completion
+	if u.modality == "chat" && u.contentBytes > 0 {
+		return u.contentBytes / 4, 0
+	}
+	return 0, 0
 }
 
 // Provider returns the aggregator's reported sub-provider, if any.
@@ -73,19 +78,26 @@ func (u *usageReader) observe(chunk []byte) {
 }
 
 type sseUsage struct {
-	Provider string `json:"provider"`
-	Usage    struct {
-		PromptTokens     int64 `json:"prompt_tokens"`
-		CompletionTokens int64 `json:"completion_tokens"`
-		InputTokens      int64 `json:"input_tokens"`
-		OutputTokens     int64 `json:"output_tokens"`
-	} `json:"usage"`
-	Message struct {
-		Usage struct {
-			InputTokens  int64 `json:"input_tokens"`
-			OutputTokens int64 `json:"output_tokens"`
-		} `json:"usage"`
+	Provider string     `json:"provider"`
+	Usage    usageBlock `json:"usage"`
+	Message  struct {
+		Usage usageBlock `json:"usage"`
 	} `json:"message"`
+	Choices []struct {
+		Delta struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+	} `json:"choices"`
+	Delta struct {
+		Text string `json:"text"`
+	} `json:"delta"`
+}
+
+type usageBlock struct {
+	PromptTokens     int64 `json:"prompt_tokens"`
+	CompletionTokens int64 `json:"completion_tokens"`
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
 }
 
 func (u *usageReader) observeLine(line string) {
@@ -103,6 +115,21 @@ func (u *usageReader) observeLine(line string) {
 	if usage.Provider != "" {
 		u.provider = usage.Provider
 	}
-	u.prompt += usage.Usage.PromptTokens + usage.Usage.InputTokens + usage.Message.Usage.InputTokens
-	u.completion += usage.Usage.CompletionTokens + usage.Usage.OutputTokens + usage.Message.Usage.OutputTokens
+	prompt := maxInt64(usage.Usage.PromptTokens, usage.Usage.InputTokens)
+	prompt = maxInt64(prompt, usage.Message.Usage.InputTokens)
+	completion := maxInt64(usage.Usage.CompletionTokens, usage.Usage.OutputTokens)
+	completion = maxInt64(completion, usage.Message.Usage.OutputTokens)
+	u.prompt = maxInt64(u.prompt, prompt)
+	u.completion = maxInt64(u.completion, completion)
+	for _, choice := range usage.Choices {
+		u.contentBytes += int64(len(choice.Delta.Content))
+	}
+	u.contentBytes += int64(len(usage.Delta.Text))
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }

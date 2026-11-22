@@ -12,6 +12,7 @@ import (
 
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/endpoint"
+	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 )
@@ -42,7 +43,8 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 			continue
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
-		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte)
+		headerGuard := i < len(attempts)-1
+		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard)
 		if err != nil {
 			lastErr = err
 			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
@@ -61,7 +63,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
-func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte bool) (*delivery, error) {
+func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool) (*delivery, error) {
 	body, shape, err := applyUpstreamPolicy(body, shape, model.Upstream)
 	if err != nil {
 		return nil, err
@@ -70,13 +72,20 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	if err != nil {
 		return nil, err
 	}
+	tried := make(map[int64]bool)
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
-			return !s.quotaExhausted(candidate)
+			return !tried[candidate.ID] && !s.quotaExhausted(candidate)
 		})
 		if err != nil {
+			if errors.Is(err, keypool.ErrNoKeyAvailable) {
+				if wait, ok := s.keys.RetryAfter(provider.ID); ok && wait > 0 {
+					return nil, &retryAfterError{wait: wait, err: err}
+				}
+			}
 			return nil, err
 		}
+		tried[key.ID] = true
 
 		start := time.Now()
 		var (
@@ -98,16 +107,27 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			})
 		} else {
 			ctx, cancel = context.WithTimeout(r.Context(), s.upstream)
+			if headerGuard {
+				timedOut = &atomic.Bool{}
+				timer = time.AfterFunc(s.headerTimeout, func() {
+					timedOut.Store(true)
+					cancel()
+				})
+			}
 		}
 		resp, err := s.send(ctx, r, body, shape, provider, key, model)
 		if timer != nil {
 			timer.Stop()
+			if timedOut.Load() {
+				cancel()
+				if resp != nil && resp.Body != nil {
+					resp.Body.Close()
+				}
+				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
+			}
 		}
 		if err != nil {
 			cancel()
-			if timedOut != nil && timedOut.Load() {
-				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
-			}
 			return nil, err
 		}
 
@@ -140,7 +160,9 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			first, err = readFirstByte(resp.Body, s.firstByte)
 			if err != nil {
 				cancel()
-				closeBody(resp.Body)
+				// A concurrent Read is still inside the body: draining it here
+				// would race, so only cancel and close.
+				resp.Body.Close()
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
 			}
 		}
@@ -154,6 +176,24 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			subProvider: subProviderFromHeader(resp.Header),
 		}, nil
 	}
+}
+
+// retryAfterError carries the nearest cooldown end for a 429 response.
+type retryAfterError struct {
+	wait time.Duration
+	err  error
+}
+
+func (e *retryAfterError) Error() string { return e.err.Error() }
+
+func (e *retryAfterError) Unwrap() error { return e.err }
+
+func retryAfterDuration(err error) (time.Duration, bool) {
+	var retry *retryAfterError
+	if errors.As(err, &retry) {
+		return retry.wait, true
+	}
+	return 0, false
 }
 
 func (s *Server) quotaExhausted(key domain.ProviderKey) bool {
@@ -279,10 +319,12 @@ func readFirstByte(body io.Reader, timeout time.Duration) ([]byte, error) {
 		done <- result{data: buf[:n], err: err}
 	}()
 
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case res := <-done:
 		return res.data, res.err
-	case <-time.After(timeout):
+	case <-timer.C:
 		return nil, errFirstByteTimeout
 	}
 }

@@ -40,7 +40,7 @@ func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality st
 	} else if cacheHit {
 		// A cache hit costs nothing, but the avoided spend is still useful on
 		// the dashboard. Price it with the model the request would have used.
-		if attempts := s.attemptsFor(requested, nil); len(attempts) > 0 {
+		if attempts := s.attemptsForPrice(requested, nil); len(attempts) > 0 {
 			event.SavedCost = s.cost(attempts[0], prompt, completion)
 		}
 	}

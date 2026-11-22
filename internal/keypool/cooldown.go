@@ -35,5 +35,8 @@ func cooldownFor(h http.Header, now time.Time) time.Duration {
 	if longest == 0 {
 		longest = defaultCooldown
 	}
+	if longest < time.Second {
+		longest = time.Second
+	}
 	return min(longest, maxCooldown)
 }

@@ -58,7 +58,9 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		writeError(w, http.StatusNotFound, "route_not_found", "provider of the custom route is gone")
 		return
 	}
-	upstreamKey, err := s.keys.Acquire(provider.ID)
+	upstreamKey, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
+		return !s.quotaExhausted(candidate)
+	})
 	if err != nil {
 		status := statusForError(err)
 		s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)

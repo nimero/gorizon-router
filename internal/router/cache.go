@@ -70,15 +70,28 @@ func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) 
 }
 
 func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response) (int64, int64, string) {
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCacheBody+1))
-	if err != nil || len(body) > maxCacheBody {
+	body, fits, err := readBounded(resp.Body)
+	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return 0, 0, ""
 	}
-
 	contentType := resp.Header.Get("Content-Type")
 	encoding := resp.Header.Get("Content-Encoding")
+	if !fits {
+		if encoding != "" {
+			w.Header().Set("Content-Encoding", encoding)
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(body)
+		_, _ = io.Copy(w, resp.Body)
+		return 0, 0, ""
+	}
+
 	prompt, completion := usageTokens(body)
+	if prompt == 0 && completion == 0 {
+		prompt, completion = estimateUsage(body, modality)
+	}
 	if encoding == "" {
 		_ = s.responses.Store(r.Context(), responsecache.Entry{
 			ClientKeyID:      keyID,
@@ -101,6 +114,16 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	return prompt, completion, subProviderOf(body)
 }
 
+// readBounded buffers up to maxCacheBody bytes. When the body is larger the
+// caller streams the prefix it already holds and the rest of the reader.
+func readBounded(body io.Reader) ([]byte, bool, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxCacheBody+1))
+	if err != nil {
+		return nil, false, err
+	}
+	return data, len(data) <= maxCacheBody, nil
+}
+
 func subProviderOf(body []byte) string {
 	var payload struct {
 		Provider string `json:"provider"`
@@ -116,28 +139,49 @@ func usageTokens(body []byte) (int64, int64) {
 		Usage struct {
 			PromptTokens     int64 `json:"prompt_tokens"`
 			CompletionTokens int64 `json:"completion_tokens"`
+			InputTokens      int64 `json:"input_tokens"`
+			OutputTokens     int64 `json:"output_tokens"`
 		} `json:"usage"`
 	}
 	_ = json.Unmarshal(body, &payload)
-	if payload.Usage.PromptTokens == 0 && payload.Usage.CompletionTokens == 0 && len(body) > 0 {
-		// Providers without a usage block still consume tokens; keep TPM honest
-		// with the same bytes/4 estimate used for conditional routing.
-		return int64(len(body) / 4), 0
+	prompt := payload.Usage.PromptTokens
+	if prompt == 0 {
+		prompt = payload.Usage.InputTokens
 	}
-	return payload.Usage.PromptTokens, payload.Usage.CompletionTokens
+	completion := payload.Usage.CompletionTokens
+	if completion == 0 {
+		completion = payload.Usage.OutputTokens
+	}
+	return prompt, completion
+}
+
+// estimateUsage is the last-resort bytes/4 estimate. It only applies to text
+// chat; image, audio and video payloads carry bytes that are not tokens.
+func estimateUsage(body []byte, modality string) (int64, int64) {
+	if modality != "chat" || len(body) == 0 {
+		return 0, 0
+	}
+	return int64(len(body) / 4), 0
 }
 
 // writeMeasured buffers a small JSON response to read its usage before
 // sending it. Non-JSON bodies keep streaming through writeResponse.
-func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response) (int64, int64, string) {
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCacheBody+1))
-	if err != nil || len(body) > maxCacheBody {
+func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response, modality string) (int64, int64, string) {
+	body, fits, err := readBounded(resp.Body)
+	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return 0, 0, ""
 	}
 	copyResponseHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
+	if !fits {
+		_, _ = io.Copy(w, resp.Body)
+		return 0, 0, ""
+	}
 	prompt, completion := usageTokens(body)
+	if prompt == 0 && completion == 0 {
+		prompt, completion = estimateUsage(body, modality)
+	}
 	return prompt, completion, subProviderOf(body)
 }

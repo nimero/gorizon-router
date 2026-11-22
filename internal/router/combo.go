@@ -94,6 +94,22 @@ func containsImage(value any) bool {
 
 func (s *Server) weightedAttempts(combo domain.Combo) []domain.Model {
 	picked := s.pickWeighted(combo)
+	return s.attemptsPicked(combo, picked)
+}
+
+// attemptsForPrice prices a cache hit without advancing any rotation state.
+func (s *Server) attemptsForPrice(model string, raw []byte) []domain.Model {
+	combo, ok := s.cache.Combo(model)
+	if !ok {
+		return s.cache.FindModels(model)
+	}
+	if combo.Strategy == domain.ComboWeightedRoundRobin {
+		return s.attemptsPicked(combo, s.peekWeighted(combo))
+	}
+	return s.comboAttempts(combo, raw)
+}
+
+func (s *Server) attemptsPicked(combo domain.Combo, picked int) []domain.Model {
 	out := append([]domain.Model{}, s.cache.FindModels(combo.Targets[picked].Model)...)
 	for i, target := range combo.Targets {
 		if i != picked {
@@ -101,6 +117,29 @@ func (s *Server) weightedAttempts(combo domain.Combo) []domain.Model {
 		}
 	}
 	return out
+}
+
+// peekWeighted returns the target a real request would pick next, without
+// touching the stored scores.
+func (s *Server) peekWeighted(combo domain.Combo) int {
+	s.comboMu.Lock()
+	weights := s.comboWeight[combo.Name]
+	s.comboMu.Unlock()
+	if len(weights) != len(combo.Targets) {
+		weights = make([]int, len(combo.Targets))
+	}
+	picked, best := 0, 0
+	for i, target := range combo.Targets {
+		weight := target.Weight
+		if weight <= 0 {
+			weight = 1
+		}
+		score := weights[i] + weight
+		if i == 0 || score > best {
+			best, picked = score, i
+		}
+	}
+	return picked
 }
 
 // pickWeighted is smooth weighted round-robin over the combo targets.

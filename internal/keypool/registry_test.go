@@ -90,6 +90,40 @@ func TestSyncDoesNotReviveAKilledKey(t *testing.T) {
 	}
 }
 
+func TestSyncRevivesAReplacedSecret(t *testing.T) {
+	clk := newClock()
+	providers := []domain.Provider{provider(1, domain.RotationFailover)}
+	keys := []domain.ProviderKey{key(1, 1, 1)}
+	reg := registryFor(t, clk, providers, keys)
+	reg.Report(1, 1, http.StatusUnauthorized, nil)
+
+	reg.Sync(providers, keys)
+	if _, err := reg.Acquire(1); !errors.Is(err, keypool.ErrNoKeyAvailable) {
+		t.Fatalf("same-secret reload err = %v, want the kill kept", err)
+	}
+
+	replaced := key(1, 1, 1)
+	replaced.APIKey = domain.Secret("sk-replaced")
+	reg.Sync(providers, []domain.ProviderKey{replaced})
+	if got := acquireFrom(t, reg, 1); got != 1 {
+		t.Errorf("served key %d, want the key with the replaced secret", got)
+	}
+}
+
+func TestSyncKeepsLastUsed(t *testing.T) {
+	clk := newClock()
+	providers := []domain.Provider{provider(1, domain.RotationFailover)}
+	keys := []domain.ProviderKey{key(1, 1, 1)}
+	reg := registryFor(t, clk, providers, keys)
+	acquireFrom(t, reg, 1)
+
+	reg.Sync(providers, keys)
+	snaps := reg.Snapshots()
+	if len(snaps) != 1 || !snaps[0].LastUsedAt.Equal(clk.Now()) {
+		t.Fatalf("last used after reload = %v, want %v", snaps[0].LastUsedAt, clk.Now())
+	}
+}
+
 // An admin disable is a config change, so it wins; re-enabling it in config
 // brings the key back even though the runtime had it disabled.
 func TestSyncAppliesAdminDisableAndReenable(t *testing.T) {

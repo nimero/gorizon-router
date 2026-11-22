@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -466,11 +467,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		delivery.subProvider = sub
 	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
 		var sub string
-		prompt, completion, sub = s.writeMeasured(w, delivery.resp)
+		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality)
 		delivery.subProvider = sub
 	default:
 		if shape.Stream {
-			observed := newUsageReader(delivery.resp.Body)
+			observed := newUsageReader(delivery.resp.Body, modality)
 			observed.observe(delivery.first)
 			delivery.resp.Body = observed
 			_ = writeResponse(w, delivery.resp, delivery.first)
@@ -507,6 +508,13 @@ func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int
 	case http.StatusServiceUnavailable:
 		writeError(w, status, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
 	case http.StatusTooManyRequests:
+		if wait, ok := retryAfterDuration(err); ok {
+			seconds := int((wait + time.Second - 1) / time.Second)
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		}
 		writeError(w, status, "no_upstream_key", "no upstream key available")
 	case http.StatusGatewayTimeout:
 		writeError(w, status, "upstream_timeout", "upstream did not answer in time")

@@ -218,6 +218,23 @@ func TestServerErrorsDoNotTouchTheKey(t *testing.T) {
 	}
 }
 
+func TestRetryAfterReportsTheNearestCooldown(t *testing.T) {
+	clk := newClock()
+	pool := keypool.New(domain.RotationRoundRobin,
+		[]domain.ProviderKey{key(1, 1, 1), key(1, 2, 1)}, clk.Now)
+	pool.Report(1, http.StatusTooManyRequests, headers("Retry-After", "30"))
+	pool.Report(2, http.StatusTooManyRequests, headers("Retry-After", "10"))
+
+	wait, ok := pool.RetryAfter()
+	if !ok || wait != 10*time.Second {
+		t.Fatalf("RetryAfter = %v, %v; want 10s", wait, ok)
+	}
+	clk.Advance(10 * time.Second)
+	if wait, ok := pool.RetryAfter(); !ok || wait != 0 {
+		t.Errorf("RetryAfter after the window = %v, %v; want 0", wait, ok)
+	}
+}
+
 func TestAcquireFailsWhenEveryKeyIsCoolingAndRecoversAtTheEarliestEnd(t *testing.T) {
 	clk := newClock()
 	pool := keypool.New(domain.RotationRoundRobin,

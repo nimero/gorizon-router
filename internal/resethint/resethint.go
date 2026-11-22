@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// unixThreshold separates a wait in seconds from an absolute unix timestamp.
+const unixThreshold = 1_000_000_000
+
 // Parse returns how long the hint asks to wait from now. Only a positive
 // wait counts; anything else is not a usable hint.
 func Parse(v string, now time.Time) (time.Duration, bool) {
@@ -18,6 +21,11 @@ func Parse(v string, now time.Time) (time.Duration, bool) {
 	if secs, err := strconv.ParseInt(v, 10, 64); err == nil {
 		if secs <= 0 {
 			return 0, false
+		}
+		if secs >= unixThreshold {
+			// Nine digits and up is an absolute timestamp, not a wait: some
+			// providers send the reset epoch directly.
+			return positive(time.Unix(secs, 0).Sub(now))
 		}
 		if secs > int64(math.MaxInt64)/int64(time.Second) {
 			// A hint this large is still a long wait; clamp instead of

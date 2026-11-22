@@ -13,6 +13,7 @@ type ProviderKey struct {
 	CooldownUntil time.Time // zero when the key is not cooling down
 	StickyProxyID *int64    // nil means no sticky proxy binding
 	Quota         QuotaRule // zero means no local rolling-window rule
+	LastUsedAt    time.Time // zero until the key serves its first request
 }
 
 // Available reports whether the key may serve a request at now. A cooldown
