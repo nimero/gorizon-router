@@ -37,6 +37,7 @@ type delivery struct {
 // attempt chain: falling through to another provider would hide the block.
 func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, error) {
 	var lastErr error
+	tried := make(map[int64]bool)
 	for i, model := range attempts {
 		provider, ok := s.cache.Provider(model.ProviderID)
 		if !ok {
@@ -44,7 +45,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
 		headerGuard := i < len(attempts)-1
-		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard)
+		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, tried)
 		if err != nil {
 			lastErr = err
 			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
@@ -63,7 +64,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
-func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool) (*delivery, error) {
+func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool, tried map[int64]bool) (*delivery, error) {
 	body, shape, err := applyUpstreamPolicy(body, shape, model.Upstream)
 	if err != nil {
 		return nil, err
@@ -72,7 +73,6 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	if err != nil {
 		return nil, err
 	}
-	tried := make(map[int64]bool)
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
 			return !tried[candidate.ID] && !s.quotaExhausted(candidate)

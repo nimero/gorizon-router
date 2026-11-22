@@ -146,11 +146,13 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUp
 		return false, err
 	}
 	var allowedIPs any
+	allowedIPsSet := "allowed_ips_json = COALESCE(?, allowed_ips_json)"
 	if in.AllowedIPs != nil {
 		allowedIPs, err = allowedIPsJSON(*in.AllowedIPs)
 		if err != nil {
 			return false, err
 		}
+		allowedIPsSet = "allowed_ips_json = ?"
 	}
 	var rpd any
 	if in.RPDLimit != nil {
@@ -158,8 +160,7 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUp
 	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE client_keys SET
-			name = ?, allowed_models_json = ?,
-			allowed_ips_json = COALESCE(?, allowed_ips_json),
+			name = ?, allowed_models_json = ?, `+allowedIPsSet+`,
 			rpm_limit = ?, rpd_limit = COALESCE(?, rpd_limit), tpm_limit = ?,
 			budget_limit = ?, reset_period = ?, cache_enabled = ?, is_active = ?
 		WHERE id = ?

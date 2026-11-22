@@ -80,6 +80,16 @@ func TestAdminClientKeyToggleKeepsLimitsAndAllowlist(t *testing.T) {
 	if rpd != 7 || len(ips) != 1 || ips[0] != "203.0.113.0/24" || !active {
 		t.Fatalf("after partial update rpd=%d ips=%v active=%v", rpd, ips, active)
 	}
+
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, path,
+		`{"name":"keep-limits","allowed_ips":[],"rpd_limit":0,"active":true}`, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("clearing update = %d %s", status, body)
+	}
+	rpd, ips, active = clientKeyLimits(t, srv.URL, cookie)
+	if rpd != 0 || len(ips) != 0 || !active {
+		t.Fatalf("after clearing rpd=%d ips=%v active=%v", rpd, ips, active)
+	}
 }
 
 func TestAdminClientKeyIssueUpdateAndRevoke(t *testing.T) {
