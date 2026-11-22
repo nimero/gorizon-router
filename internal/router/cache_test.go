@@ -53,6 +53,13 @@ func cachedFixture(t *testing.T, upstream *atomic.Int64) *fixture {
 	})
 }
 
+func waitStored(t *testing.T, f *fixture) {
+	t.Helper()
+	if f.responses != nil {
+		f.responses.Wait()
+	}
+}
+
 func TestChatCachesAtTemperatureZero(t *testing.T) {
 	var calls atomic.Int64
 	f := cachedFixture(t, &calls)
@@ -64,6 +71,7 @@ func TestChatCachesAtTemperatureZero(t *testing.T) {
 	if first.StatusCode != 200 {
 		t.Fatalf("first status = %d", first.StatusCode)
 	}
+	waitStored(t, f)
 
 	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
 	secondBody := readBody(t, second)
@@ -120,6 +128,7 @@ func TestCacheStoresDecodedBodyWhenClientAsksForBrotli(t *testing.T) {
 	}
 
 	first, firstBody := call()
+	waitStored(t, f)
 	second, secondBody := call()
 	if first.StatusCode != 200 || second.StatusCode != 200 {
 		t.Fatalf("statuses = %d, %d", first.StatusCode, second.StatusCode)
@@ -163,6 +172,7 @@ func TestCacheHeaderForcesCaching(t *testing.T) {
 		t.Fatalf("first request: %v", err)
 	}
 	readBody(t, first)
+	waitStored(t, f)
 
 	req, _ = newAuthedRequest("POST", srv.URL+"/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("X-Gorizon-Cache", "true")
@@ -186,6 +196,7 @@ func TestStreamingReplaysCachedResponseAsSSE(t *testing.T) {
 	body := `{"model":"chat-model","temperature":0,"messages":[]}`
 	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
 	readBody(t, first)
+	waitStored(t, f)
 
 	streamBody := `{"model":"chat-model","temperature":0,"messages":[],"stream":true}`
 	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(streamBody), "application/json")
@@ -238,6 +249,7 @@ func TestResponseCacheIsScopedToClientKey(t *testing.T) {
 	if first.Header.Get("X-Gorizon-Cache") == "hit" {
 		t.Fatalf("first request for key A was already a hit")
 	}
+	waitStored(t, f)
 	second, secondBody := send(keyA)
 	if second.Header.Get("X-Gorizon-Cache") != "hit" || secondBody != firstBody {
 		t.Fatalf("key A did not replay its own entry: hit=%q body=%q", second.Header.Get("X-Gorizon-Cache"), secondBody)
@@ -247,6 +259,7 @@ func TestResponseCacheIsScopedToClientKey(t *testing.T) {
 	if other.Header.Get("X-Gorizon-Cache") == "hit" {
 		t.Fatalf("key B read key A's cache entry")
 	}
+	waitStored(t, f)
 	if otherBody == firstBody {
 		t.Fatalf("key B received key A's cached body")
 	}
@@ -298,6 +311,7 @@ func TestEmbeddingsCacheWithoutOptIn(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		resp := f.request(t, "POST", srv.URL+"/v1/embeddings", strings.NewReader(body), "application/json")
 		readBody(t, resp)
+		waitStored(t, f)
 	}
 	if calls.Load() != 1 {
 		t.Errorf("upstream calls = %d, want 1 for default embedding caching", calls.Load())

@@ -46,6 +46,7 @@ const (
 	defaultUpstreamHeaderTimeout = 60 * time.Second
 	defaultStreamIdleTimeout     = 90 * time.Second
 	defaultCustomBodyLimit       = 512 << 20
+	defaultInflightBodyBytes     = 512 << 20
 )
 
 // newUpstreamClient follows only same-origin redirects. A provider key in
@@ -70,6 +71,7 @@ type Deps struct {
 	UpstreamHeaderTimeout time.Duration
 	StreamIdleTimeout     time.Duration
 	CustomBodyLimit       int64
+	MaxInflightBodyBytes  int64
 	Responses             *responsecache.Cache
 	Limits                *ratelimit.Registry
 	Budget                *budget.Ledger
@@ -99,6 +101,7 @@ type Server struct {
 	headerTimeout time.Duration
 	streamIdle    time.Duration
 	customBody    int64
+	bodyLimiter   *bodyLimiter
 	responses     *responsecache.Cache
 	limits        *ratelimit.Registry
 	budget        *budget.Ledger
@@ -152,6 +155,7 @@ func New(d Deps) http.Handler {
 		headerTimeout: d.UpstreamHeaderTimeout,
 		streamIdle:    d.StreamIdleTimeout,
 		customBody:    d.CustomBodyLimit,
+		bodyLimiter:   newBodyLimiter(defaultInflightBodyBytes),
 		responses:     d.Responses,
 		limits:        d.Limits,
 		budget:        d.Budget,
@@ -190,6 +194,9 @@ func New(d Deps) http.Handler {
 	}
 	if s.customBody <= 0 {
 		s.customBody = defaultCustomBodyLimit
+	}
+	if d.MaxInflightBodyBytes > 0 {
+		s.bodyLimiter = newBodyLimiter(d.MaxInflightBodyBytes)
 	}
 	if s.clientIP == nil {
 		resolver, err := clientip.New("")
@@ -400,9 +407,15 @@ func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
 	modality := modalityForPath(r.URL.Path)
-	body, shape, cleanup, err := readBody(r)
+	body, shape, cleanup, err := readBody(r, s.bodyLimiter)
 	defer cleanup()
 	if err != nil {
+		if errors.Is(err, errServerBusy) {
+			w.Header().Set("Retry-After", "1")
+			s.logRejection(key, r, "", modality, false, http.StatusServiceUnavailable, err.Error(), start)
+			writeError(w, http.StatusServiceUnavailable, "server_busy", "the server is buffering too many request bodies")
+			return
+		}
 		s.logRejection(key, r, "", modality, false, http.StatusBadRequest, err.Error(), start)
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return

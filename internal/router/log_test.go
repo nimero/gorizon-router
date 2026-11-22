@@ -140,6 +140,7 @@ func TestCacheHitLogsZeroCost(t *testing.T) {
 	body := `{"model":"chat-model","temperature":0,"messages":[]}`
 	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
 	readBody(t, first)
+	waitStored(t, f)
 	waitForLog(t, conn)
 
 	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")

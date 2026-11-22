@@ -65,6 +65,7 @@ type fixtureOpts struct {
 	admin           *adminauth.Auth
 	cookieSecure    bool
 	customBody      int64
+	maxInflightBody int64
 	clientIP        *clientip.Resolver
 	trustedOrigins  []string
 	corsOrigins     []string
@@ -72,11 +73,12 @@ type fixtureOpts struct {
 }
 
 type fixture struct {
-	handler http.Handler
-	keys    *keypool.Registry
-	quotas  *quota.Registry
-	client  domain.ClientKey
-	db      *sql.DB
+	handler   http.Handler
+	keys      *keypool.Registry
+	quotas    *quota.Registry
+	client    domain.ClientKey
+	db        *sql.DB
+	responses *responsecache.Cache
 }
 
 func newFixture(o fixtureOpts) *fixture {
@@ -116,6 +118,7 @@ func newFixture(o fixtureOpts) *fixture {
 			UpstreamHeaderTimeout: o.headerTimeout,
 			StreamIdleTimeout:     o.streamIdle,
 			CustomBodyLimit:       o.customBody,
+			MaxInflightBodyBytes:  o.maxInflightBody,
 			Responses:             o.responses,
 			Limits:                o.limits,
 			Budget:                o.budget,
@@ -131,10 +134,11 @@ func newFixture(o fixtureOpts) *fixture {
 			CORSOrigins:           o.corsOrigins,
 			DB:                    o.db,
 		}),
-		keys:   keys,
-		quotas: quotas,
-		client: o.client,
-		db:     o.db,
+		keys:      keys,
+		quotas:    quotas,
+		client:    o.client,
+		db:        o.db,
+		responses: o.responses,
 	}
 }
 
@@ -275,6 +279,26 @@ func TestModelsEndpointFiltersByACLAndListsCombos(t *testing.T) {
 	}
 	if strings.Join(ids, ",") != "model-a,model-b,smart" {
 		t.Errorf("open models = %v, want all models and the combo", ids)
+	}
+}
+
+func TestInflightBodyBudgetReturns503(t *testing.T) {
+	f := newFixture(fixtureOpts{
+		providers:       []domain.Provider{provider(1, "openai", "https://unused")},
+		models:          []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:            []domain.ProviderKey{key(1, 1, "upstream-key")},
+		maxInflightBody: 64 << 10,
+	})
+	srv := f.server(t)
+
+	large := `{"model":"chat-model","messages":[{"role":"user","content":"` + strings.Repeat("x", 200<<10) + `"}]}`
+	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions", strings.NewReader(large), "application/json")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Retry-After"); got != "1" {
+		t.Errorf("Retry-After = %q, want 1", got)
 	}
 }
 

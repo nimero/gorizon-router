@@ -137,6 +137,16 @@ func TestSyncDropsRemovedKeys(t *testing.T) {
 	}
 }
 
+func BenchmarkAllow(b *testing.B) {
+	reg := ratelimit.NewRegistry(nil)
+	key := domain.ClientKey{ID: 1, Name: "bench", KeyHash: "hash", RPMLimit: 1_000_000, RPDLimit: 1_000_000, TPMLimit: 1_000_000_000}
+	reg.Sync([]domain.ClientKey{key})
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		reg.Allow(key)
+	}
+}
+
 func TestConcurrentAllowAndRecordAreRaceFree(t *testing.T) {
 	clk := &clock{now: start}
 	reg := ratelimit.NewRegistry(clk.Now)

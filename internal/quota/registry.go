@@ -9,6 +9,10 @@ import (
 	"gorizon-router/internal/domain"
 )
 
+// bucketsPerWindow keeps rolling-window state bounded: each key holds 120
+// counters instead of one event per request.
+const bucketsPerWindow = 120
+
 // Snapshot is the current quota view of one provider key.
 type Snapshot struct {
 	Rule             domain.QuotaRule
@@ -24,46 +28,140 @@ type KeySnapshot struct {
 	Snapshot Snapshot
 }
 
-type event struct {
-	at     time.Time
-	tokens int64
+// counterRing aggregates requests and tokens into fixed buckets covering the
+// rule window. A bucket ages out when its absolute index leaves the ring.
+type counterRing struct {
+	window   time.Duration
+	bucket   time.Duration
+	requests []int64
+	tokens   []int64
+	indexes  []int64
+	reqTotal int64
+	tokTotal int64
+	cursor   int64
+	started  bool
+}
+
+func newCounterRing(window time.Duration) *counterRing {
+	bucket := window / bucketsPerWindow
+	if bucket <= 0 {
+		bucket = time.Nanosecond
+	}
+	return &counterRing{
+		window:   window,
+		bucket:   bucket,
+		requests: make([]int64, bucketsPerWindow),
+		tokens:   make([]int64, bucketsPerWindow),
+		indexes:  make([]int64, bucketsPerWindow),
+	}
+}
+
+func (r *counterRing) index(now time.Time) int64 {
+	return now.UnixNano() / int64(r.bucket)
+}
+
+func (r *counterRing) advance(index int64) {
+	if !r.started {
+		r.cursor, r.started = index, true
+		return
+	}
+	if index <= r.cursor {
+		return
+	}
+	if index-r.cursor >= bucketsPerWindow {
+		for i := range r.indexes {
+			r.requests[i], r.tokens[i], r.indexes[i] = 0, 0, 0
+		}
+		r.reqTotal, r.tokTotal, r.cursor = 0, 0, index
+		return
+	}
+	for r.cursor < index {
+		r.cursor++
+		pos := int(r.cursor % bucketsPerWindow)
+		if r.indexes[pos] == r.cursor {
+			r.reqTotal -= r.requests[pos]
+			r.tokTotal -= r.tokens[pos]
+			r.requests[pos], r.tokens[pos] = 0, 0
+		}
+	}
+}
+
+func (r *counterRing) add(now time.Time, tokens int64) {
+	r.seed(now, 1, tokens)
+}
+
+func (r *counterRing) seed(now time.Time, requests, tokens int64) {
+	index := r.index(now)
+	r.advance(index)
+	pos := int(index % bucketsPerWindow)
+	if r.indexes[pos] != index {
+		r.reqTotal -= r.requests[pos]
+		r.tokTotal -= r.tokens[pos]
+		r.requests[pos], r.tokens[pos], r.indexes[pos] = 0, 0, index
+	}
+	r.requests[pos] += requests
+	r.tokens[pos] += tokens
+	r.reqTotal += requests
+	r.tokTotal += tokens
+}
+
+// resetAt returns when the oldest counted request leaves the window.
+func (r *counterRing) resetAt() time.Time {
+	oldest := int64(-1)
+	for i, index := range r.indexes {
+		if r.requests[i] == 0 {
+			continue
+		}
+		if oldest < 0 || index < oldest {
+			oldest = index
+		}
+	}
+	if oldest < 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, oldest*int64(r.bucket)+int64(r.window))
 }
 
 type keyState struct {
 	rule           domain.QuotaRule
-	events         []event
+	counter        *counterRing
 	seededRequests int64
 	seededTokens   int64
 	seededUntil    time.Time
 	obs            Observation
 }
 
-func (s *keyState) prune(now time.Time) {
+// ensure keeps the ring aligned with the current rule and drops seeded totals
+// whose window has passed.
+func (s *keyState) ensure(now time.Time) {
 	if !s.seededUntil.IsZero() && !s.seededUntil.After(now) {
 		s.seededRequests = 0
 		s.seededTokens = 0
 		s.seededUntil = time.Time{}
 	}
 	if !s.rule.Valid() {
-		s.events = nil
+		s.counter = nil
 		s.seededRequests = 0
 		s.seededTokens = 0
 		s.seededUntil = time.Time{}
 		return
 	}
-	cutoff := now.Add(-s.rule.Window)
-	i := 0
-	for i < len(s.events) && !s.events[i].at.After(cutoff) {
-		i++
+	if s.counter == nil || s.counter.window != s.rule.Window {
+		requests, tokens := int64(0), int64(0)
+		if s.counter != nil {
+			requests, tokens = s.counter.reqTotal, s.counter.tokTotal
+		}
+		s.counter = newCounterRing(s.rule.Window)
+		s.counter.seed(now, requests, tokens)
 	}
-	s.events = s.events[i:]
+	s.counter.advance(s.counter.index(now))
 }
 
 // Registry holds the runtime quota state per provider key. It is safe for
 // concurrent use; configuration comes from Sync, usage from Record, upstream
 // readings from Observe or the poller.
 type Registry struct {
-	mu   sync.Mutex
+	mu   sync.RWMutex
 	keys map[int64]*keyState
 	now  func() time.Time
 }
@@ -87,7 +185,7 @@ func (r *Registry) Sync(keys []domain.ProviderKey) {
 			state = &keyState{}
 		}
 		state.rule = keys[i].Quota
-		state.prune(now)
+		state.ensure(now)
 		next[keys[i].ID] = state
 	}
 	r.keys = next
@@ -104,18 +202,48 @@ func (r *Registry) Record(keyID int64, tokens int64) {
 	if state == nil || !state.rule.Valid() {
 		return
 	}
-	state.prune(now)
-	state.events = append(state.events, event{at: now, tokens: max(tokens, 0)})
+	state.ensure(now)
+	state.counter.add(now, max(tokens, 0))
 }
 
-// Observe stores the latest upstream reading for the key. Unknown keys are
-// ignored, so a probe racing a config reload cannot resurrect a removed key.
+// Observe merges the latest upstream reading into the key. Header readings do
+// not erase a balance the poller already fetched. Unknown keys are ignored, so
+// a probe racing a config reload cannot resurrect a removed key.
 func (r *Registry) Observe(keyID int64, obs Observation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if state := r.keys[keyID]; state != nil {
-		state.obs = obs
+	state := r.keys[keyID]
+	if state == nil {
+		return
+	}
+	mergeObservation(&state.obs, obs)
+}
+
+func mergeObservation(dst *Observation, src Observation) {
+	if src.RemainingRequests != nil {
+		dst.RemainingRequests = src.RemainingRequests
+	}
+	if src.RemainingTokens != nil {
+		dst.RemainingTokens = src.RemainingTokens
+	}
+	if src.LimitRequests != nil {
+		dst.LimitRequests = src.LimitRequests
+	}
+	if src.LimitTokens != nil {
+		dst.LimitTokens = src.LimitTokens
+	}
+	if !src.ResetsAt.IsZero() {
+		dst.ResetsAt = src.ResetsAt
+	}
+	if src.Balance != nil {
+		dst.Balance = src.Balance
+	}
+	if src.Currency != "" {
+		dst.Currency = src.Currency
+	}
+	if !src.At.IsZero() {
+		dst.At = src.At
 	}
 }
 
@@ -129,27 +257,25 @@ func (r *Registry) Snapshot(keyID int64) (Snapshot, bool) {
 	if state == nil {
 		return Snapshot{}, false
 	}
-	return snapshotLocked(state, now), true
+	state.ensure(now)
+	return snapshotLocked(state), true
 }
 
-func snapshotLocked(state *keyState, now time.Time) Snapshot {
-	state.prune(now)
+func snapshotLocked(state *keyState) Snapshot {
 	snap := Snapshot{
-		Rule:             state.rule,
-		RequestsInWindow: state.seededRequests + int64(len(state.events)),
-		Upstream:         state.obs,
+		Rule:     state.rule,
+		Upstream: state.obs,
 	}
-	for _, event := range state.events {
-		snap.TokensInWindow += event.tokens
+	if state.counter != nil {
+		snap.RequestsInWindow = state.seededRequests + state.counter.reqTotal
+		snap.TokensInWindow = state.seededTokens + state.counter.tokTotal
+		if reset := state.counter.resetAt(); !reset.IsZero() {
+			snap.WindowResetsAt = reset
+		}
 	}
-	snap.TokensInWindow += state.seededTokens
 	if !state.seededUntil.IsZero() {
-		snap.WindowResetsAt = state.seededUntil
-	}
-	if len(state.events) > 0 && state.rule.Valid() {
-		eventReset := state.events[0].at.Add(state.rule.Window)
-		if snap.WindowResetsAt.IsZero() || eventReset.Before(snap.WindowResetsAt) {
-			snap.WindowResetsAt = eventReset
+		if snap.WindowResetsAt.IsZero() || state.seededUntil.Before(snap.WindowResetsAt) {
+			snap.WindowResetsAt = state.seededUntil
 		}
 	}
 	return snap
@@ -163,7 +289,8 @@ func (r *Registry) Snapshots() []KeySnapshot {
 
 	out := make([]KeySnapshot, 0, len(r.keys))
 	for keyID, state := range r.keys {
-		out = append(out, KeySnapshot{KeyID: keyID, Snapshot: snapshotLocked(state, now)})
+		state.ensure(now)
+		out = append(out, KeySnapshot{KeyID: keyID, Snapshot: snapshotLocked(state)})
 	}
 	slices.SortFunc(out, func(a, b KeySnapshot) int { return cmp.Compare(a.KeyID, b.KeyID) })
 	return out

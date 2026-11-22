@@ -3,6 +3,7 @@ package router
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,9 +24,15 @@ import (
 // provider and key own the returned task.
 func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
-	body, shape, cleanup, err := readBody(r)
+	body, shape, cleanup, err := readBody(r, s.bodyLimiter)
 	defer cleanup()
 	if err != nil {
+		if errors.Is(err, errServerBusy) {
+			w.Header().Set("Retry-After", "1")
+			s.logRejection(key, r, "", "video", false, http.StatusServiceUnavailable, err.Error(), start)
+			writeError(w, http.StatusServiceUnavailable, "server_busy", "the server is buffering too many request bodies")
+			return
+		}
 		s.logRejection(key, r, "", "video", false, http.StatusBadRequest, err.Error(), start)
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return

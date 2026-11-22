@@ -141,6 +141,28 @@ func TestSyncUpdatesTheRuleAndDropsRemovedKeys(t *testing.T) {
 	}
 }
 
+func TestObserveMergesHeadersWithoutErasingThePollerBalance(t *testing.T) {
+	clk := newClock()
+	reg := quota.NewRegistry(clk.Now)
+	reg.Sync([]domain.ProviderKey{ruleKey(1, 45, 1000, 5*time.Hour)})
+
+	balance := 12.5
+	reg.Observe(1, quota.Observation{Balance: &balance, Currency: "USD", At: start})
+	remaining := int64(7)
+	reg.Observe(1, quota.Observation{RemainingRequests: &remaining, At: start.Add(time.Second)})
+
+	snap, ok := reg.Snapshot(1)
+	if !ok {
+		t.Fatal("key 1 missing")
+	}
+	if snap.Upstream.Balance == nil || *snap.Upstream.Balance != balance || snap.Upstream.Currency != "USD" {
+		t.Errorf("balance = %v %q, want the polled value kept", snap.Upstream.Balance, snap.Upstream.Currency)
+	}
+	if snap.Upstream.RemainingRequests == nil || *snap.Upstream.RemainingRequests != remaining {
+		t.Errorf("remaining = %v, want the header value", snap.Upstream.RemainingRequests)
+	}
+}
+
 func TestSnapshotCarriesTheUpstreamObservation(t *testing.T) {
 	clk := newClock()
 	reg := quota.NewRegistry(clk.Now)

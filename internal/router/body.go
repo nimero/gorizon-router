@@ -27,18 +27,16 @@ type requestShape struct {
 }
 
 // readBody makes the request body replayable for retries: small JSON bodies
-// stay in memory, large multipart uploads spool to a temp file instead of RAM.
-func readBody(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {
+// stay in memory under a shared byte budget, large multipart uploads spool to
+// a temp file instead of RAM.
+func readBody(r *http.Request, limiter *bodyLimiter) (io.ReadSeeker, requestShape, func(), error) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		return readMultipart(r)
 	}
 
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxJSONBody+1))
+	data, release, err := readJSONBody(r, limiter)
 	if err != nil {
-		return nil, requestShape{}, func() {}, fmt.Errorf("read body: %w", err)
-	}
-	if int64(len(data)) > maxJSONBody {
-		return nil, requestShape{}, func() {}, errors.New("request body too large")
+		return nil, requestShape{}, func() {}, err
 	}
 
 	var meta struct {
@@ -55,7 +53,62 @@ func readBody(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {
 		Temperature: meta.Temperature,
 		Size:        int64(len(data)),
 		Raw:         data,
-	}, func() {}, nil
+	}, release, nil
+}
+
+func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error) {
+	var buf bytes.Buffer
+	var acquired int64
+	release := func() {
+		if acquired > 0 {
+			limiter.release(acquired)
+			acquired = 0
+		}
+	}
+	if r.ContentLength > maxJSONBody {
+		return nil, func() {}, errors.New("request body too large")
+	}
+	if r.ContentLength > 0 {
+		if !limiter.acquire(r.Context(), r.ContentLength) {
+			if r.Context().Err() != nil {
+				return nil, func() {}, r.Context().Err()
+			}
+			return nil, func() {}, errServerBusy
+		}
+		acquired = r.ContentLength
+	}
+	reader := io.LimitReader(r.Body, maxJSONBody+1)
+	chunk := make([]byte, 32<<10)
+	for {
+		n, err := reader.Read(chunk)
+		if n > 0 {
+			if acquired+int64(n) > limiter.budget() {
+				release()
+				return nil, func() {}, errServerBusy
+			}
+			if !limiter.acquire(r.Context(), int64(n)) {
+				release()
+				if r.Context().Err() != nil {
+					return nil, func() {}, r.Context().Err()
+				}
+				return nil, func() {}, errServerBusy
+			}
+			acquired += int64(n)
+			buf.Write(chunk[:n])
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			release()
+			return nil, func() {}, fmt.Errorf("read body: %w", err)
+		}
+	}
+	if int64(buf.Len()) > maxJSONBody {
+		release()
+		return nil, func() {}, errors.New("request body too large")
+	}
+	return buf.Bytes(), release, nil
 }
 
 func readMultipart(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {

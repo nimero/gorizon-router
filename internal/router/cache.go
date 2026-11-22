@@ -92,8 +92,15 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	if prompt == 0 && completion == 0 {
 		prompt, completion = estimateUsage(body, modality)
 	}
+	if encoding != "" {
+		w.Header().Set("Content-Encoding", encoding)
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(body)
+
 	if encoding == "" {
-		_ = s.responses.Store(r.Context(), responsecache.Entry{
+		s.responses.StoreAsync(responsecache.Entry{
 			ClientKeyID:      keyID,
 			Hash:             hash,
 			Model:            model,
@@ -104,13 +111,6 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 			CompletionTokens: completion,
 		})
 	}
-
-	if encoding != "" {
-		w.Header().Set("Content-Encoding", encoding)
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(body)
 	return prompt, completion, subProviderOf(body)
 }
 

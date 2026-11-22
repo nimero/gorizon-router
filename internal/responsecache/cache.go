@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -49,6 +51,7 @@ type Cache struct {
 	now      func() time.Time
 	maxBytes int64
 	maxRows  int
+	stores   sync.WaitGroup
 }
 
 // New returns a cache that keeps entries for ttl within an aggregate budget.
@@ -126,10 +129,27 @@ func (c *Cache) Lookup(ctx context.Context, clientKeyID int64, hash string) (Ent
 		UPDATE response_cache SET hit_count = hit_count + 1
 		WHERE client_key_id = ? AND hash = ?
 	`, clientKeyID, hash); err != nil {
-		return Entry{}, false, fmt.Errorf("responsecache: count hit: %w", err)
+		// A hit is still a hit: the counter is observability, not correctness.
 	}
 	return entry, true, nil
 }
+
+// StoreAsync persists an entry after the response has gone to the client.
+// Wait blocks until every queued store finishes.
+func (c *Cache) StoreAsync(entry Entry) {
+	c.stores.Add(1)
+	go func() {
+		defer c.stores.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := c.Store(ctx, entry); err != nil {
+			slog.Warn("responsecache: background store failed", "model", entry.Model, "error", err)
+		}
+	}()
+}
+
+// Wait blocks until the background stores queued so far finish.
+func (c *Cache) Wait() { c.stores.Wait() }
 
 // Store writes or refreshes an entry. The TTL starts now. A body larger than
 // the whole cache budget is not stored, and the oldest rows are evicted until

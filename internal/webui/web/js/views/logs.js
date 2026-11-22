@@ -32,9 +32,23 @@ export function sameLiveEvent(a, b) {
 export function addRow(entry) {
   if (liveEvents.some((existing) => sameLiveEvent(existing, entry))) return
   liveEvents.unshift(entry)
-  if (liveEvents.length > 200) liveEvents.pop()
+  let dropped = null
+  if (liveEvents.length > 200) dropped = liveEvents.pop()
   syncLiveClientOptions(entry)
-  if (!livePaused) rerenderLiveRows()
+  if (livePaused) return
+
+  const rows = $('rows')
+  const filter = liveFilters()
+  const view = $('live-view')
+  if (view && !view.hidden) {
+    if (dropped && liveMatch(dropped, filter) && rows.lastChild) {
+      rows.removeChild(rows.lastChild)
+    }
+    if (liveMatch(entry, filter)) {
+      rows.insertBefore(renderRow(entry), rows.firstChild)
+    }
+  }
+  $('empty').hidden = rows.children.length > 0
 }
 
 export async function seedLiveRows() {

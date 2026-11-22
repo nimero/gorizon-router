@@ -174,25 +174,27 @@ func run() error {
 	}
 
 	handler := router.New(router.Deps{
-		Cache:          hot,
-		Keys:           keys,
-		Quotas:         quotas,
-		Proxies:        proxies,
-		Now:            time.Now,
-		Responses:      responses,
-		Limits:         limits,
-		Budget:         budgets,
-		Logs:           writer,
-		Money:          money,
-		Video:          video,
-		Routes:         routeRegistry,
-		Live:           live,
-		Admin:          adminAuth,
-		CookieSecure:   envBool("GORIZON_COOKIE_SECURE", false),
-		ClientIP:       trustedProxies,
-		TrustedOrigins: trustedOrigins,
-		CORSOrigins:    corsOrigins,
-		DB:             conn,
+		Cache:                hot,
+		Keys:                 keys,
+		Quotas:               quotas,
+		Proxies:              proxies,
+		Now:                  time.Now,
+		CustomBodyLimit:      envInt64("GORIZON_MAX_CUSTOM_BODY_MB", 512) << 20,
+		MaxInflightBodyBytes: envInt64("GORIZON_MAX_INFLIGHT_BODY_MB", 512) << 20,
+		Responses:            responses,
+		Limits:               limits,
+		Budget:               budgets,
+		Logs:                 writer,
+		Money:                money,
+		Video:                video,
+		Routes:               routeRegistry,
+		Live:                 live,
+		Admin:                adminAuth,
+		CookieSecure:         envBool("GORIZON_COOKIE_SECURE", false),
+		ClientIP:             trustedProxies,
+		TrustedOrigins:       trustedOrigins,
+		CORSOrigins:          corsOrigins,
+		DB:                   conn,
 	})
 
 	workCtx, stopWork := context.WithCancel(context.Background())
@@ -433,6 +435,14 @@ func currencySyncURL(ctx context.Context, conn *sql.DB) string {
 	}
 	return value
 }
+func envInt64(key string, fallback int64) int64 {
+	value, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64)
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
+}
+
 func envBool(key string, fallback bool) bool {
 	value := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
 	if value == "" {
