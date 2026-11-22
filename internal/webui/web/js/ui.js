@@ -231,9 +231,10 @@ export function makeSelect(rawOptions, value) {
     },
   })
   wrap.setOptions = (nextOptions, nextValue) => {
+    const keep = nextValue === undefined ? select.value : nextValue
     options = normalizeOptions(nextOptions)
     rebuild()
-    choose(nextValue)
+    choose(keep)
   }
   wrap.addOption = (option) => {
     const next = { value: String(option.value), label: String(option.label) }

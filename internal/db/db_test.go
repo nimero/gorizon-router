@@ -234,6 +234,32 @@ func TestOpenWriteUsesOneConnection(t *testing.T) {
 	}
 }
 
+func TestOpenWriteCommitsTransactions(t *testing.T) {
+	conn, err := db.OpenWrite(filepath.Join(t.TempDir(), "write.db"))
+	if err != nil {
+		t.Fatalf("OpenWrite: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	tx, err := conn.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES ('write_probe', '1')`); err != nil {
+		tx.Rollback()
+		t.Fatalf("insert: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	var value string
+	if err := conn.QueryRow(`SELECT value FROM settings WHERE key = 'write_probe'`).Scan(&value); err != nil || value != "1" {
+		t.Fatalf("read back = %q, %v", value, err)
+	}
+}
+
 func TestOpenRejectsEmptyPath(t *testing.T) {
 	if _, err := db.Open(""); err == nil {
 		t.Fatal("open with empty path succeeded, want error")
