@@ -1,0 +1,19 @@
+{
+  "max_tokens": 10,
+  "messages": [
+    {
+      "content": "be brief\n\nbe exact",
+      "role": "system"
+    },
+    {
+      "content": [
+        {
+          "text": "hello",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "m"
+}

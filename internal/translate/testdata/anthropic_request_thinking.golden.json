@@ -1,0 +1,11 @@
+{
+  "max_tokens": 20000,
+  "messages": [
+    {
+      "content": "think",
+      "role": "user"
+    }
+  ],
+  "model": "m",
+  "reasoning_effort": "medium"
+}

@@ -23,14 +23,16 @@ var (
 )
 
 type delivery struct {
-	resp        *http.Response
-	first       []byte
-	cancel      context.CancelFunc
-	provider    domain.Provider
-	key         domain.ProviderKey
-	model       domain.Model
-	ttft        time.Duration
-	subProvider string
+	resp             *http.Response
+	first            []byte
+	cancel           context.CancelFunc
+	provider         domain.Provider
+	key              domain.ProviderKey
+	model            domain.Model
+	ttft             time.Duration
+	subProvider      string
+	upstreamProtocol domain.APIProtocol
+	usage            func() (int64, int64)
 }
 
 // dispatch tries the candidate models in order. A pool kill switch stops the
@@ -65,7 +67,11 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
 func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool, tried map[int64]bool) (*delivery, error) {
-	body, shape, err := applyUpstreamPolicy(body, shape, model.Upstream)
+	body, shape, err := s.translateRequest(body, shape, provider)
+	if err != nil {
+		return nil, err
+	}
+	body, shape, err = applyUpstreamPolicy(body, shape, model.Upstream)
 	if err != nil {
 		return nil, err
 	}
@@ -166,13 +172,14 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			}
 		}
 		return &delivery{
-			resp:        resp,
-			first:       first,
-			cancel:      cancel,
-			provider:    provider,
-			key:         key,
-			ttft:        time.Since(start),
-			subProvider: subProviderFromHeader(resp.Header),
+			resp:             resp,
+			first:            first,
+			cancel:           cancel,
+			provider:         provider,
+			key:              key,
+			ttft:             time.Since(start),
+			subProvider:      subProviderFromHeader(resp.Header),
+			upstreamProtocol: upstreamProtocol(provider),
 		}, nil
 	}
 }
@@ -261,7 +268,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		return nil, fmt.Errorf("router: rewind body: %w", err)
 	}
 
-	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(r.URL.Path))
+	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(upstreamPath(r.URL.Path, shape)))
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
@@ -287,6 +294,14 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		req.Header.Set(name, value)
 	}
 	req.Header.Del("Host")
+	if upstreamProtocol(provider) == domain.ProtocolAnthropic {
+		if req.Header.Get("Anthropic-Version") == "" {
+			req.Header.Set("Anthropic-Version", "2023-06-01")
+		}
+	} else {
+		req.Header.Del("Anthropic-Version")
+		req.Header.Del("Anthropic-Beta")
+	}
 	// Let the transport negotiate and decode gzip itself. Forwarding a client's
 	// br/zstd request would put an encoded body into the shared response cache.
 	req.Header.Del("Accept-Encoding")
@@ -325,7 +340,7 @@ func setProviderAuth(h http.Header, provider domain.Provider, secret string) {
 	}
 	scheme := provider.AuthScheme
 	if scheme == "" {
-		scheme = domain.DefaultAuthScheme(provider.Type)
+		scheme = domain.DefaultAuthSchemeForProtocol(provider.Type, upstreamProtocol(provider))
 	}
 	switch scheme {
 	case domain.AuthNone:

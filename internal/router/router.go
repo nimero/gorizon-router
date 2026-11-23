@@ -37,6 +37,7 @@ import (
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/store"
+	"gorizon-router/internal/translate"
 	"gorizon-router/internal/videotask"
 	"gorizon-router/internal/webui"
 )
@@ -400,7 +401,7 @@ type modelObject struct {
 	OwnedBy string `json:"owned_by"`
 }
 
-func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain.ClientKey) {
+func (s *Server) handleModels(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	models, ok := s.cache.ModelsForClient(key.KeyHash)
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
@@ -420,7 +421,31 @@ func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request, key domain
 		}
 	}
 	sort.SliceStable(data, func(i, j int) bool { return data[i].ID < data[j].ID })
+	if r.Header.Get("anthropic-version") != "" {
+		writeAnthropicModels(w, data)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+}
+
+// writeAnthropicModels answers GET /v1/models in the shape the Anthropic SDK
+// expects when the request carries anthropic-version.
+func writeAnthropicModels(w http.ResponseWriter, models []modelObject) {
+	data := make([]map[string]any, 0, len(models))
+	for _, model := range models {
+		data = append(data, map[string]any{
+			"type":         "model",
+			"id":           model.ID,
+			"display_name": model.ID,
+			"created_at":   model.Created,
+		})
+	}
+	payload := map[string]any{"data": data, "has_more": false}
+	if len(data) > 0 {
+		payload["first_id"] = data[0]["id"]
+		payload["last_id"] = data[len(data)-1]["id"]
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
@@ -428,6 +453,8 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	modality := modalityForPath(r.URL.Path)
 	body, shape, cleanup, err := readBody(r, s.bodyLimiter)
 	defer cleanup()
+	shape.ClientPath = r.URL.Path
+	shape.ClientProtocol = protocolForPath(r.URL.Path)
 	if err != nil {
 		if errors.Is(err, errServerBusy) {
 			w.Header().Set("Retry-After", "1")
@@ -488,8 +515,15 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		s.writeDispatchError(w, err, status)
 		return
 	}
+	if err := s.translateResponse(delivery, shape); err != nil {
+		delivery.cancel()
+		delivery.resp.Body.Close()
+		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusBadGateway, false, 0, 0, 0, err.Error(), start)
+		writeError(w, http.StatusBadGateway, "translation_failed", "could not translate the upstream response")
+		return
+	}
 	defer delivery.cancel()
-	defer delivery.resp.Body.Close()
+	defer func() { delivery.resp.Body.Close() }()
 
 	var prompt, completion int64
 	switch {
@@ -516,6 +550,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			_ = writeResponse(w, delivery.resp, delivery.first)
 		}
 	}
+	if delivery.usage != nil {
+		if translatedPrompt, translatedCompletion := delivery.usage(); translatedPrompt > 0 || translatedCompletion > 0 {
+			prompt, completion = translatedPrompt, translatedCompletion
+		}
+	}
 	if s.limits != nil {
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
@@ -536,6 +575,11 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int) {
+	var unsupported *translate.UnsupportedError
+	if errors.As(err, &unsupported) {
+		writeError(w, http.StatusBadRequest, "unsupported_for_provider", unsupported.Error())
+		return
+	}
 	switch status {
 	case http.StatusServiceUnavailable:
 		writeError(w, status, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
@@ -556,7 +600,10 @@ func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int
 }
 
 func statusForError(err error) int {
+	var unsupported *translate.UnsupportedError
 	switch {
+	case errors.As(err, &unsupported):
+		return http.StatusBadRequest
 	case errors.Is(err, proxy.ErrKillSwitchTriggered):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, keypool.ErrNoKeyAvailable):

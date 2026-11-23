@@ -76,7 +76,7 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy,
-		       custom_headers_json, compat_json
+		       custom_headers_json, compat_json, api_protocol
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -94,8 +94,9 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 			rotation string
 			headers  sql.NullString
 			compat   string
+			protocol string
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers, &compat); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers, &compat, &protocol); err != nil {
 			return nil, 0, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)
@@ -127,6 +128,12 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 		p.Compat, err = domain.ParseCompat(compat)
 		if err != nil {
 			slog.Warn("store: skipping provider with invalid compat", "provider_id", p.ID, "error", err)
+			skipped++
+			continue
+		}
+		p.APIProtocol, err = domain.ParseAPIProtocol(protocol)
+		if err != nil {
+			slog.Warn("store: skipping provider with an invalid api protocol", "provider_id", p.ID, "error", err)
 			skipped++
 			continue
 		}

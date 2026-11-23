@@ -168,6 +168,10 @@ export function openProviderDrawer(provider) {
     const type = makeInput('text', provider ? provider.Type : 'custom')
     const base = makeInput('url', provider ? provider.BaseURL : '')
     const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
+    const protocol = makeSelect([
+      { value: 'openai', label: 'OPENAI' },
+      { value: 'anthropic', label: 'ANTHROPIC' },
+    ], provider && provider.APIProtocol ? provider.APIProtocol : (provider && provider.Type === 'anthropic' ? 'anthropic' : 'openai'))
     const compat = makeTextarea(JSON.stringify(provider && provider.Compat ? provider.Compat : {}, null, 2))
     compat.rows = 8
     const compatPreset = makeSelect(
@@ -190,6 +194,7 @@ export function openProviderDrawer(provider) {
       formField(t('providers.type'), type),
       formField(t('providers.baseUrl'), base, true),
       formField(t('providers.authScheme'), auth),
+      formField(t('providers.apiProtocol'), protocol),
       formField(t('providers.compatPreset'), compatPreset),
       formField(t('providers.compat'), compat, true),
       formField(t('providers.rotationLabel'), rotation),
@@ -210,6 +215,7 @@ export function openProviderDrawer(provider) {
           type.value = preset.type
           base.value = preset.base
           auth.value = preset.auth
+          protocol.value = preset.type === 'anthropic' ? 'anthropic' : 'openai'
           if (preset.compatPreset) {
             const selected = compatPresets.find((item) => item.id === preset.compatPreset)
             if (selected) compat.value = JSON.stringify(selected.config, null, 2)
@@ -303,6 +309,7 @@ export function openProviderDrawer(provider) {
         type: type.value.trim(),
         base_url: base.value.trim(),
         auth_scheme: auth.value,
+        api_protocol: protocol.value,
         compat: compatValue,
         key_rotation: rotation.value,
         proxy_pool_id: Number(pool.value) || null,

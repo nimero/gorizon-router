@@ -36,3 +36,19 @@ func DefaultAuthScheme(providerType string) AuthScheme {
 		return AuthBearer
 	}
 }
+
+// DefaultAuthSchemeForProtocol picks the auth header from the upstream wire
+// protocol, not the provider type: an OpenAI-compatible proxy of Anthropic
+// still expects Bearer.
+func DefaultAuthSchemeForProtocol(providerType string, protocol APIProtocol) AuthScheme {
+	if protocol == ProtocolAnthropic {
+		return AuthXAPIKey
+	}
+	if providerType == "gemini" {
+		return AuthXGoogAPIKey
+	}
+	if providerType == "ollama" {
+		return AuthNone
+	}
+	return AuthBearer
+}

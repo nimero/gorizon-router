@@ -1,0 +1,29 @@
+{
+  "max_tokens": 10,
+  "messages": [
+    {
+      "content": "weather?",
+      "role": "user"
+    }
+  ],
+  "model": "m",
+  "parallel_tool_calls": false,
+  "tool_choice": "required",
+  "tools": [
+    {
+      "function": {
+        "description": "city weather",
+        "name": "get_weather",
+        "parameters": {
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}

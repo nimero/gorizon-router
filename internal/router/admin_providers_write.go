@@ -19,6 +19,7 @@ type providerPayload struct {
 	AutoSyncModels bool            `json:"auto_sync_models"`
 	Enabled        bool            `json:"enabled"`
 	AuthScheme     string          `json:"auth_scheme"`
+	APIProtocol    string          `json:"api_protocol"`
 	Compat         json.RawMessage `json:"compat"`
 }
 
@@ -43,6 +44,14 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 	if err != nil {
 		return store.ProviderInput{}, err
 	}
+	protocol := domain.DefaultAPIProtocol(p.Type)
+	if p.APIProtocol != "" {
+		parsed, err := domain.ParseAPIProtocol(p.APIProtocol)
+		if err != nil {
+			return store.ProviderInput{}, err
+		}
+		protocol = parsed
+	}
 	return store.ProviderInput{
 		Name:           p.Name,
 		Type:           p.Type,
@@ -53,6 +62,7 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		AutoSyncModels: p.AutoSyncModels,
 		Enabled:        p.Enabled,
 		AuthScheme:     scheme,
+		APIProtocol:    protocol,
 		Compat:         compat,
 	}, nil
 }

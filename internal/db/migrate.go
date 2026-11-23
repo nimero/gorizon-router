@@ -35,6 +35,7 @@ var migrations = []migration{
 	{version: 14, name: "0014_request_log_indexes.sql"},
 	{version: 15, name: "0015_model_price_source.sql"},
 	{version: 16, name: "0016_model_price_source_manual.sql"},
+	{version: 17, name: "0017_provider_api_protocol.sql"},
 }
 
 // Migrate applies pending migrations, each in its own transaction. Applied

@@ -1,0 +1,7 @@
+{
+  "error": {
+    "message": "slow down",
+    "type": "rate_limit_error"
+  },
+  "type": "error"
+}

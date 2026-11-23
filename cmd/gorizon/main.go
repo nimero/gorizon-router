@@ -44,6 +44,7 @@ import (
 	"gorizon-router/internal/runtimepersist"
 	"gorizon-router/internal/secretbox"
 	"gorizon-router/internal/store"
+	"gorizon-router/internal/translate"
 	"gorizon-router/internal/videotask"
 )
 
@@ -59,6 +60,7 @@ func main() {
 }
 
 func run() error {
+	translate.DefaultMaxTokens = envInt64("GORIZON_DEFAULT_MAX_TOKENS", 4096)
 	dataDir, err := filepath.Abs(env("GORIZON_DATA_DIR", "./data"))
 	if err != nil {
 		return fmt.Errorf("resolve data dir: %w", err)

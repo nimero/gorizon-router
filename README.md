@@ -169,6 +169,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
 | `GORIZON_MAX_CUSTOM_BODY_MB` | `512` | предел тела для `/custom/*` |
 | `GORIZON_MAX_INFLIGHT_BODY_MB` | `512` | общий бюджет памяти для буферизованных JSON-тел; сверх него ответ 503 `server_busy` с `Retry-After: 1` |
+| `GORIZON_DEFAULT_MAX_TOKENS` | `4096` | `max_tokens` для OpenAI-запроса без лимита, когда он уходит в Anthropic |
 | `TZ` | системная | таймзона контейнера или процесса |
 
 Без `GORIZON_MASTER_KEY` роутер не стартует. Ключ шифрует `provider_keys.api_key_or_token`, `proxies.url` и `providers.custom_headers_json` (префикс `enc:v1:`); в `settings[master_key_canary]` лежит контрольная метка, поэтому неверный ключ останавливает запуск до записи. База, созданная до шифрования, переводится на него автоматически при первом старте с ключом. Сам ключ нигде не сохраняется — держите его в `.env`, docker-compose или systemd.

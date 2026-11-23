@@ -1,0 +1,19 @@
+{
+  "max_tokens": 20000,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "think",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "m",
+  "thinking": {
+    "budget_tokens": 16384,
+    "type": "enabled"
+  }
+}

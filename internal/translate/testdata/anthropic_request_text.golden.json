@@ -1,0 +1,14 @@
+{
+  "max_tokens": 100,
+  "messages": [
+    {
+      "content": "hello",
+      "role": "user"
+    }
+  ],
+  "model": "m",
+  "stop": [
+    "END"
+  ],
+  "temperature": 0.2
+}

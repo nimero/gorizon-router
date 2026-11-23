@@ -1,0 +1,28 @@
+{
+  "max_tokens": 10,
+  "messages": [
+    {
+      "content": "weather?",
+      "role": "user"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"city\":\"Paris\"}",
+            "name": "get_weather"
+          },
+          "id": "toolu_1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "sunny",
+      "role": "tool",
+      "tool_call_id": "toolu_1"
+    }
+  ],
+  "model": "m"
+}

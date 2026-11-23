@@ -30,6 +30,7 @@ type ProviderInput struct {
 	AutoSyncModels bool
 	Enabled        bool
 	AuthScheme     domain.AuthScheme
+	APIProtocol    domain.APIProtocol
 	Compat         domain.CompatConfig
 }
 
@@ -48,6 +49,12 @@ func validateProviderInput(in *ProviderInput) error {
 	}
 	if strings.TrimSpace(in.Type) == "" {
 		return fmt.Errorf("provider type is required")
+	}
+	if in.APIProtocol == "" {
+		in.APIProtocol = domain.DefaultAPIProtocol(in.Type)
+	}
+	if !in.APIProtocol.Valid() {
+		return fmt.Errorf("provider api protocol %q is not supported", in.APIProtocol)
 	}
 	parsed, err := url.Parse(strings.TrimSpace(in.BaseURL))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
@@ -131,10 +138,11 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO providers (
 			name, type, base_url, proxy_pool_id, kill_switch, key_rotation_strategy,
-			auto_sync_models, custom_headers_json, compat_json, is_enabled
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_sync_models, custom_headers_json, compat_json, api_protocol, is_enabled
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
-		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, boolInt(in.Enabled))
+		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
+		string(in.APIProtocol), boolInt(in.Enabled))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider: %w", err)
 	}
@@ -160,11 +168,11 @@ func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInpu
 		UPDATE providers SET
 			name = ?, type = ?, base_url = ?, proxy_pool_id = ?, kill_switch = ?,
 			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?,
-			compat_json = ?, is_enabled = ?
+			compat_json = ?, api_protocol = ?, is_enabled = ?
 		WHERE id = ?
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
 		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
-		boolInt(in.Enabled), id)
+		string(in.APIProtocol), boolInt(in.Enabled), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)
 	}

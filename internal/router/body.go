@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"gorizon-router/internal/domain"
 )
 
 const (
@@ -19,11 +21,14 @@ const (
 )
 
 type requestShape struct {
-	Model       string
-	Stream      bool
-	Temperature *float64
-	Size        int64
-	Raw         []byte
+	Model          string
+	Stream         bool
+	Temperature    *float64
+	Size           int64
+	Raw            []byte
+	ClientPath     string
+	ClientProtocol domain.APIProtocol
+	UpstreamPath   string
 }
 
 // readBody makes the body replayable: JSON stays in memory under a shared byte

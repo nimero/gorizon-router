@@ -1,0 +1,20 @@
+{
+  "max_tokens": 100,
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "hello",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "model": "m",
+  "stop_sequences": [
+    "END"
+  ],
+  "temperature": 0.2,
+  "top_p": 0.9
+}

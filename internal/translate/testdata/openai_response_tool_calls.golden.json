@@ -1,0 +1,28 @@
+{
+  "content": [
+    {
+      "id": "call_1",
+      "input": {
+        "city": "Paris"
+      },
+      "name": "get_weather",
+      "type": "tool_use"
+    },
+    {
+      "id": "call_2",
+      "input": {},
+      "name": "get_time",
+      "type": "tool_use"
+    }
+  ],
+  "id": "chatcmpl-2",
+  "model": "public",
+  "role": "assistant",
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "type": "message",
+  "usage": {
+    "input_tokens": 5,
+    "output_tokens": 3
+  }
+}
