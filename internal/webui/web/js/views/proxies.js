@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, grid } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, cellNode, showNotice, twoStepButton } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, cellNode, showNotice, twoStepButton } from '../ui.js'
 
 function confirmForceUnbind(path, done) {
   openDrawer(t('proxies.proxyDelete'), (body) => {
@@ -16,7 +16,7 @@ function confirmForceUnbind(path, done) {
       closeDrawer()
       done()
     }, 'danger')
-    actions.append(force, smallButton(t('common.cancel'), closeDrawer))
+    actions.append(force, smallButton(t('common.cancel'), requestCloseDrawer))
     body.append(actions)
   })
 }
@@ -168,7 +168,7 @@ export function openProxyDrawer(pool, proxy) {
   const editing = !!proxy
   openDrawer(t(editing ? 'proxies.proxyEditTitle' : 'proxies.proxyCreateTitle'), (body) => {
     const defaults = proxyDefaults(proxy)
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm('common.save')
     const protocol = makeSelect([
       { value: 'http', label: 'HTTP' },
       { value: 'https', label: 'HTTPS' },
@@ -189,12 +189,8 @@ export function openProxyDrawer(pool, proxy) {
       formField(t('proxies.password'), password),
     )
     body.append(form)
-    const actions = el('div', 'form-actions')
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    const save = el('button', 'btn accent', t('common.save'))
-    save.type = 'button'
+    body.append(actions)
+    host.focus()
     save.addEventListener('click', async () => {
       const hostValue = host.value.trim()
       const portValue = Number(port.value)
@@ -233,16 +229,13 @@ export function openProxyDrawer(pool, proxy) {
       loadProxies()
       showNotice('proxies', 'common.saved', false)
     })
-    actions.append(save, cancel)
-    body.append(actions)
-    host.focus()
   })
 }
 
 export function openProxyPoolDrawer(pool) {
   const editing = !!pool
   openDrawer(t(editing ? 'proxies.editTitle' : 'proxies.createTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
     const name = makeInput('text', pool ? pool.Name : '')
     const strategy = makeSelect([
       { value: 'round_robin', label: t('proxies.strategy.round_robin') },
@@ -263,13 +256,6 @@ export function openProxyPoolDrawer(pool) {
     )
     body.append(form)
     body.append(el('p', 'note', t('proxies.importHint')))
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    actions.append(save, cancel)
     body.append(actions)
 
     save.addEventListener('click', async () => {

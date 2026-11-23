@@ -582,11 +582,42 @@ async function main() {
     await evaluate(cdp, `document.querySelector('[data-lang="ru"]').click(); true`)
     await waitFor(cdp, `document.documentElement.lang === 'ru'`, 'russian language', 10000)
     check('language switch to Russian', (await evaluate(cdp, `document.querySelector('.nav[data-section="overview"]').textContent`)).includes('ОБЗОР'))
+    const ruHeadingFont = await evaluate(cdp, `getComputedStyle(document.querySelector('#overview h1')).fontFamily`)
+    check('russian headings use a Cyrillic font', /JetBrains Mono/i.test(ruHeadingFont), ruHeadingFont)
     await evaluate(cdp, `document.querySelector('[data-lang="en"]').click(); true`)
     await waitFor(cdp, `document.documentElement.lang === 'en'`, 'english language', 10000)
     check('language switch to English', (await evaluate(cdp, `document.querySelector('.nav[data-section="overview"]').textContent`)).includes('OVERVIEW'))
+    check('settings statuses are announced', await evaluate(cdp, `['language-status', 'currency-status'].every((id) => document.getElementById(id).getAttribute('aria-live') === 'polite')`))
+
+    await evaluate(cdp, `document.getElementById('settings-password').click(); true`)
+    await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'password drawer')
+    await evaluate(cdp, `(() => {
+      const inputs = document.querySelectorAll('#drawer-body input')
+      inputs[0].value = 'wrong-password'
+      inputs[1].value = 'another-strong-pass'
+      inputs[2].value = 'another-strong-pass'
+      document.querySelector('#drawer-body .form-actions .btn.accent').click()
+      return true
+    })()`)
+    await waitFor(cdp, `!document.getElementById('drawer-error').hidden`, 'password error', 15000)
+    const passwordError = await evaluate(cdp, `(() => {
+      const error = document.getElementById('drawer-error')
+      return { open: !document.getElementById('drawer').hidden, text: error.textContent.trim(), live: error.getAttribute('aria-live') }
+    })()`)
+    check('wrong current password keeps the drawer open', passwordError.open)
+    check('wrong current password shows an inline error', passwordError.text.length > 0, passwordError.text)
+    check('drawer error is announced', passwordError.live === 'polite')
+    for (let i = consoleErrors.length - 1; i >= 0; i--) {
+      if (consoleErrors[i].includes('403 (Forbidden)')) consoleErrors.splice(i, 1)
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
+      await sleep(120)
+    }
+    await waitFor(cdp, `document.getElementById('drawer').hidden`, 'password drawer closed')
 
     await evaluate(cdp, `document.activeElement && document.activeElement.blur(); true`)
+    await evaluate(cdp, `document.querySelector('.nav[data-section="overview"]').focus(); true`)
     await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 })
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 })
     await sleep(120)
@@ -623,6 +654,18 @@ async function main() {
     await evaluate(cdp, `document.getElementById('providers-create').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'provider drawer')
     await sleep(150)
+    const bulk = await evaluate(cdp, `(() => {
+      const keys = document.getElementById('provider-keys-input')
+      if (!keys) return { found: false }
+      const toggle = keys.previousElementSibling
+      const before = keys.hidden
+      const masked = document.querySelector('.masked') !== null
+      toggle.click()
+      const after = keys.hidden
+      return { found: true, before, after, masked, textSecurity: getComputedStyle(keys).webkitTextSecurity || '' }
+    })()`)
+    check('bulk key field is hidden until SHOW', bulk.found && bulk.before && !bulk.after, JSON.stringify(bulk))
+    check('bulk key field does not rely on text-security', bulk.found && !bulk.masked && bulk.textSecurity !== 'disc', JSON.stringify(bulk))
     const drawerAudit = await evaluate(cdp, `(() => {
       const drawer = document.getElementById('drawer')
       const body = document.getElementById('drawer-body')
@@ -645,6 +688,25 @@ async function main() {
     await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
     await sleep(120)
     check('drawer closes on the second Escape', await evaluate(cdp, `document.getElementById('drawer').hidden`))
+
+    await evaluate(cdp, `document.getElementById('providers-create').click(); true`)
+    await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'provider drawer reopen')
+    await evaluate(cdp, `(() => {
+      const input = document.querySelector('#drawer-body input')
+      input.value = 'unsaved'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      const cancel = [...document.querySelectorAll('#drawer-body .form-actions .btn')].find((button) => !button.classList.contains('accent'))
+      cancel.click()
+      return true
+    })()`)
+    await sleep(120)
+    check('Cancel guards unsaved edits', await evaluate(cdp, `!document.getElementById('drawer').hidden && !document.getElementById('drawer-error').hidden`))
+    await evaluate(cdp, `(() => {
+      const cancel = [...document.querySelectorAll('#drawer-body .form-actions .btn')].find((button) => !button.classList.contains('accent'))
+      cancel.click()
+      return true
+    })()`)
+    await waitFor(cdp, `document.getElementById('drawer').hidden`, 'drawer canceled')
 
     check('no console errors', consoleErrors.length === 0, JSON.stringify(consoleErrors).slice(0, 1000))
 

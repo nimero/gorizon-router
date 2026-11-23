@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, badge, chip } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, openDrawer, closeDrawer, formField, makeInput, makeSelect, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError } from '../ui.js'
+import { setSectionState, renderStoredSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, makeSelect, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError } from '../ui.js'
 
 export function matchCombos(combo, term) {
   const parts = [combo.Name, String(combo.Strategy || '')]
@@ -125,7 +125,7 @@ export function openComboDrawer(combo) {
     steps.push({ providerID: provider.ID, model: model ? modelPublicName(model) : '', weight: 1 })
   }
   openDrawer(t(editing ? 'combos.editTitle' : 'combos.createTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
     const name = makeInput('text', combo ? combo.Name : '')
     const strategy = makeSelect([
       { value: 'fallback', label: t('combos.strategy.fallback') },
@@ -248,13 +248,6 @@ export function openComboDrawer(combo) {
     configBox.hidden = strategy.value !== 'conditional'
     renderSteps()
 
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    actions.append(save, cancel)
     body.append(actions)
 
     save.addEventListener('click', async () => {

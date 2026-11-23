@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { el } from '../utils.js'
 import { api } from '../api.js'
-import { openDrawer, closeDrawer, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
+import { openDrawer, closeDrawer, drawerForm, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
 import { compatPresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
 
 export const providerPresets = [
@@ -36,7 +36,7 @@ export function authOptions() {
 export function openModelDrawer(provider, model) {
   const editing = !!model
   openDrawer(t(editing ? 'providers.editModel' : 'providers.createModel'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm('common.save')
     const modelID = makeInput('text', model ? model.ModelID : '')
     const alias = makeInput('text', model ? model.Alias : '')
     const selectedModalities = new Set(modelModalities(model))
@@ -93,12 +93,7 @@ export function openModelDrawer(provider, model) {
       el('p', 'note', t('providers.upstreamHint')),
     )
     body.append(form)
-    const actions = el('div', 'form-actions')
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    const save = el('button', 'btn accent', t('common.save'))
-    save.type = 'button'
+    body.append(actions)
     save.addEventListener('click', async () => {
       const chosen = modalityOrder.filter((name) => {
         const box = modalities.querySelector('input[value="' + name + '"]')
@@ -161,8 +156,6 @@ export function openModelDrawer(provider, model) {
       reloadProviders()
       showNotice('providers', 'providers.modelSaved', false)
     })
-    actions.append(save, cancel)
-    body.append(actions)
   })
 }
 
@@ -170,7 +163,7 @@ export function openProviderDrawer(provider) {
   const editing = !!provider
   let createdID = editing ? provider.ID : 0
   openDrawer(t(editing ? 'providers.editTitle' : 'providers.createTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
     const name = makeInput('text', provider ? provider.Name : '')
     const type = makeInput('text', provider ? provider.Type : 'custom')
     const base = makeInput('url', provider ? provider.BaseURL : '')
@@ -226,19 +219,27 @@ export function openProviderDrawer(provider) {
       body.append(el('h2', 'note', t('providers.presets')), presets)
       body.append(el('p', 'note', t('providers.presetHint')))
       keys = el('textarea')
-      keys.className = 'masked'
+      keys.id = 'provider-keys-input'
       keys.value = ''
+      keys.rows = 4
+      keys.hidden = true
       keys.setAttribute('autocomplete', 'off')
       keys.setAttribute('spellcheck', 'false')
-      body.append(formField(t('providers.apiKeys'), keys, true))
+      const showKeys = smallButton(t('common.show'), () => {
+        keys.hidden = !keys.hidden
+        showKeys.textContent = t(keys.hidden ? 'common.show' : 'common.hide')
+        showKeys.setAttribute('aria-expanded', String(!keys.hidden))
+        if (!keys.hidden) keys.focus()
+      })
+      showKeys.setAttribute('aria-controls', keys.id)
+      showKeys.setAttribute('aria-expanded', 'false')
+      const keysField = el('div', 'form-field wide')
+      const keysLabel = el('label', '', t('providers.apiKeys'))
+      keysLabel.htmlFor = keys.id
+      keysField.append(keysLabel, showKeys, keys)
+      body.append(keysField)
     }
 
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'common.create'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
     const remove = editing ? twoStepButton('providers.deleteProvider', 'providers.deleteConfirm', async () => {
       const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
       if (!result.ok) {
@@ -248,7 +249,6 @@ export function openProviderDrawer(provider) {
       closeDrawer()
       reloadProviders()
     }, 'danger') : null
-    actions.append(save, cancel)
     if (remove) actions.append(remove)
     body.append(actions)
 

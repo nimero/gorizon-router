@@ -159,7 +159,7 @@ export function drawerForm(saveLabelKey) {
   save.type = 'button'
   const cancel = el('button', 'btn', t('common.cancel'))
   cancel.type = 'button'
-  cancel.addEventListener('click', closeDrawer)
+  cancel.addEventListener('click', requestCloseDrawer)
   actions.append(save, cancel)
   return { form, actions, save, cancel }
 }
@@ -534,6 +534,7 @@ export function showDrawerError(message) {
   if (!node) {
     node = el('p', 'form-error')
     node.id = 'drawer-error'
+    node.setAttribute('aria-live', 'polite')
     $('drawer-body').prepend(node)
   }
   node.textContent = message

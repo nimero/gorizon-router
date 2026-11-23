@@ -12,9 +12,11 @@ import (
 var (
 	themeBlock = regexp.MustCompile(`(?ms)^\s*(:root|\[data-mode="light"\])\s*\{(.*?)^\}`)
 	themeToken = regexp.MustCompile(`--([a-z0-9-]+)\s*:\s*(#[0-9A-Fa-f]{6})\s*;`)
+	tokenName  = regexp.MustCompile(`(?m)^\s*--([a-z0-9-]+)\s*:`)
 	fontSize   = regexp.MustCompile(`font-size:\s*([0-9.]+)px`)
 	varUse     = regexp.MustCompile(`var\((--[a-z0-9-]+)`)
 	hexColor   = regexp.MustCompile(`#[0-9A-Fa-f]{3,8}\b`)
+	rgbColor   = regexp.MustCompile(`rgba?\([^)]*\)`)
 )
 
 type palette map[string]string
@@ -31,9 +33,6 @@ func loadPalettes(t *testing.T) (map[string]palette, string) {
 		name := "dark"
 		if match[1] == `[data-mode="light"]` {
 			name = "light"
-			for key, value := range palettes["dark"] {
-				palettes["light"][key] = value
-			}
 		}
 		for _, token := range themeToken.FindAllStringSubmatch(match[2], -1) {
 			palettes[name]["--"+token[1]] = token[2]
@@ -134,6 +133,37 @@ func TestComponentsDoNotHardcodeColors(t *testing.T) {
 	stripped := themeBlock.ReplaceAllString(css, "")
 	if match := hexColor.FindString(stripped); match != "" {
 		t.Errorf("component CSS hardcodes color %s; add a theme token instead", match)
+	}
+	if match := rgbColor.FindString(stripped); match != "" {
+		t.Errorf("component CSS hardcodes color %s; add a theme token instead", match)
+	}
+}
+
+func TestThemeBlocksDefineTheSameTokens(t *testing.T) {
+	_, css := loadPalettes(t)
+	blocks := map[string]map[string]bool{}
+	for _, match := range themeBlock.FindAllStringSubmatch(css, -1) {
+		name := "dark"
+		if match[1] == `[data-mode="light"]` {
+			name = "light"
+		}
+		blocks[name] = map[string]bool{}
+		for _, token := range tokenName.FindAllStringSubmatch(match[2], -1) {
+			blocks[name]["--"+token[1]] = true
+		}
+	}
+	if len(blocks["dark"]) == 0 || len(blocks["light"]) == 0 {
+		t.Fatal("theme blocks not found in app.css")
+	}
+	for token := range blocks["dark"] {
+		if !blocks["light"][token] {
+			t.Errorf("light theme is missing %s", token)
+		}
+	}
+	for token := range blocks["light"] {
+		if !blocks["dark"][token] {
+			t.Errorf("dark theme is missing %s", token)
+		}
 	}
 }
 

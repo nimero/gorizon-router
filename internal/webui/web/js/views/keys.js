@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { $, el, cell, badge, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
 
 export function matchClientKeys(key, term) {
   const parts = [key.Name, key.KeyPrefix, key.ResetPeriod]
@@ -104,7 +104,7 @@ export async function loadModelCatalog() {
         const parsed = JSON.parse(setting.Value || '{}')
         const routes = Array.isArray(parsed) ? parsed : parsed.routes || []
         for (const route of routes) {
-          if (route && route.prefix) add('custom:' + route.prefix, 'CUSTOM')
+          if (route && route.prefix) add('custom:' + route.prefix, t('clientKeys.providerCustom'))
         }
       } catch {
         // A corrupt custom_routes value simply contributes no choices.
@@ -118,7 +118,7 @@ export async function loadModelCatalog() {
     }
   }
   for (const combo of combosResult.data.data || []) {
-    add(combo.Name, 'COMBO')
+    add(combo.Name, t('clientKeys.providerCombo'))
   }
   const list = [...entries.values()]
     .map((entry) => ({
@@ -254,7 +254,7 @@ export function makeModelPicker(selectedModels) {
 export function openClientKeyDrawer(key) {
   const editing = !!key
   openDrawer(t(editing ? 'clientKeys.editTitle' : 'clientKeys.createTitle'), (body) => {
-    const form = el('div', 'form-grid')
+    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'clientKeys.issue')
     const name = makeInput('text', key ? key.Name : '')
     const picker = makeModelPicker(key ? (key.AllowedModels || []) : [])
     const rpm = makeInput('number', key ? key.RPMLimit : '0')
@@ -284,13 +284,6 @@ export function openClientKeyDrawer(key) {
       active,
     )
     body.append(form)
-    const actions = el('div', 'form-actions')
-    const save = el('button', 'btn accent', t(editing ? 'common.save' : 'clientKeys.issue'))
-    save.type = 'button'
-    const cancel = el('button', 'btn', t('common.cancel'))
-    cancel.type = 'button'
-    cancel.addEventListener('click', closeDrawer)
-    actions.append(save, cancel)
     body.append(actions)
 
     save.addEventListener('click', async () => {
@@ -370,9 +363,9 @@ export function clientCell(key) {
 export function limitsCell(key) {
   const td = el('td', 'limits-cell')
   td.append(
-    el('span', 'mono', 'RPM ' + (key.RPMLimit || t('common.unlimited'))),
-    el('span', 'mono', 'RPD ' + (key.RPDLimit || t('common.unlimited'))),
-    el('span', 'mono', 'TPM ' + (key.TPMLimit || t('common.unlimited'))),
+    el('span', 'mono', t('clientKeys.rpmShort') + ' ' + (key.RPMLimit || t('common.unlimited'))),
+    el('span', 'mono', t('clientKeys.rpdShort') + ' ' + (key.RPDLimit || t('common.unlimited'))),
+    el('span', 'mono', t('clientKeys.tpmShort') + ' ' + (key.TPMLimit || t('common.unlimited'))),
   )
   return td
 }
