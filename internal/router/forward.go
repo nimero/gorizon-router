@@ -541,6 +541,7 @@ var clientHeaderPrefixes = []string{"X-Forwarded-", "Cf-", "Sec-Fetch-", "Sec-Ch
 // responseHeaders would duplicate the router's own CORS or transport policy.
 var responseHeaders = map[string]bool{
 	"Alt-Svc":                   true,
+	"Server":                    true,
 	"Strict-Transport-Security": true,
 	"X-Gorizon-Provider":        true,
 	"X-Gorizon-Key-Id":          true,

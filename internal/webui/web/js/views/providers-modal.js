@@ -189,7 +189,10 @@ export function openProviderDrawer(provider) {
     const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
     const enabled = makeCheckbox(t('providers.enabledLabel'), provider ? provider.Enabled : true)
     const autoSync = makeCheckbox(t('providers.autoSync'), provider ? provider.AutoSyncModels : true)
-    const supportsResponses = makeCheckbox(t('providers.supportsResponses'), provider ? provider.SupportsResponses : (provider ? provider.Type === 'openai' : true))
+    const supportsResponses = makeCheckbox(t('providers.supportsResponses'), provider ? provider.SupportsResponses : false)
+    type.addEventListener('change', () => {
+      if (!editing) supportsResponses.input.checked = type.value.trim() === 'openai'
+    })
     form.append(
       formField(t('providers.name'), name),
       formField(t('providers.type'), type),
