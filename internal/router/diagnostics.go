@@ -11,6 +11,7 @@ func (s *Server) diagnosticDefaults(next http.Handler) http.Handler {
 		if !s.disabledDiagnostics && clientAPIPath(r.URL.Path) {
 			w.Header().Set("X-Gorizon-Attempts", "0")
 			w.Header().Set("X-Gorizon-Cache", "miss")
+			w.Header().Set("X-Gorizon-Cost", "0.000000")
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -28,6 +29,7 @@ func (s *Server) prepareDiagnostics(w http.ResponseWriter, d *delivery, attempts
 	w.Header().Set("X-Gorizon-Attempts", strconv.Itoa(attempts))
 	w.Header().Set("X-Gorizon-Cache", cache)
 	if stream {
+		w.Header().Del("X-Gorizon-Cost")
 		w.Header().Add("Trailer", "X-Gorizon-Cost")
 		if d != nil {
 			d.resp.ContentLength = -1
