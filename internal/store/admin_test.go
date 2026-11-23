@@ -57,6 +57,24 @@ func TestListProvidersGroupsKeysAndModels(t *testing.T) {
 	}
 }
 
+func TestShortProviderKeyHintIsRedacted(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+	exec(t, conn, `INSERT INTO provider_keys (id, provider_id, name, api_key_or_token)
+		VALUES (10, 1, 'short', 'sk-short-secret')`)
+
+	providers, err := store.ListProviders(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListProviders: %v", err)
+	}
+	if len(providers) != 1 || len(providers[0].Keys) != 1 {
+		t.Fatalf("providers = %+v", providers)
+	}
+	if got := providers[0].Keys[0].KeyHint; got != "[set]" {
+		t.Errorf("short key hint = %q, want [set]", got)
+	}
+}
+
 func TestListClientKeysIncludesInactiveAndLimits(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO client_keys (id, name, key_hash, key_prefix, allowed_models_json,

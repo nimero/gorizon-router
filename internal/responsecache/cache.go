@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +24,10 @@ import (
 const (
 	DefaultMaxBytes int64 = 512 << 20
 	DefaultMaxRows  int   = 10000
+
+	asyncStoreSlots  = 64
+	asyncStoreBytes  = 64 << 20
+	hitFlushInterval = 2 * time.Second
 )
 
 // Limits is the aggregate cache budget enforced on every Store.
@@ -51,7 +56,23 @@ type Cache struct {
 	now      func() time.Time
 	maxBytes int64
 	maxRows  int
-	stores   sync.WaitGroup
+
+	stores        sync.WaitGroup
+	storeSlots    chan struct{}
+	storeBytes    atomic.Int64
+	droppedStores atomic.Int64
+	asyncMaxBytes int64
+
+	hitMu      sync.Mutex
+	hits       map[hitKey]int64
+	lastFlush  time.Time
+	flushing   atomic.Bool
+	hitFlushes sync.WaitGroup
+}
+
+type hitKey struct {
+	clientKeyID int64
+	hash        string
 }
 
 // New returns a cache that keeps entries for ttl within an aggregate budget.
@@ -72,7 +93,17 @@ func New(db *sql.DB, ttl time.Duration, now func() time.Time, limits ...Limits) 
 			budget.MaxRows = limits[0].MaxRows
 		}
 	}
-	return &Cache{db: db, ttl: ttl, now: now, maxBytes: budget.MaxBytes, maxRows: budget.MaxRows}
+	return &Cache{
+		db:            db,
+		ttl:           ttl,
+		now:           now,
+		maxBytes:      budget.MaxBytes,
+		maxRows:       budget.MaxRows,
+		storeSlots:    make(chan struct{}, asyncStoreSlots),
+		asyncMaxBytes: asyncStoreBytes,
+		hits:          map[hitKey]int64{},
+		lastFlush:     time.Now(),
+	}
 }
 
 // Hash canonicalizes the path and JSON body into the cache key: field order
@@ -124,21 +155,79 @@ func (c *Cache) Lookup(ctx context.Context, clientKeyID int64, hash string) (Ent
 	entry.ClientKeyID = clientKeyID
 	entry.Hash = hash
 	entry.ExpiresAt = time.Unix(expiresAt, 0).UTC()
-	if _, err := c.db.ExecContext(ctx, `
-		UPDATE response_cache SET hit_count = hit_count + 1
-		WHERE client_key_id = ? AND hash = ?
-	`, clientKeyID, hash); err != nil {
-		// A hit is still a hit: the counter is observability, not correctness.
-	}
+	c.recordHit(clientKeyID, hash)
 	return entry, true, nil
 }
 
+func (c *Cache) recordHit(clientKeyID int64, hash string) {
+	c.hitMu.Lock()
+	c.hits[hitKey{clientKeyID: clientKeyID, hash: hash}]++
+	due := time.Since(c.lastFlush) >= hitFlushInterval
+	c.hitMu.Unlock()
+	if !due {
+		return
+	}
+	if !c.flushing.CompareAndSwap(false, true) {
+		return
+	}
+	c.hitFlushes.Add(1)
+	go func() {
+		defer c.hitFlushes.Done()
+		defer c.flushing.Store(false)
+		c.flushHits()
+	}()
+}
+
+func (c *Cache) flushHits() {
+	c.hitMu.Lock()
+	if len(c.hits) == 0 {
+		c.lastFlush = time.Now()
+		c.hitMu.Unlock()
+		return
+	}
+	batch := c.hits
+	c.hits = map[hitKey]int64{}
+	c.lastFlush = time.Now()
+	c.hitMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for key, count := range batch {
+		if _, err := c.db.ExecContext(ctx, `
+			UPDATE response_cache SET hit_count = hit_count + ?
+			WHERE client_key_id = ? AND hash = ?
+		`, count, key.clientKeyID, key.hash); err != nil {
+			slog.Warn("responsecache: hit counter flush failed", "error", err)
+		}
+	}
+}
+
 // StoreAsync persists an entry after the response has gone to the client.
-// Wait blocks until every queued store finishes.
+// At most asyncStoreSlots stores or asyncStoreBytes bytes are queued; an
+// overflowing store is dropped and counted instead of pinning more memory.
 func (c *Cache) StoreAsync(entry Entry) {
+	size := int64(len(entry.Body))
+	if size > c.asyncMaxBytes {
+		c.droppedStores.Add(1)
+		return
+	}
+	if c.storeBytes.Add(size) > c.asyncMaxBytes {
+		c.storeBytes.Add(-size)
+		c.droppedStores.Add(1)
+		return
+	}
+	select {
+	case c.storeSlots <- struct{}{}:
+	default:
+		c.storeBytes.Add(-size)
+		c.droppedStores.Add(1)
+		return
+	}
 	c.stores.Add(1)
 	go func() {
 		defer c.stores.Done()
+		defer func() { <-c.storeSlots }()
+		defer c.storeBytes.Add(-size)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := c.Store(ctx, entry); err != nil {
@@ -147,8 +236,16 @@ func (c *Cache) StoreAsync(entry Entry) {
 	}()
 }
 
-// Wait blocks until the background stores queued so far finish.
-func (c *Cache) Wait() { c.stores.Wait() }
+// DroppedStores reports background stores rejected by the async budget.
+func (c *Cache) DroppedStores() int64 { return c.droppedStores.Load() }
+
+// Wait blocks until queued stores and hit-count flushes finish, then writes
+// any remaining hit increments. Call it before closing the database.
+func (c *Cache) Wait() {
+	c.stores.Wait()
+	c.hitFlushes.Wait()
+	c.flushHits()
+}
 
 // Store writes or refreshes an entry with a fresh TTL. Bodies above the budget
 // are skipped; the oldest rows are evicted to fit.

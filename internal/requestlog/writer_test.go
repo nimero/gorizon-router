@@ -66,6 +66,37 @@ func TestWriterCountsEventsThatCannotBeWritten(t *testing.T) {
 	<-done
 }
 
+func TestWriterDoesNotPauseOnPermanentErrors(t *testing.T) {
+	conn := testDB(t)
+	if _, err := conn.Exec(`DROP TABLE request_logs`); err != nil {
+		t.Fatalf("drop table: %v", err)
+	}
+	writer := requestlog.NewWriter(conn, 16, 1, 10*time.Millisecond)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		writer.Run(ctx)
+		close(done)
+	}()
+	started := time.Now()
+	if !writer.Enqueue(event(1)) {
+		t.Fatal("enqueue dropped")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for writer.Dropped() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("dropped = %d, want 1", writer.Dropped())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if elapsed := time.Since(started); elapsed > 250*time.Millisecond {
+		t.Errorf("permanent error took %v, want no retry pauses", elapsed)
+	}
+	cancel()
+	<-done
+}
+
 func waitForRows(t *testing.T, conn *sql.DB, want int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

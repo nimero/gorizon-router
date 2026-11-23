@@ -483,12 +483,13 @@ func ListSettings(ctx context.Context, conn *sql.DB) ([]Setting, error) {
 	return settings, nil
 }
 
-// hintSecret keeps enough of a credential for an admin to recognize it.
+// hintSecret keeps enough of a credential for an admin to recognize it. A
+// secret shorter than 16 bytes reveals too much of itself through its tail.
 func hintSecret(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	if len(raw) <= 4 {
+	if len(raw) < 16 {
 		return "[set]"
 	}
 	return "..." + raw[len(raw)-4:]

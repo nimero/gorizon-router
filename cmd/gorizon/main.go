@@ -283,6 +283,7 @@ func run() error {
 
 	stopWork()
 	waitForWorkers(&workers, shutdownTimeout)
+	responses.Wait()
 	if _, err := conn.ExecContext(context.Background(), `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		slog.Warn("gorizon: wal checkpoint failed", "error", err)
 	}

@@ -347,6 +347,7 @@ func TestStoreAndLookupRoundTrip(t *testing.T) {
 	if string(entry.Body) != string(body) || entry.PromptTokens != 5 || entry.CompletionTokens != 7 {
 		t.Errorf("entry = %+v", entry)
 	}
+	cache.Wait()
 
 	var hits int64
 	if err := conn.QueryRow(`SELECT hit_count FROM response_cache WHERE client_key_id = 1 AND hash = 'hash-1'`).Scan(&hits); err != nil {
@@ -388,6 +389,7 @@ func TestStoreRefreshesAnExistingEntry(t *testing.T) {
 	if !ok || string(entry.Body) != "new" {
 		t.Errorf("entry = %+v, want the refreshed body", entry)
 	}
+	cache.Wait()
 	var hits int64
 	conn.QueryRow(`SELECT hit_count FROM response_cache WHERE client_key_id = 1 AND hash = 'h'`).Scan(&hits)
 	if hits != 2 {

@@ -58,6 +58,26 @@ func TestInvalidQuotaDoesNotBlockSnapshotOrAdminList(t *testing.T) {
 	}
 }
 
+func TestInvalidClientKeyDoesNotBlockSnapshot(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+
+	exec(t, conn, `INSERT INTO client_keys (id, name, key_hash, key_prefix) VALUES (1, 'good', 'hash-good', 'sk-grzn-good')`)
+	exec(t, conn, `INSERT INTO client_keys (id, name, key_hash, key_prefix, allowed_models_json)
+		VALUES (2, 'broken', 'hash-broken', 'sk-grzn-broken', 'not-json')`)
+
+	cfg, err := store.LoadHotConfig(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadHotConfig with a broken client key: %v", err)
+	}
+	if cfg.Skipped != 1 {
+		t.Errorf("skipped = %d, want 1", cfg.Skipped)
+	}
+	if len(cfg.ClientKeys) != 1 || cfg.ClientKeys[0].Name != "good" {
+		t.Errorf("client keys = %+v, want only the valid key", cfg.ClientKeys)
+	}
+}
+
 // Only enabled models, every provider key and active client keys reach the snapshot.
 func TestLoadSnapshot(t *testing.T) {
 	conn := migrate(t)

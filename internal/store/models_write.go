@@ -180,8 +180,8 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 	defer tx.Rollback()
 
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO models (provider_id, model_id, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+		INSERT INTO models (provider_id, model_id, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, price_source)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'sync')
 		ON CONFLICT(provider_id, model_id) DO NOTHING
 	`)
 	if err != nil {

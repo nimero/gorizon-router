@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,8 @@ const LogRetention = 7 * 24 * time.Hour
 // VideoTaskRetention keeps polling mappings long enough for slow video jobs.
 const VideoTaskRetention = 30 * 24 * time.Hour
 
+const retentionChunk = 5000
+
 // Result reports one cleanup pass.
 type Result struct {
 	ArchivedLogs     int64 // request_logs rows folded into daily_stats and deleted
@@ -21,13 +24,13 @@ type Result struct {
 	VideoTasksPurged int64 // video_tasks rows older than VideoTaskRetention
 }
 
-// Clean folds one day of logs per transaction and deletes that day in the same
-// transaction, so a crash replays it without double counting.
+// Clean folds old logs a bounded chunk at a time and deletes those rows in the
+// same transaction, so a crash replays the chunk without double counting.
 func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 	cutoff := now.Add(-LogRetention).Unix()
 	var result Result
 	for {
-		archived, err := foldDay(ctx, conn, cutoff)
+		archived, err := foldChunk(ctx, conn, cutoff)
 		if err != nil {
 			return Result{}, err
 		}
@@ -57,28 +60,127 @@ func Clean(ctx context.Context, conn *sql.DB, now time.Time) (Result, error) {
 	return result, nil
 }
 
-func foldDay(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
+type dailyTotals struct {
+	requests   int64
+	prompt     int64
+	completion int64
+	saved      int64
+	cost       float64
+	savedCost  float64
+}
+
+// foldChunkQuery keeps the created_at range sargable so the day scan uses
+// idx_request_logs_created_at instead of a full table scan with date().
+const foldChunkQuery = `
+	SELECT rowid, client_key_id, prompt_tokens, completion_tokens,
+	       saved_tokens, cost_in_base_currency, saved_cost
+	FROM request_logs
+	WHERE created_at >= ? AND created_at < ?
+	ORDER BY rowid
+	LIMIT ?
+`
+
+func foldChunk(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("retention: begin: %w", err)
 	}
 	defer tx.Rollback()
 
-	var day sql.NullString
+	var oldest sql.NullInt64
 	if err := tx.QueryRowContext(ctx,
-		`SELECT MIN(date(created_at, 'unixepoch')) FROM request_logs WHERE created_at < ?`,
-		cutoff).Scan(&day); err != nil {
+		`SELECT MIN(created_at) FROM request_logs WHERE created_at < ?`,
+		cutoff).Scan(&oldest); err != nil {
 		return 0, fmt.Errorf("retention: find the oldest log day: %w", err)
 	}
-	if !day.Valid {
+	if !oldest.Valid {
 		return 0, nil
 	}
-	if _, err := tx.ExecContext(ctx, foldDaySQL, cutoff, day.String); err != nil {
-		return 0, fmt.Errorf("retention: fold logs into daily_stats: %w", err)
+	dayStart := time.Unix(oldest.Int64, 0).UTC().Truncate(24 * time.Hour)
+	dayEnd := dayStart.Add(24 * time.Hour)
+	upper := dayEnd.Unix()
+	if upper > cutoff {
+		upper = cutoff
+	}
+	if upper <= dayStart.Unix() {
+		return 0, nil
+	}
+
+	rows, err := tx.QueryContext(ctx, foldChunkQuery, dayStart.Unix(), upper, retentionChunk)
+	if err != nil {
+		return 0, fmt.Errorf("retention: query log chunk: %w", err)
+	}
+	totals := map[int64]*dailyTotals{}
+	var ids []int64
+	for rows.Next() {
+		var (
+			id         int64
+			clientKey  sql.NullInt64
+			prompt     int64
+			completion int64
+			saved      int64
+			cost       float64
+			savedCost  float64
+		)
+		if err := rows.Scan(&id, &clientKey, &prompt, &completion, &saved, &cost, &savedCost); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("retention: scan log chunk: %w", err)
+		}
+		ids = append(ids, id)
+		key := int64(0)
+		if clientKey.Valid {
+			key = clientKey.Int64
+		}
+		total := totals[key]
+		if total == nil {
+			total = &dailyTotals{}
+			totals[key] = total
+		}
+		total.requests++
+		total.prompt += prompt
+		total.completion += completion
+		total.saved += saved
+		total.cost += cost
+		total.savedCost += savedCost
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, fmt.Errorf("retention: iterate log chunk: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("retention: close log chunk: %w", err)
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	day := dayStart.Format("2006-01-02")
+	for key, total := range totals {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO daily_stats (
+				day, client_key_id, requests, prompt_tokens, completion_tokens,
+				saved_tokens, cost_in_base_currency, saved_cost
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (day, client_key_id) DO UPDATE SET
+				requests              = requests + excluded.requests,
+				prompt_tokens         = prompt_tokens + excluded.prompt_tokens,
+				completion_tokens     = completion_tokens + excluded.completion_tokens,
+				saved_tokens          = saved_tokens + excluded.saved_tokens,
+				cost_in_base_currency = cost_in_base_currency + excluded.cost_in_base_currency,
+				saved_cost            = saved_cost + excluded.saved_cost
+		`, day, key, total.requests, total.prompt, total.completion,
+			total.saved, total.cost, total.savedCost); err != nil {
+			return 0, fmt.Errorf("retention: fold logs into daily_stats: %w", err)
+		}
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
 	}
 	deleted, err := tx.ExecContext(ctx,
-		`DELETE FROM request_logs WHERE created_at < ? AND date(created_at, 'unixepoch') = ?`,
-		cutoff, day.String)
+		`DELETE FROM request_logs WHERE rowid IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return 0, fmt.Errorf("retention: delete old logs: %w", err)
 	}
@@ -86,8 +188,8 @@ func foldDay(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("retention: count deleted logs: %w", err)
 	}
-	if archived == 0 {
-		return 0, fmt.Errorf("retention: day %s folded but nothing deleted", day.String)
+	if archived != int64(len(ids)) {
+		return 0, fmt.Errorf("retention: deleted %d of %d folded logs", archived, len(ids))
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("retention: commit: %w", err)
@@ -107,34 +209,8 @@ func purgeInChunks(ctx context.Context, conn *sql.DB, query string, arg any) (in
 			return total, err
 		}
 		total += removed
-		if removed < 5000 {
+		if removed < retentionChunk {
 			return total, nil
 		}
 	}
 }
-
-// foldDaySQL adds one day's expiring log totals into daily_stats.
-const foldDaySQL = `
-INSERT INTO daily_stats (
-    day, client_key_id, requests, prompt_tokens, completion_tokens,
-    saved_tokens, cost_in_base_currency, saved_cost
-)
-SELECT date(created_at, 'unixepoch'),
-       COALESCE(client_key_id, 0),
-       COUNT(*),
-       COALESCE(SUM(prompt_tokens), 0),
-       COALESCE(SUM(completion_tokens), 0),
-       COALESCE(SUM(saved_tokens), 0),
-       COALESCE(SUM(cost_in_base_currency), 0),
-       COALESCE(SUM(saved_cost), 0)
-FROM request_logs
-WHERE created_at < ? AND date(created_at, 'unixepoch') = ?
-GROUP BY 1, 2
-ON CONFLICT (day, client_key_id) DO UPDATE SET
-    requests              = requests + excluded.requests,
-    prompt_tokens         = prompt_tokens + excluded.prompt_tokens,
-    completion_tokens     = completion_tokens + excluded.completion_tokens,
-    saved_tokens          = saved_tokens + excluded.saved_tokens,
-    cost_in_base_currency = cost_in_base_currency + excluded.cost_in_base_currency,
-    saved_cost            = saved_cost + excluded.saved_cost
-`

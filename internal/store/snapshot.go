@@ -47,9 +47,10 @@ func LoadHotConfig(ctx context.Context, conn *sql.DB) (HotConfig, error) {
 		return HotConfig{}, err
 	}
 	cfg.Skipped += skipped
-	if cfg.ClientKeys, err = loadClientKeys(ctx, tx); err != nil {
+	if cfg.ClientKeys, skipped, err = loadClientKeys(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
+	cfg.Skipped += skipped
 	if cfg.Providers, skipped, err = loadProviders(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
@@ -258,7 +259,7 @@ func loadProviderKeys(ctx context.Context, conn queryer) ([]domain.ProviderKey, 
 	return keys, skipped, nil
 }
 
-func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, error) {
+func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
 		       rpm_limit, rpd_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
@@ -267,11 +268,12 @@ func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, erro
 		WHERE is_active = 1
 	`)
 	if err != nil {
-		return nil, fmt.Errorf("store: query client keys: %w", err)
+		return nil, 0, fmt.Errorf("store: query client keys: %w", err)
 	}
 	defer rows.Close()
 
 	var keys []domain.ClientKey
+	skipped := 0
 	for rows.Next() {
 		var (
 			k               domain.ClientKey
@@ -285,31 +287,39 @@ func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, erro
 		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON, &allowedIPsJSON,
 			&k.RPMLimit, &k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &budgetWindow, &resetPeriod,
 			&cacheEnabled, &compressionJSON); err != nil {
-			return nil, fmt.Errorf("store: scan client key: %w", err)
+			return nil, 0, fmt.Errorf("store: scan client key: %w", err)
 		}
 		if budgetWindow > 0 {
 			k.BudgetWindowStart = time.Unix(budgetWindow, 0).UTC()
 		}
 		period, err := domain.ParseResetPeriod(resetPeriod)
 		if err != nil {
-			return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+			slog.Warn("store: skipping client key with an invalid reset period", "key_id", k.ID, "error", err)
+			skipped++
+			continue
 		}
 		k.ResetPeriod = period
 		if allowedJSON.Valid {
 			allowed, err := parseAllowedModels(allowedJSON.String)
 			if err != nil {
-				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+				slog.Warn("store: skipping client key with invalid allowed models", "key_id", k.ID, "error", err)
+				skipped++
+				continue
 			}
 			k.AllowedModels = allowed
 		}
 		if allowedIPsJSON.Valid && allowedIPsJSON.String != "" {
 			var values []string
 			if err := json.Unmarshal([]byte(allowedIPsJSON.String), &values); err != nil {
-				return nil, fmt.Errorf("store: client key %d allowed ips: %w", k.ID, err)
+				slog.Warn("store: skipping client key with invalid allowed ips", "key_id", k.ID, "error", err)
+				skipped++
+				continue
 			}
 			acl, err := domain.ParseIPACL(values)
 			if err != nil {
-				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+				slog.Warn("store: skipping client key with invalid allowed ips", "key_id", k.ID, "error", err)
+				skipped++
+				continue
 			}
 			k.AllowedIPs = acl
 		}
@@ -317,16 +327,18 @@ func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, erro
 		if compressionJSON.Valid {
 			cfg, err := parseCompression(compressionJSON.String)
 			if err != nil {
-				return nil, fmt.Errorf("store: client key %d: %w", k.ID, err)
+				slog.Warn("store: skipping client key with invalid compression", "key_id", k.ID, "error", err)
+				skipped++
+				continue
 			}
 			k.Compression = cfg
 		}
 		keys = append(keys, k)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: iterate client keys: %w", err)
+		return nil, 0, fmt.Errorf("store: iterate client keys: %w", err)
 	}
-	return keys, nil
+	return keys, skipped, nil
 }
 
 func parseAllowedModels(raw string) ([]string, error) {

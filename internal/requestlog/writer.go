@@ -5,10 +5,13 @@ package requestlog
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync/atomic"
 	"time"
+
+	"modernc.org/sqlite"
 )
 
 // Event is one finished request as the admin UI sees it.
@@ -85,7 +88,7 @@ func (w *Writer) Run(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		w.insertWithRetry(batch)
+		w.insertWithRetry(ctx, batch)
 		batch = batch[:0]
 	}
 
@@ -117,27 +120,72 @@ func (w *Writer) Run(ctx context.Context) {
 	}
 }
 
-// insertWithRetry retries a failed batch with linear backoff, then splits it
-// in half until the events that cannot be written are counted in Dropped.
-func (w *Writer) insertWithRetry(batch []Event) {
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * 100 * time.Millisecond)
+// insertWithRetry retries only transient SQLite errors. A permanent error is
+// split immediately, without pauses, until the events that cannot be written
+// are counted in Dropped. Retry pauses yield to a shutdown context.
+func (w *Writer) insertWithRetry(ctx context.Context, batch []Event) {
+	lastErr := w.insertBatch(batch)
+	if lastErr == nil {
+		return
+	}
+	if !transientError(lastErr) {
+		w.splitBatch(ctx, batch, lastErr)
+		return
+	}
+	for attempt := 1; attempt < 3; attempt++ {
+		timer := time.NewTimer(time.Duration(attempt) * 100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			if err := w.insertBatch(batch); err == nil {
+				return
+			}
+			w.splitBatch(ctx, batch, lastErr)
+			return
+		case <-timer.C:
 		}
-		lastErr = w.insert(context.Background(), batch)
+		lastErr = w.insertBatch(batch)
 		if lastErr == nil {
 			return
 		}
+		if !transientError(lastErr) {
+			w.splitBatch(ctx, batch, lastErr)
+			return
+		}
 	}
+	w.splitBatch(ctx, batch, lastErr)
+}
+
+func (w *Writer) splitBatch(ctx context.Context, batch []Event, lastErr error) {
 	if len(batch) > 1 {
 		mid := len(batch) / 2
-		w.insertWithRetry(batch[:mid])
-		w.insertWithRetry(batch[mid:])
+		w.insertWithRetry(ctx, batch[:mid])
+		w.insertWithRetry(ctx, batch[mid:])
 		return
 	}
 	slog.Error("requestlog: dropping an event that cannot be written", "error", lastErr)
 	w.dropped.Add(1)
+}
+
+func (w *Writer) insertBatch(batch []Event) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return w.insert(ctx, batch)
+}
+
+// transientError reports a SQLite busy or locked condition. Everything else
+// is permanent for this batch.
+func transientError(err error) bool {
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) {
+		return false
+	}
+	switch sqliteErr.Code() & 0xff {
+	case 5, 6: // SQLITE_BUSY, SQLITE_LOCKED
+		return true
+	default:
+		return false
+	}
 }
 
 func (w *Writer) insert(ctx context.Context, batch []Event) error {

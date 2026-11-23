@@ -245,6 +245,55 @@ func TestCleanFoldsSavedCost(t *testing.T) {
 	}
 }
 
+func TestCleanFoldsLargeDayInChunks(t *testing.T) {
+	conn := migrate(t)
+	tx, err := conn.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	stmt, err := tx.Prepare(`
+		INSERT INTO request_logs (
+			created_at, client_key_id, model_requested, model_used,
+			modality, status_code, prompt_tokens, completion_tokens,
+			saved_tokens, cost_in_base_currency
+		) VALUES (?, 1, 'm', 'm', 'chat', 200, 1, 2, 0, 0.01)
+	`)
+	if err != nil {
+		tx.Rollback()
+		t.Fatalf("prepare: %v", err)
+	}
+	base := fixedNow.Add(-8 * 24 * time.Hour)
+	for i := 0; i < 5001; i++ {
+		if _, err := stmt.Exec(base.Add(time.Duration(i) * time.Second).Unix()); err != nil {
+			stmt.Close()
+			tx.Rollback()
+			t.Fatalf("insert %d: %v", i, err)
+		}
+	}
+	stmt.Close()
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	result, err := retention.Clean(context.Background(), conn, fixedNow)
+	if err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	if result.ArchivedLogs != 5001 {
+		t.Errorf("ArchivedLogs = %d, want 5001", result.ArchivedLogs)
+	}
+	if got := count(t, conn, "request_logs"); got != 0 {
+		t.Errorf("request_logs = %d, want 0", got)
+	}
+	var requests int64
+	if err := conn.QueryRow(`SELECT requests FROM daily_stats WHERE client_key_id = 1`).Scan(&requests); err != nil {
+		t.Fatalf("read daily_stats: %v", err)
+	}
+	if requests != 5001 {
+		t.Errorf("daily requests = %d, want 5001", requests)
+	}
+}
+
 func TestCleanOnEmptyDatabase(t *testing.T) {
 	conn := migrate(t)
 

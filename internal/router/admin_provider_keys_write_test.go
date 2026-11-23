@@ -82,7 +82,7 @@ func TestAdminProviderKeyCRUDQuotaAndPause(t *testing.T) {
 
 	_, providersBody := adminGet(t, srv, "/admin/providers")
 	key := providerKeyByID(t, providersBody, 1, created.ID)
-	if key == nil || key["Status"] != "active" || key["Weight"].(float64) != 2 || key["KeyHint"] != "...cond" {
+	if key == nil || key["Status"] != "active" || key["Weight"].(float64) != 2 || key["KeyHint"] != "[set]" {
 		t.Errorf("created key = %+v", key)
 	}
 	if strings.Contains(providersBody, "sk-second") {
@@ -108,7 +108,7 @@ func TestAdminProviderKeyCRUDQuotaAndPause(t *testing.T) {
 	}
 	_, providersBody = adminGet(t, srv, "/admin/providers")
 	key = providerKeyByID(t, providersBody, 1, created.ID)
-	if key == nil || key["Name"] != "secondary-2" || key["Status"] != "active" || key["KeyHint"] != "...cond" {
+	if key == nil || key["Name"] != "secondary-2" || key["Status"] != "active" || key["KeyHint"] != "[set]" {
 		t.Errorf("updated key = %+v", key)
 	}
 	if key["QuotaRequests"].(float64) != 20 || key["QuotaTokens"].(float64) != 1000 || key["QuotaWindow"].(float64) != 7200 {
