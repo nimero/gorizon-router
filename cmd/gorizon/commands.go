@@ -345,6 +345,10 @@ func commandBackup(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	source := filepath.Join(env("GORIZON_DATA_DIR", "./data"), "gorizon.db")
+	if _, err := os.Stat(source); err != nil {
+		fmt.Fprintln(errOut, "backup:", err)
+		return 1
+	}
 	conn, err := db.Open(source)
 	if err != nil {
 		fmt.Fprintln(errOut, "backup:", err)
