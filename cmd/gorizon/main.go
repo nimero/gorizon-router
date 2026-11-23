@@ -54,6 +54,31 @@ const shutdownTimeout = 30 * time.Second
 
 func main() {
 	setUmask()
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] != "serve" {
+		var code int
+		switch args[0] {
+		case "version":
+			code = commandVersion(args[1:], os.Stdout)
+		case "doctor":
+			code = commandDoctor(args[1:], os.Stdout, os.Stderr)
+		case "backup":
+			code = commandBackup(args[1:], os.Stdout, os.Stderr)
+		case "reset-admin-password":
+			code = commandResetPassword(args[1:], os.Stdin, os.Stdout, os.Stderr)
+		default:
+			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: gorizon [serve|version|doctor|backup <file>|reset-admin-password]\n", args[0])
+			code = 2
+		}
+		os.Exit(code)
+	}
+	if len(args) > 0 {
+		args = args[1:]
+	}
+	if len(args) > 0 {
+		fmt.Fprintf(os.Stderr, "usage: gorizon serve\n")
+		os.Exit(2)
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	if err := run(); err != nil {
 		slog.Error("gorizon: stopped with error", "error", err)

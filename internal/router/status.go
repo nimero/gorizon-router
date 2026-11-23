@@ -6,10 +6,9 @@ import (
 	"runtime"
 	"time"
 
+	"gorizon-router/internal/buildinfo"
 	"gorizon-router/internal/store"
 )
-
-var version = "0.1.0-dev"
 
 func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
@@ -56,7 +55,7 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":              version,
+		"version":              buildinfo.Version,
 		"uptime_seconds":       int64(time.Since(s.started).Seconds()),
 		"rss_bytes":            mem.Sys,
 		"goroutines":           runtime.NumGoroutine(),

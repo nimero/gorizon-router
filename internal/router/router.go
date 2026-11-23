@@ -159,6 +159,13 @@ var proxyPaths = []string{
 	"/v1/images/edits",
 }
 
+func serverHeader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "gorizon")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
 	s := &Server{
@@ -237,6 +244,7 @@ func New(d Deps) http.Handler {
 	}
 
 	mux := chi.NewRouter()
+	mux.Use(serverHeader)
 	mux.Use(adminSecurityHeaders)
 	mux.Use(s.attachRequestID)
 	mux.Use(s.diagnosticDefaults)

@@ -40,6 +40,14 @@ var migrations = []migration{
 	{version: 19, name: "0019_request_log_request_id.sql"},
 }
 
+// LatestVersion is the schema version a fully migrated database carries.
+func LatestVersion() int {
+	if len(migrations) == 0 {
+		return 0
+	}
+	return migrations[len(migrations)-1].version
+}
+
 // Migrate applies pending migrations, each in its own transaction. Applied
 // versions are skipped, so running it again is safe after a crash.
 func Migrate(ctx context.Context, conn *sql.DB) error {

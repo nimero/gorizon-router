@@ -1,16 +1,186 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
 
 	"gorizon-router/internal/db"
 	"gorizon-router/internal/secretbox"
 	"gorizon-router/internal/store"
 )
+
+func TestVersionJSON(t *testing.T) {
+	var out bytes.Buffer
+	if code := commandVersion([]string{"-json"}, &out); code != 0 {
+		t.Fatalf("version exit = %d", code)
+	}
+	var payload struct {
+		Version string `json:"version"`
+		Go      string `json:"go"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("decode version: %v\n%s", err, out.String())
+	}
+	if payload.Version == "" || payload.Go == "" {
+		t.Errorf("version payload = %+v", payload)
+	}
+}
+
+func TestBackupCopiesDatabaseAndRefusesOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORIZON_DATA_DIR", dir)
+	conn, err := db.Open(filepath.Join(dir, "gorizon.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		conn.Close()
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := conn.Exec(`INSERT INTO settings (key, value) VALUES ('backup_marker', 'v1')`); err != nil {
+		conn.Close()
+		t.Fatalf("seed: %v", err)
+	}
+	conn.Close()
+
+	destination := filepath.Join(t.TempDir(), "backup.db")
+	var out, errOut bytes.Buffer
+	if code := commandBackup([]string{destination}, &out, &errOut); code != 0 {
+		t.Fatalf("backup exit = %d: %s", code, errOut.String())
+	}
+	backup, err := db.Open(destination)
+	if err != nil {
+		t.Fatalf("open backup: %v", err)
+	}
+	var marker string
+	if err := backup.QueryRow(`SELECT value FROM settings WHERE key = 'backup_marker'`).Scan(&marker); err != nil {
+		backup.Close()
+		t.Fatalf("read backup: %v", err)
+	}
+	backup.Close()
+	if marker != "v1" {
+		t.Errorf("backup marker = %q", marker)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(destination)
+		if err != nil {
+			t.Fatalf("stat backup: %v", err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("backup permissions = %04o, want 0600", info.Mode().Perm())
+		}
+	}
+	if code := commandBackup([]string{destination}, &out, &errOut); code != 1 {
+		t.Errorf("overwrite backup exit = %d, want 1", code)
+	}
+}
+
+func TestResetAdminPasswordRotatesTheEpoch(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORIZON_DATA_DIR", dir)
+	masterKey := strings.Repeat("ab", 32)
+	t.Setenv("GORIZON_MASTER_KEY", masterKey)
+	box, err := secretbox.New(masterKey)
+	if err != nil {
+		t.Fatalf("secretbox: %v", err)
+	}
+	conn, err := db.OpenWrite(filepath.Join(dir, "gorizon.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		conn.Close()
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := store.EnsureMasterKeyCanary(context.Background(), conn, box); err != nil {
+		conn.Close()
+		t.Fatalf("canary: %v", err)
+	}
+	if _, err := conn.Exec(`INSERT INTO settings (key, value) VALUES ('admin_session_epoch', '7')`); err != nil {
+		conn.Close()
+		t.Fatalf("seed epoch: %v", err)
+	}
+	conn.Close()
+
+	var out, errOut bytes.Buffer
+	code := commandResetPassword(nil, strings.NewReader("another-strong-pass\n"), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("reset exit = %d: %s", code, errOut.String())
+	}
+	conn, err = db.Open(filepath.Join(dir, "gorizon.db"))
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer conn.Close()
+	var hash, epoch string
+	if err := conn.QueryRow(`SELECT value FROM settings WHERE key = 'admin_password_hash'`).Scan(&hash); err != nil {
+		t.Fatalf("read hash: %v", err)
+	}
+	if err := conn.QueryRow(`SELECT value FROM settings WHERE key = 'admin_session_epoch'`).Scan(&epoch); err != nil {
+		t.Fatalf("read epoch: %v", err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte("another-strong-pass")) != nil {
+		t.Error("new password does not verify")
+	}
+	if epoch != "8" {
+		t.Errorf("epoch = %s, want 8", epoch)
+	}
+}
+
+func TestDoctorReportsMissingAdminAndValidSchema(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GORIZON_DATA_DIR", dir)
+	t.Setenv("GORIZON_MASTER_KEY", strings.Repeat("ab", 32))
+	t.Setenv("GORIZON_PORT", "0")
+	conn, err := db.Open(filepath.Join(dir, "gorizon.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if err := db.Migrate(context.Background(), conn); err != nil {
+		conn.Close()
+		t.Fatalf("migrate: %v", err)
+	}
+	conn.Close()
+
+	var out, errOut bytes.Buffer
+	if code := commandDoctor([]string{"-json"}, &out, &errOut); code != 1 {
+		t.Fatalf("doctor exit = %d, want 1 for a missing admin password: %s", code, errOut.String())
+	}
+	var payload struct {
+		OK     bool `json:"ok"`
+		Checks []struct {
+			Check  string `json:"check"`
+			Status string `json:"status"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("decode doctor: %v\n%s", err, out.String())
+	}
+	foundSchema, foundAdmin := false, false
+	for _, check := range payload.Checks {
+		if check.Check == "schema" && check.Status == "OK" {
+			foundSchema = true
+		}
+		if check.Check == "admin password" && check.Status == "ERROR" {
+			foundAdmin = true
+		}
+	}
+	if !foundSchema {
+		t.Errorf("doctor did not confirm the schema: %s", out.String())
+	}
+	if !foundAdmin {
+		t.Errorf("doctor did not report the missing admin password: %s", out.String())
+	}
+}
 
 func TestBootstrapAdminInitializesOnlyOnce(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "main.db"))
