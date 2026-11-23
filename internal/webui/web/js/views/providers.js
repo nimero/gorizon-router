@@ -107,6 +107,12 @@ export function renderProvider(provider) {
     patchProvider(provider, { kill_switch: !provider.KillSwitch })
   })
   title.append(lock)
+  if (provider.BreakerState && provider.BreakerState !== 'closed') {
+    const label = provider.BreakerState === 'open'
+      ? t('providers.breakerOpen', { value: provider.BreakerRetryAfter + 's' })
+      : t('providers.breakerProbing')
+    title.append(badge(label, provider.BreakerState === 'open' ? 'danger' : 'warn'))
+  }
   titleBlock.append(title, el('p', 'note mono', provider.Type + ' // ' + provider.BaseURL))
 
   const chips = el('div', 'chips mono')
@@ -122,6 +128,16 @@ export function renderProvider(provider) {
   poolWrap.append(pool)
   chips.append(poolWrap)
   chips.append(chip(t('providers.models', { value: provider.ModelCount })))
+  if (provider.BreakerState && provider.BreakerState !== 'closed') {
+    chips.append(smallButton(t('providers.breakerReset'), async () => {
+      const result = await api('/admin/providers/' + provider.ID + '/breaker/reset', { method: 'POST' })
+      if (!result.ok) {
+        showApiNotice('providers', result)
+        return
+      }
+      loadProviders()
+    }))
+  }
   chips.append(actionMenu([
     {
       label: t('providers.addKey'),

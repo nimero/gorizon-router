@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/keypool"
@@ -21,6 +22,15 @@ var (
 	errFirstByteTimeout = errors.New("router: upstream first byte timeout")
 	errNoRoute          = errors.New("router: no route for the requested model")
 )
+
+// breakerOpenError reports that every remaining target is in an open breaker.
+type breakerOpenError struct {
+	wait time.Duration
+}
+
+func (e *breakerOpenError) Error() string {
+	return "router: all upstream providers are temporarily unavailable"
+}
 
 type delivery struct {
 	resp             *http.Response
@@ -40,11 +50,20 @@ type delivery struct {
 // attempt chain: falling through to another provider would hide the block.
 func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, error) {
 	var lastErr error
+	var nearestOpen time.Duration
 	tried := make(map[int64]bool)
 	for i, model := range attempts {
 		provider, ok := s.cache.Provider(model.ProviderID)
 		if !ok {
 			continue
+		}
+		if s.breaker != nil {
+			if snapshot := s.breaker.Snapshot(provider.ID); snapshot.State == breaker.StateOpen {
+				if snapshot.RetryAfter > 0 && (nearestOpen == 0 || snapshot.RetryAfter < nearestOpen) {
+					nearestOpen = snapshot.RetryAfter
+				}
+				continue
+			}
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
 		headerGuard := i < len(attempts)-1
@@ -60,6 +79,9 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 		return d, nil
 	}
 	if lastErr == nil {
+		if nearestOpen > 0 {
+			return nil, &breakerOpenError{wait: nearestOpen}
+		}
 		lastErr = errNoRoute
 	}
 	return nil, lastErr
@@ -92,6 +114,12 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			return nil, err
 		}
 		tried[key.ID] = true
+		if s.breaker != nil {
+			allowed, wait := s.breaker.Allow(provider.ID)
+			if !allowed {
+				return nil, &breakerOpenError{wait: wait}
+			}
+		}
 
 		start := time.Now()
 		var (
@@ -129,16 +157,23 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				if resp != nil && resp.Body != nil {
 					resp.Body.Close()
 				}
+				s.breakerFailure(provider.ID)
 				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 			}
 		}
 		if err != nil {
 			cancel()
+			if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
+				s.breakerAbort(provider.ID)
+			} else {
+				s.breakerFailure(provider.ID)
+			}
 			return nil, err
 		}
 
 		if retriableKeyStatus(resp.StatusCode) {
 			s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
+			s.breakerSuccess(provider.ID)
 			cancel()
 			closeBody(resp.Body)
 			continue
@@ -147,6 +182,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			detail, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<10))
 			cancel()
 			resp.Body.Close()
+			s.breakerFailure(provider.ID)
 			if trimmed := strings.TrimSpace(string(detail)); trimmed != "" {
 				return nil, fmt.Errorf("router: upstream %s returned %d: %s", provider.Name, resp.StatusCode, trimmed)
 			}
@@ -156,6 +192,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
 		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
 		s.recordLatency(provider.ID, time.Since(start))
+		s.breakerSuccess(provider.ID)
 
 		if shape.Stream {
 			resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
@@ -169,6 +206,11 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				// A concurrent Read is still inside the body: draining it here
 				// would race, so only cancel and close.
 				resp.Body.Close()
+				if r.Context().Err() != nil {
+					s.breakerAbort(provider.ID)
+				} else {
+					s.breakerFailure(provider.ID)
+				}
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
 			}
 		}
@@ -260,6 +302,27 @@ func retriableKeyStatus(status int) bool {
 	return status == http.StatusTooManyRequests ||
 		status == http.StatusUnauthorized ||
 		status == http.StatusPaymentRequired
+}
+
+// breakerFailure counts an upstream fault. breakerSuccess closes a tripped
+// breaker; a request that never reached the upstream releases a probe without
+// changing the failure history.
+func (s *Server) breakerFailure(providerID int64) {
+	if s.breaker != nil {
+		s.breaker.RecordFailure(providerID)
+	}
+}
+
+func (s *Server) breakerSuccess(providerID int64) {
+	if s.breaker != nil {
+		s.breaker.RecordSuccess(providerID)
+	}
+}
+
+func (s *Server) breakerAbort(providerID int64) {
+	if s.breaker != nil {
+		s.breaker.Release(providerID)
+	}
 }
 
 func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, key domain.ProviderKey, model domain.Model) (*http.Response, error) {

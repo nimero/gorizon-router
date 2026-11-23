@@ -25,6 +25,9 @@ type ProviderAdmin struct {
 	AuthScheme        string
 	APIProtocol       string
 	SupportsResponses bool
+	BreakerState      string
+	BreakerTrips      int
+	BreakerRetryAfter int64
 	Compat            domain.CompatConfig
 	AutoSyncModels    bool
 	Enabled           bool

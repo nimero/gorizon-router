@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/clientip"
@@ -184,10 +185,16 @@ func run() error {
 	}
 
 	handler := router.New(router.Deps{
-		Cache:                hot,
-		Keys:                 keys,
-		Quotas:               quotas,
-		Proxies:              proxies,
+		Cache:   hot,
+		Keys:    keys,
+		Quotas:  quotas,
+		Proxies: proxies,
+		Breaker: breaker.New(breaker.Config{
+			Failures: int(envInt64("GORIZON_BREAKER_FAILURES", 5)),
+			Window:   time.Duration(envInt64("GORIZON_BREAKER_WINDOW", 60)) * time.Second,
+			Base:     time.Duration(envInt64("GORIZON_BREAKER_BASE", 30)) * time.Second,
+			Max:      time.Duration(envInt64("GORIZON_BREAKER_MAX", 600)) * time.Second,
+		}, time.Now),
 		Now:                  time.Now,
 		CustomBodyLimit:      envInt64("GORIZON_MAX_CUSTOM_BODY_MB", 512) << 20,
 		MaxInflightBodyBytes: envInt64("GORIZON_MAX_INFLIGHT_BODY_MB", 512) << 20,

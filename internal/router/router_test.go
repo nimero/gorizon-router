@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/clientip"
@@ -63,6 +64,7 @@ type fixtureOpts struct {
 	routes          *customroute.Registry
 	live            *livetail.Hub
 	admin           *adminauth.Auth
+	breaker         *breaker.Breaker
 	upstream        *http.Client
 	cookieSecure    bool
 	customBody      int64
@@ -80,6 +82,7 @@ type fixture struct {
 	client    domain.ClientKey
 	db        *sql.DB
 	responses *responsecache.Cache
+	breaker   *breaker.Breaker
 }
 
 func newFixture(o fixtureOpts) *fixture {
@@ -129,6 +132,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Routes:                o.routes,
 			Live:                  o.live,
 			Admin:                 o.admin,
+			Breaker:               o.breaker,
 			Client:                o.upstream,
 			CookieSecure:          o.cookieSecure,
 			ClientIP:              o.clientIP,
@@ -141,6 +145,7 @@ func newFixture(o fixtureOpts) *fixture {
 		client:    o.client,
 		db:        o.db,
 		responses: o.responses,
+		breaker:   o.breaker,
 	}
 }
 

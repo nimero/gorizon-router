@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/cache"
 	"gorizon-router/internal/clientip"
@@ -83,6 +84,7 @@ type Deps struct {
 	Routes                *customroute.Registry
 	Live                  *livetail.Hub
 	Admin                 *adminauth.Auth
+	Breaker               *breaker.Breaker
 	SkippedRows           int
 	CookieSecure          bool
 	ClientIP              *clientip.Resolver
@@ -115,6 +117,7 @@ type Server struct {
 	routes        *customroute.Registry
 	live          *livetail.Hub
 	adminAuth     *adminauth.Auth
+	breaker       *breaker.Breaker
 	cookieSecure  bool
 	clientIP      *clientip.Resolver
 	trustedOrigin []string
@@ -172,6 +175,7 @@ func New(d Deps) http.Handler {
 		routes:        d.Routes,
 		live:          d.Live,
 		adminAuth:     d.Admin,
+		breaker:       d.Breaker,
 		skippedRows:   atomic.Int64{},
 		cookieSecure:  d.CookieSecure,
 		clientIP:      d.ClientIP,
@@ -276,6 +280,7 @@ func New(d Deps) http.Handler {
 	mux.Delete("/admin/settings/{key}", s.handleAdminSettingDelete)
 	mux.Put("/admin/password", s.handleAdminPasswordChange)
 	mux.Post("/admin/providers/{providerID}/keys/{keyID}/reset", s.handleAdminKeyReset)
+	mux.Post("/admin/providers/{providerID}/breaker/reset", s.handleAdminBreakerReset)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})
@@ -581,6 +586,18 @@ func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int
 		writeError(w, http.StatusBadRequest, "unsupported_for_provider", unsupported.Error())
 		return
 	}
+	var open *breakerOpenError
+	if errors.As(err, &open) {
+		if open.wait > 0 {
+			seconds := int((open.wait + time.Second - 1) / time.Second)
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		}
+		writeError(w, http.StatusServiceUnavailable, "upstream_unavailable", "all upstream providers are temporarily unavailable")
+		return
+	}
 	switch status {
 	case http.StatusServiceUnavailable:
 		writeError(w, status, "proxy_pool_exhausted", "kill switch triggered: no healthy proxy")
@@ -602,9 +619,12 @@ func (s *Server) writeDispatchError(w http.ResponseWriter, err error, status int
 
 func statusForError(err error) int {
 	var unsupported *translate.UnsupportedError
+	var open *breakerOpenError
 	switch {
 	case errors.As(err, &unsupported):
 		return http.StatusBadRequest
+	case errors.As(err, &open):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, proxy.ErrKillSwitchTriggered):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, keypool.ErrNoKeyAvailable):

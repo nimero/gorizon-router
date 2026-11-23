@@ -42,7 +42,36 @@ func (s *Server) handleAdminProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyKeyRuntime(providers)
+	s.applyBreakerRuntime(providers)
 	writeJSON(w, http.StatusOK, map[string]any{"data": providers})
+}
+
+func (s *Server) applyBreakerRuntime(providers []store.ProviderAdmin) {
+	if s.breaker == nil {
+		return
+	}
+	for i := range providers {
+		snapshot := s.breaker.Snapshot(providers[i].ID)
+		providers[i].BreakerState = snapshot.State.String()
+		providers[i].BreakerTrips = snapshot.Trips
+		providers[i].BreakerRetryAfter = int64(snapshot.RetryAfter.Seconds())
+	}
+}
+
+func (s *Server) handleAdminBreakerReset(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	if s.breaker == nil {
+		writeError(w, http.StatusServiceUnavailable, "breaker_disabled", "circuit breaker is not configured")
+		return
+	}
+	id, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	s.breaker.Reset(id)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) applyKeyRuntime(providers []store.ProviderAdmin) {

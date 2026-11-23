@@ -43,6 +43,18 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	s.moneyMu.RUnlock()
 
+	breakers := map[string]any{}
+	if s.breaker != nil {
+		for _, provider := range s.cache.ListProviders() {
+			snapshot := s.breaker.Snapshot(provider.ID)
+			breakers[provider.Name] = map[string]any{
+				"state":         snapshot.State.String(),
+				"trips":         snapshot.Trips,
+				"retry_after_s": int64(snapshot.RetryAfter.Seconds()),
+			}
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":              version,
 		"uptime_seconds":       int64(time.Since(s.started).Seconds()),
@@ -62,5 +74,6 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 		"active_provider_keys": stats.ActiveProviderKeys,
 		"currency":             currencyCode,
 		"skipped_rows":         s.skippedRows.Load(),
+		"breakers":             breakers,
 	})
 }

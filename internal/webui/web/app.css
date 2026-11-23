@@ -436,6 +436,8 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
   font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em;
 }
 .badge.cache { color: var(--on-badge); background: var(--ok-color); border-color: var(--ok-color); }
+.badge.warn { color: var(--warn-color); border-color: var(--warn-color); }
+.badge.danger { color: var(--danger-color); border-color: var(--danger-color); }
 
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .tabs { display: flex; gap: 6px; }
