@@ -15,4 +15,6 @@ skills-lock.json
 docs
 landing_page.html
 sandbox
+scripts
+visual-report
 internal/router/preview_test.go

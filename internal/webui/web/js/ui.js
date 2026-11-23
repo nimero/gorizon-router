@@ -178,9 +178,21 @@ export function usageBar(used, limit, label) {
   return { bar, percent }
 }
 
+let fieldSeq = 0
+
 export function formField(label, control, wide) {
   const field = el('div', 'form-field' + (wide ? ' wide' : ''))
-  field.append(el('label', '', label), control)
+  const controls = control.matches('input, select, textarea') ? [control] : [...control.querySelectorAll('input, select, textarea')]
+  const target = controls.length === 1 ? controls[0] : null
+  let caption
+  if (target) {
+    if (!target.id) target.id = 'field-' + (++fieldSeq)
+    caption = el('label', '', label)
+    caption.htmlFor = target.id
+  } else {
+    caption = el('span', '', label)
+  }
+  field.append(caption, control)
   return field
 }
 
