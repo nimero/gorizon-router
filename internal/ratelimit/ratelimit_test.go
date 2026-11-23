@@ -51,6 +51,93 @@ func TestRPMWindow(t *testing.T) {
 	}
 }
 
+func TestRPMBucketsExpireWithoutAFullRingReset(t *testing.T) {
+	clk := &clock{now: start}
+	reg := ratelimit.NewRegistry(clk.Now)
+	key := clientKey(1, 2, 0)
+	reg.Sync([]domain.ClientKey{key})
+
+	if !reg.Allow(key) || !reg.Allow(key) {
+		t.Fatal("first two requests denied")
+	}
+	clk.Advance(30 * time.Second)
+	if reg.Allow(key) {
+		t.Fatal("third request allowed inside the first minute")
+	}
+	clk.Advance(31 * time.Second)
+	if !reg.Allow(key) {
+		t.Fatal("request denied after the first buckets expired")
+	}
+}
+
+// The ring must release each second bucket as the cursor passes it; a stale
+// total leaves a client blocked long after its window ended.
+func TestRPMStepwiseWindowNeverExceedsLimit(t *testing.T) {
+	clk := &clock{now: start}
+	reg := ratelimit.NewRegistry(clk.Now)
+	key := clientKey(1, 2, 0)
+	reg.Sync([]domain.ClientKey{key})
+
+	var allowed []time.Time
+	if !reg.Allow(key) || !reg.Allow(key) {
+		t.Fatal("first two requests denied")
+	}
+	allowed = append(allowed, clk.Now(), clk.Now())
+	for second := 1; second <= 180; second++ {
+		clk.Advance(time.Second)
+		if reg.Allow(key) {
+			allowed = append(allowed, clk.Now())
+		}
+	}
+	if len(allowed) < 5 {
+		t.Fatalf("allowed %d requests over three minutes, want the window to reopen: %v", len(allowed), allowed)
+	}
+	for i := range allowed {
+		count := 0
+		for j := i; j < len(allowed) && allowed[j].Sub(allowed[i]) < time.Minute; j++ {
+			count++
+		}
+		if count > 2 {
+			t.Errorf("%d requests allowed in the 60 seconds starting %v", count, allowed[i])
+		}
+	}
+}
+
+func TestRPDBucketsExpireWithoutAFullRingReset(t *testing.T) {
+	clk := &clock{now: start}
+	reg := ratelimit.NewRegistry(clk.Now)
+	key := domain.ClientKey{ID: 7, Name: "app", KeyHash: "hash", RPDLimit: 2}
+	reg.Sync([]domain.ClientKey{key})
+
+	if !reg.Allow(key) || !reg.Allow(key) {
+		t.Fatal("first two requests denied")
+	}
+	clk.Advance(30 * time.Minute)
+	if reg.Allow(key) {
+		t.Fatal("third request allowed inside the day")
+	}
+
+	var allowed []time.Time
+	for minute := 0; minute <= 1441; minute++ {
+		clk.Advance(time.Minute)
+		if reg.Allow(key) {
+			allowed = append(allowed, clk.Now())
+		}
+	}
+	if len(allowed) == 0 {
+		t.Fatal("no request allowed after the first daily buckets expired")
+	}
+	for i := range allowed {
+		count := 0
+		for j := i; j < len(allowed) && allowed[j].Sub(allowed[i]) < 24*time.Hour; j++ {
+			count++
+		}
+		if count > 2 {
+			t.Errorf("%d requests allowed in the 24 hours starting %v", count, allowed[i])
+		}
+	}
+}
+
 func TestRPDWindowSurvivesTheMinuteWindow(t *testing.T) {
 	clk := &clock{now: start}
 	reg := ratelimit.NewRegistry(clk.Now)

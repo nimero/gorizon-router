@@ -92,6 +92,69 @@ func TestAdminClientKeyToggleKeepsLimitsAndAllowlist(t *testing.T) {
 	}
 }
 
+func TestAdminClientKeyPartialUpdateKeepsUnspecifiedFields(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/client-keys", `{
+		"name":"wide-app","allowed_models":["chat-model"],"allowed_ips":["10.0.0.0/8"],
+		"rpm_limit":60,"rpd_limit":1000,"tpm_limit":200000,"budget_limit":25,
+		"reset_period":"monthly","cache_enabled":true,"active":true
+	}`, cookie)
+	if status != http.StatusCreated {
+		t.Fatalf("issue = %d %s", status, body)
+	}
+	var issued struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &issued); err != nil {
+		t.Fatalf("decode issued: %v", err)
+	}
+
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/client-keys/"+strconv.FormatInt(issued.ID, 10), `{"name":"renamed"}`, cookie)
+	if status != http.StatusOK {
+		t.Fatalf("partial update = %d %s", status, body)
+	}
+
+	_, listBody := adminGet(t, srv, "/admin/client-keys")
+	type keyRow struct {
+		Name          string
+		AllowedModels []string
+		AllowedIPs    []string
+		RPMLimit      int64
+		RPDLimit      int64
+		TPMLimit      int64
+		BudgetLimit   float64
+		ResetPeriod   string
+		CacheEnabled  bool
+		Active        bool
+	}
+	var payload struct {
+		Data []keyRow `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(listBody), &payload); err != nil {
+		t.Fatalf("decode client keys: %v", err)
+	}
+	if len(payload.Data) < 2 {
+		t.Fatalf("client keys = %+v", payload.Data)
+	}
+	var key *keyRow
+	for i := range payload.Data {
+		if payload.Data[i].Name == "renamed" {
+			key = &payload.Data[i]
+		}
+	}
+	if key == nil {
+		t.Fatalf("renamed key missing: %+v", payload.Data)
+	}
+	if len(key.AllowedModels) != 1 || key.AllowedModels[0] != "chat-model" ||
+		len(key.AllowedIPs) != 1 || key.AllowedIPs[0] != "10.0.0.0/8" ||
+		key.RPMLimit != 60 || key.RPDLimit != 1000 || key.TPMLimit != 200000 || key.BudgetLimit != 25 ||
+		key.ResetPeriod != "monthly" || !key.CacheEnabled || !key.Active {
+		t.Fatalf("partial update changed fields: %+v", *key)
+	}
+}
+
 func TestAdminClientKeyIssueUpdateAndRevoke(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)

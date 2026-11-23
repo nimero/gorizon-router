@@ -24,8 +24,9 @@ func newBodyLimiter(limit int64) *bodyLimiter {
 	return &bodyLimiter{slots: make(chan struct{}, count)}
 }
 
-// acquire books enough slots for n bytes. It reports false when the request is
-// canceled or the body alone exceeds the whole budget.
+// acquire books every slot in one non-blocking pass. A partial acquisition is
+// rolled back immediately, so concurrent requests cannot hold slots while
+// waiting for the rest of the budget.
 func (l *bodyLimiter) acquire(ctx context.Context, n int64) bool {
 	if l == nil || n <= 0 {
 		return true
@@ -38,13 +39,20 @@ func (l *bodyLimiter) acquire(ctx context.Context, n int64) bool {
 		select {
 		case l.slots <- struct{}{}:
 		case <-ctx.Done():
-			for ; i > 0; i-- {
-				<-l.slots
-			}
+			l.releaseSlots(i)
+			return false
+		default:
+			l.releaseSlots(i)
 			return false
 		}
 	}
 	return true
+}
+
+func (l *bodyLimiter) releaseSlots(count int) {
+	for ; count > 0; count-- {
+		<-l.slots
+	}
 }
 
 func (l *bodyLimiter) release(n int64) {

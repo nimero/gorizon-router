@@ -78,10 +78,10 @@ func (r *counterRing) advance(index int64) {
 	for r.cursor < index {
 		r.cursor++
 		pos := int(r.cursor % bucketsPerWindow)
-		if r.indexes[pos] == r.cursor {
+		if r.indexes[pos] != r.cursor {
 			r.reqTotal -= r.requests[pos]
 			r.tokTotal -= r.tokens[pos]
-			r.requests[pos], r.tokens[pos] = 0, 0
+			r.requests[pos], r.tokens[pos], r.indexes[pos] = 0, 0, r.cursor
 		}
 	}
 }

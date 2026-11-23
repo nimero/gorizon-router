@@ -85,6 +85,28 @@ func TestRollingWindowCountsTokens(t *testing.T) {
 	}
 }
 
+func TestRollingWindowExpiresBucketsWithoutAFullRingReset(t *testing.T) {
+	clk := newClock()
+	reg := quota.NewRegistry(clk.Now)
+	reg.Sync([]domain.ProviderKey{ruleKey(1, 2, 500, 2*time.Minute)})
+	reg.Record(1, 100)
+	reg.Record(1, 200)
+
+	for second := 1; second <= 180; second++ {
+		clk.Advance(time.Second)
+		snap, _ := reg.Snapshot(1)
+		if second < 120 {
+			if snap.RequestsInWindow != 2 || snap.TokensInWindow != 300 {
+				t.Fatalf("after %ds = requests %d tokens %d, want the window kept", second, snap.RequestsInWindow, snap.TokensInWindow)
+			}
+			continue
+		}
+		if snap.RequestsInWindow != 0 || snap.TokensInWindow != 0 {
+			t.Fatalf("after %ds = requests %d tokens %d, want an empty window", second, snap.RequestsInWindow, snap.TokensInWindow)
+		}
+	}
+}
+
 func TestRecordWithoutARuleCountsNothing(t *testing.T) {
 	reg := quota.NewRegistry(newClock().Now)
 	reg.Sync([]domain.ProviderKey{{ID: 1, ProviderID: 1, Status: domain.KeyActive}})

@@ -26,19 +26,20 @@ type ClientKeyInput struct {
 	Active        bool
 }
 
-// ClientKeyUpdate carries an edit of an existing key. A nil AllowedIPs or
-// RPDLimit keeps the stored value, so a partial request cannot widen access.
+// ClientKeyUpdate carries an edit of an existing key. Every optional field
+// keeps its stored value when nil, so a partial PUT cannot widen or revoke a
+// key by accident.
 type ClientKeyUpdate struct {
 	Name          string
-	AllowedModels []string
+	AllowedModels *[]string
 	AllowedIPs    *[]string
-	RPMLimit      int64
+	RPMLimit      *int64
 	RPDLimit      *int64
-	TPMLimit      int64
-	BudgetLimit   float64
-	ResetPeriod   domain.ResetPeriod
-	CacheEnabled  bool
-	Active        bool
+	TPMLimit      *int64
+	BudgetLimit   *float64
+	ResetPeriod   *domain.ResetPeriod
+	CacheEnabled  *bool
+	Active        *bool
 }
 
 func allowedModelsJSON(models []string) (any, error) {
@@ -126,46 +127,72 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 	return result.LastInsertId()
 }
 
-// UpdateClientKey edits an existing key. Nil AllowedIPs and RPDLimit keep the
-// stored values, so a caller that omits them cannot widen the key.
+// UpdateClientKey edits an existing key. Nil optional fields keep the stored
+// values, so a caller that omits them cannot widen, narrow or revoke the key.
 func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUpdate) (bool, error) {
 	if strings.TrimSpace(in.Name) == "" {
 		return false, fmt.Errorf("store: update client key: name is required")
 	}
-	if in.RPMLimit < 0 || in.TPMLimit < 0 || in.BudgetLimit < 0 {
+	if in.RPMLimit != nil && *in.RPMLimit < 0 ||
+		in.RPDLimit != nil && *in.RPDLimit < 0 ||
+		in.TPMLimit != nil && *in.TPMLimit < 0 ||
+		in.BudgetLimit != nil && *in.BudgetLimit < 0 {
 		return false, fmt.Errorf("store: update client key: limits must not be negative")
 	}
-	if in.RPDLimit != nil && *in.RPDLimit < 0 {
-		return false, fmt.Errorf("store: update client key: limits must not be negative")
-	}
-	if _, err := domain.ParseResetPeriod(string(in.ResetPeriod)); err != nil {
-		return false, fmt.Errorf("store: update client key: %w", err)
-	}
-	allowed, err := allowedModelsJSON(in.AllowedModels)
-	if err != nil {
-		return false, err
-	}
-	var allowedIPs any
-	allowedIPsSet := "allowed_ips_json = COALESCE(?, allowed_ips_json)"
-	if in.AllowedIPs != nil {
-		allowedIPs, err = allowedIPsJSON(*in.AllowedIPs)
+
+	sets := []string{"name = ?"}
+	args := []any{in.Name}
+	if in.AllowedModels != nil {
+		allowed, err := allowedModelsJSON(*in.AllowedModels)
 		if err != nil {
 			return false, err
 		}
-		allowedIPsSet = "allowed_ips_json = ?"
+		sets = append(sets, "allowed_models_json = ?")
+		args = append(args, allowed)
 	}
-	var rpd any
+	if in.AllowedIPs != nil {
+		allowedIPs, err := allowedIPsJSON(*in.AllowedIPs)
+		if err != nil {
+			return false, err
+		}
+		sets = append(sets, "allowed_ips_json = ?")
+		args = append(args, allowedIPs)
+	}
+	if in.RPMLimit != nil {
+		sets = append(sets, "rpm_limit = ?")
+		args = append(args, *in.RPMLimit)
+	}
 	if in.RPDLimit != nil {
-		rpd = *in.RPDLimit
+		sets = append(sets, "rpd_limit = ?")
+		args = append(args, *in.RPDLimit)
 	}
+	if in.TPMLimit != nil {
+		sets = append(sets, "tpm_limit = ?")
+		args = append(args, *in.TPMLimit)
+	}
+	if in.BudgetLimit != nil {
+		sets = append(sets, "budget_limit = ?")
+		args = append(args, *in.BudgetLimit)
+	}
+	if in.ResetPeriod != nil {
+		if _, err := domain.ParseResetPeriod(string(*in.ResetPeriod)); err != nil {
+			return false, fmt.Errorf("store: update client key: %w", err)
+		}
+		sets = append(sets, "reset_period = ?")
+		args = append(args, string(*in.ResetPeriod))
+	}
+	if in.CacheEnabled != nil {
+		sets = append(sets, "cache_enabled = ?")
+		args = append(args, boolInt(*in.CacheEnabled))
+	}
+	if in.Active != nil {
+		sets = append(sets, "is_active = ?")
+		args = append(args, boolInt(*in.Active))
+	}
+	args = append(args, id)
 	result, err := conn.ExecContext(ctx, `
-		UPDATE client_keys SET
-			name = ?, allowed_models_json = ?, `+allowedIPsSet+`,
-			rpm_limit = ?, rpd_limit = COALESCE(?, rpd_limit), tpm_limit = ?,
-			budget_limit = ?, reset_period = ?, cache_enabled = ?, is_active = ?
-		WHERE id = ?
-	`, in.Name, allowed, allowedIPs, in.RPMLimit, rpd, in.TPMLimit,
-		in.BudgetLimit, string(in.ResetPeriod), boolInt(in.CacheEnabled), boolInt(in.Active), id)
+		UPDATE client_keys SET `+strings.Join(sets, ", ")+` WHERE id = ?
+	`, args...)
 	if err != nil {
 		return false, fmt.Errorf("store: update client key: %w", err)
 	}

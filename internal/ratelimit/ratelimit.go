@@ -47,9 +47,10 @@ func (r *ring) advance(index int64) {
 	for r.cursor < index {
 		r.cursor++
 		pos := int(r.cursor % int64(len(r.values)))
-		if r.indexes[pos] == r.cursor {
+		if r.indexes[pos] != r.cursor {
 			r.total -= r.values[pos]
 			r.values[pos] = 0
+			r.indexes[pos] = r.cursor
 		}
 	}
 }

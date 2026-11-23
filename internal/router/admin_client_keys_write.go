@@ -14,22 +14,22 @@ import (
 
 type clientKeyPayload struct {
 	Name          string    `json:"name"`
-	AllowedModels []string  `json:"allowed_models"`
+	AllowedModels *[]string `json:"allowed_models"`
 	AllowedIPs    *[]string `json:"allowed_ips"`
-	RPMLimit      int64     `json:"rpm_limit"`
+	RPMLimit      *int64    `json:"rpm_limit"`
 	RPDLimit      *int64    `json:"rpd_limit"`
-	TPMLimit      int64     `json:"tpm_limit"`
-	BudgetLimit   float64   `json:"budget_limit"`
-	ResetPeriod   string    `json:"reset_period"`
-	CacheEnabled  bool      `json:"cache_enabled"`
-	Active        bool      `json:"active"`
+	TPMLimit      *int64    `json:"tpm_limit"`
+	BudgetLimit   *float64  `json:"budget_limit"`
+	ResetPeriod   *string   `json:"reset_period"`
+	CacheEnabled  *bool     `json:"cache_enabled"`
+	Active        *bool     `json:"active"`
 }
 
 func (p clientKeyPayload) period() (domain.ResetPeriod, error) {
-	if p.ResetPeriod == "" {
+	if p.ResetPeriod == nil || *p.ResetPeriod == "" {
 		return domain.ResetNever, nil
 	}
-	return domain.ParseResetPeriod(p.ResetPeriod)
+	return domain.ParseResetPeriod(*p.ResetPeriod)
 }
 
 func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
@@ -37,32 +37,56 @@ func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
 	if err != nil {
 		return store.ClientKeyInput{}, err
 	}
-	var allowedIPs []string
+	var allowedModels, allowedIPs []string
+	if p.AllowedModels != nil {
+		allowedModels = *p.AllowedModels
+	}
 	if p.AllowedIPs != nil {
 		allowedIPs = *p.AllowedIPs
 	}
-	var rpd int64
+	var rpm, rpd, tpm int64
+	if p.RPMLimit != nil {
+		rpm = *p.RPMLimit
+	}
 	if p.RPDLimit != nil {
 		rpd = *p.RPDLimit
 	}
+	if p.TPMLimit != nil {
+		tpm = *p.TPMLimit
+	}
+	var budget float64
+	if p.BudgetLimit != nil {
+		budget = *p.BudgetLimit
+	}
+	cacheEnabled, active := false, false
+	if p.CacheEnabled != nil {
+		cacheEnabled = *p.CacheEnabled
+	}
+	if p.Active != nil {
+		active = *p.Active
+	}
 	return store.ClientKeyInput{
 		Name:          p.Name,
-		AllowedModels: p.AllowedModels,
+		AllowedModels: allowedModels,
 		AllowedIPs:    allowedIPs,
-		RPMLimit:      p.RPMLimit,
+		RPMLimit:      rpm,
 		RPDLimit:      rpd,
-		TPMLimit:      p.TPMLimit,
-		BudgetLimit:   p.BudgetLimit,
+		TPMLimit:      tpm,
+		BudgetLimit:   budget,
 		ResetPeriod:   period,
-		CacheEnabled:  p.CacheEnabled,
-		Active:        p.Active,
+		CacheEnabled:  cacheEnabled,
+		Active:        active,
 	}, nil
 }
 
 func (p clientKeyPayload) update() (store.ClientKeyUpdate, error) {
-	period, err := p.period()
-	if err != nil {
-		return store.ClientKeyUpdate{}, err
+	var period *domain.ResetPeriod
+	if p.ResetPeriod != nil {
+		parsed, err := p.period()
+		if err != nil {
+			return store.ClientKeyUpdate{}, err
+		}
+		period = &parsed
 	}
 	return store.ClientKeyUpdate{
 		Name:          p.Name,
