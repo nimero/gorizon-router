@@ -11,7 +11,7 @@ ARG VERSION=0.1.0-dev
 RUN target_os="${TARGETOS:-linux}" \
     && target_arch="${TARGETARCH:-$(go env GOARCH)}" \
     && CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" go build -trimpath \
-    -ldflags="-s -w -X gorizon-router/internal/router.version=${VERSION}" \
+    -ldflags="-s -w -X gorizon-router/internal/buildinfo.Version=${VERSION}" \
     -o /out/gorizon-router ./cmd/gorizon
 
 FROM alpine:3.22
