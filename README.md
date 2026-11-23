@@ -174,6 +174,8 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_BREAKER_WINDOW` | `60` | окно в секундах, в котором считаются сбои |
 | `GORIZON_BREAKER_BASE` | `30` | первый штраф в секундах; дальше удваивается |
 | `GORIZON_BREAKER_MAX` | `600` | потолок штрафа в секундах |
+| `GORIZON_METRICS_TOKEN` | пусто | Bearer-токен для `/metrics`; без него скрейп разрешён только с loopback |
+| `GORIZON_DIAGNOSTIC_HEADERS` | `true` | заголовки `X-Gorizon-*` в ответах `/v1/*`; `false` отключает |
 | `TZ` | системная | таймзона контейнера или процесса |
 
 Без `GORIZON_MASTER_KEY` роутер не стартует. Ключ шифрует `provider_keys.api_key_or_token`, `proxies.url` и `providers.custom_headers_json` (префикс `enc:v1:`); в `settings[master_key_canary]` лежит контрольная метка, поэтому неверный ключ останавливает запуск до записи. База, созданная до шифрования, переводится на него автоматически при первом старте с ключом. Сам ключ нигде не сохраняется — держите его в `.env`, docker-compose или systemd.

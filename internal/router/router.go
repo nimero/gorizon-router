@@ -31,10 +31,12 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/livetail"
+	"gorizon-router/internal/metrics"
 	"gorizon-router/internal/netguard"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
 	"gorizon-router/internal/ratelimit"
+	"gorizon-router/internal/requestid"
 	"gorizon-router/internal/requestlog"
 	"gorizon-router/internal/responsecache"
 	"gorizon-router/internal/store"
@@ -85,6 +87,9 @@ type Deps struct {
 	Live                  *livetail.Hub
 	Admin                 *adminauth.Auth
 	Breaker               *breaker.Breaker
+	Metrics               *metrics.Registry
+	MetricsToken          string
+	DisableDiagnostics    bool
 	SkippedRows           int
 	CookieSecure          bool
 	ClientIP              *clientip.Resolver
@@ -96,35 +101,38 @@ type Deps struct {
 
 // Server serves the /v1 API.
 type Server struct {
-	cache         *cache.Cache
-	keys          *keypool.Registry
-	quotas        *quota.Registry
-	proxies       *proxy.State
-	client        *http.Client
-	now           func() time.Time
-	firstByte     time.Duration
-	upstream      time.Duration
-	headerTimeout time.Duration
-	streamIdle    time.Duration
-	customBody    int64
-	bodyLimiter   *bodyLimiter
-	responses     *responsecache.Cache
-	limits        *ratelimit.Registry
-	budget        *budget.Ledger
-	logs          *requestlog.Writer
-	money         *currency.Converter
-	video         *videotask.Store
-	routes        *customroute.Registry
-	live          *livetail.Hub
-	adminAuth     *adminauth.Auth
-	breaker       *breaker.Breaker
-	cookieSecure  bool
-	clientIP      *clientip.Resolver
-	trustedOrigin []string
-	corsOrigins   []string
-	db            *sql.DB
-	dbWrite       *sql.DB
-	started       time.Time
+	cache               *cache.Cache
+	keys                *keypool.Registry
+	quotas              *quota.Registry
+	proxies             *proxy.State
+	client              *http.Client
+	now                 func() time.Time
+	firstByte           time.Duration
+	upstream            time.Duration
+	headerTimeout       time.Duration
+	streamIdle          time.Duration
+	customBody          int64
+	bodyLimiter         *bodyLimiter
+	responses           *responsecache.Cache
+	limits              *ratelimit.Registry
+	budget              *budget.Ledger
+	logs                *requestlog.Writer
+	money               *currency.Converter
+	video               *videotask.Store
+	routes              *customroute.Registry
+	live                *livetail.Hub
+	adminAuth           *adminauth.Auth
+	breaker             *breaker.Breaker
+	metrics             *metrics.Registry
+	metricsToken        string
+	disabledDiagnostics bool
+	cookieSecure        bool
+	clientIP            *clientip.Resolver
+	trustedOrigin       []string
+	corsOrigins         []string
+	db                  *sql.DB
+	dbWrite             *sql.DB
+	started             time.Time
 
 	skippedRows atomic.Int64
 
@@ -154,40 +162,46 @@ var proxyPaths = []string{
 // New builds the HTTP handler.
 func New(d Deps) http.Handler {
 	s := &Server{
-		cache:         d.Cache,
-		keys:          d.Keys,
-		quotas:        d.Quotas,
-		proxies:       d.Proxies,
-		client:        d.Client,
-		now:           d.Now,
-		firstByte:     d.FirstByteTimeout,
-		upstream:      d.UpstreamTimeout,
-		headerTimeout: d.UpstreamHeaderTimeout,
-		streamIdle:    d.StreamIdleTimeout,
-		customBody:    d.CustomBodyLimit,
-		bodyLimiter:   newBodyLimiter(defaultInflightBodyBytes),
-		responses:     d.Responses,
-		limits:        d.Limits,
-		budget:        d.Budget,
-		logs:          d.Logs,
-		money:         d.Money,
-		video:         d.Video,
-		routes:        d.Routes,
-		live:          d.Live,
-		adminAuth:     d.Admin,
-		breaker:       d.Breaker,
-		skippedRows:   atomic.Int64{},
-		cookieSecure:  d.CookieSecure,
-		clientIP:      d.ClientIP,
-		trustedOrigin: normalizeOrigins(d.TrustedOrigins),
-		corsOrigins:   normalizeOrigins(d.CORSOrigins),
-		db:            d.DB,
-		dbWrite:       d.DBWrite,
-		started:       time.Now(),
-		comboWeight:   map[string][]int{},
-		latency:       map[int64]time.Duration{},
+		cache:               d.Cache,
+		keys:                d.Keys,
+		quotas:              d.Quotas,
+		proxies:             d.Proxies,
+		client:              d.Client,
+		now:                 d.Now,
+		firstByte:           d.FirstByteTimeout,
+		upstream:            d.UpstreamTimeout,
+		headerTimeout:       d.UpstreamHeaderTimeout,
+		streamIdle:          d.StreamIdleTimeout,
+		customBody:          d.CustomBodyLimit,
+		bodyLimiter:         newBodyLimiter(defaultInflightBodyBytes),
+		responses:           d.Responses,
+		limits:              d.Limits,
+		budget:              d.Budget,
+		logs:                d.Logs,
+		money:               d.Money,
+		video:               d.Video,
+		routes:              d.Routes,
+		live:                d.Live,
+		adminAuth:           d.Admin,
+		breaker:             d.Breaker,
+		metrics:             d.Metrics,
+		metricsToken:        d.MetricsToken,
+		disabledDiagnostics: d.DisableDiagnostics,
+		skippedRows:         atomic.Int64{},
+		cookieSecure:        d.CookieSecure,
+		clientIP:            d.ClientIP,
+		trustedOrigin:       normalizeOrigins(d.TrustedOrigins),
+		corsOrigins:         normalizeOrigins(d.CORSOrigins),
+		db:                  d.DB,
+		dbWrite:             d.DBWrite,
+		started:             time.Now(),
+		comboWeight:         map[string][]int{},
+		latency:             map[int64]time.Duration{},
 	}
 	s.skippedRows.Store(int64(d.SkippedRows))
+	if s.metrics == nil {
+		s.metrics = metrics.New()
+	}
 	if s.client == nil {
 		s.client = newUpstreamClient(d.Proxies)
 	}
@@ -224,7 +238,10 @@ func New(d Deps) http.Handler {
 
 	mux := chi.NewRouter()
 	mux.Use(adminSecurityHeaders)
+	mux.Use(s.attachRequestID)
+	mux.Use(s.diagnosticDefaults)
 	mux.Get("/healthz", s.handleHealthz)
+	mux.Get("/metrics", s.handleMetrics)
 	mux.Get("/v1/models", s.withClientKey(s.handleModels))
 	for _, path := range proxyPaths {
 		mux.Post(path, s.withClientKey(s.handleProxy))
@@ -357,6 +374,8 @@ func (s *Server) resolveClientIP(next http.Handler) http.Handler {
 
 func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		s.metrics.InflightAdd(1)
+		defer s.metrics.InflightAdd(-1)
 		key, ok := s.clientKey(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
@@ -364,7 +383,7 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 		}
 		ip := clientip.From(r.Context())
 		if !key.AllowsIP(ip) {
-			s.logEvent(key, clientip.String(r.Context()), "", "chat", false, nil,
+			s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "", "chat", false, nil,
 				http.StatusForbidden, false, 0, 0, 0, "client ip is not allowed for this key", time.Now())
 			writeError(w, http.StatusForbidden, "ip_not_allowed", "IP not allowed for this API key")
 			return
@@ -499,13 +518,22 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		if computed, err := responsecache.Hash(r.URL.Path, shape.Raw); err == nil {
 			hash = computed
 			if entry, hit, err := s.responses.Lookup(r.Context(), key.ID, hash); err == nil && hit {
+				s.metrics.CacheHit()
+				s.prepareDiagnostics(w, nil, 0, "hit", shape.Stream)
+				if !shape.Stream {
+					s.diagnosticCost(w, nil, 0, 0, false)
+				}
 				if s.limits != nil {
 					s.limits.RecordTokens(key.ID, entry.PromptTokens+entry.CompletionTokens)
 				}
 				writeCached(w, shape.Stream, entry)
-				s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
+				if shape.Stream {
+					s.diagnosticCost(w, nil, 0, 0, true)
+				}
+				s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusOK, true, entry.PromptTokens, entry.CompletionTokens, entry.PromptTokens+entry.CompletionTokens, "", start)
 				return
 			}
+			s.metrics.CacheMiss()
 		}
 	}
 
@@ -516,32 +544,38 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		return
 	}
 
-	delivery, err := s.dispatch(r, body, shape, attempts)
+	delivery, tries, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.setDispatchDiagnostics(w, tries)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
 	if err := s.translateResponse(delivery, shape); err != nil {
 		delivery.cancel()
 		delivery.resp.Body.Close()
-		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusBadGateway, false, 0, 0, 0, err.Error(), start)
+		s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
+		s.diagnosticCost(w, delivery, 0, 0, false)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusBadGateway, false, 0, 0, 0, err.Error(), start)
 		writeError(w, http.StatusBadGateway, "translation_failed", "could not translate the upstream response")
 		return
 	}
 	defer delivery.cancel()
 	defer func() { delivery.resp.Body.Close() }()
+	s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
 
 	var prompt, completion int64
 	switch {
 	case hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300:
 		var sub string
-		prompt, completion, sub = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp)
+		prompt, completion, sub = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp,
+			func(prompt, completion int64) { s.diagnosticCost(w, delivery, prompt, completion, false) })
 		delivery.subProvider = sub
 	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
 		var sub string
-		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality)
+		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality,
+			func(prompt, completion int64) { s.diagnosticCost(w, delivery, prompt, completion, false) })
 		delivery.subProvider = sub
 	default:
 		if shape.Stream {
@@ -553,8 +587,10 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			if provider := observed.Provider(); provider != "" {
 				delivery.subProvider = provider
 			}
+			s.diagnosticCost(w, delivery, prompt, completion, true)
 		} else {
 			// The response may already be partially written; the client is gone then.
+			s.diagnosticCost(w, delivery, 0, 0, false)
 			_ = writeResponse(w, delivery.resp, delivery.first)
 		}
 	}
@@ -567,7 +603,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
 	s.quotas.Record(delivery.key.ID, prompt+completion)
-	s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

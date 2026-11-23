@@ -14,6 +14,7 @@ import (
 	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/requestid"
 )
 
 func hasDotSegment(path string) bool {
@@ -63,7 +64,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	})
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -118,7 +119,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 			err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 		}
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -132,5 +133,5 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "custom:" + route.Prefix}}
 	_ = writeResponse(w, resp, nil)
-	s.logEvent(key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
 }

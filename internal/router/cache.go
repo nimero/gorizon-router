@@ -75,7 +75,7 @@ func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) 
 	_, _ = w.Write(entry.Body)
 }
 
-func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response) (int64, int64, string) {
+func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID int64, hash, model, modality string, resp *http.Response, beforeWrite ...func(int64, int64)) (int64, int64, string) {
 	body, fits, err := readBounded(resp.Body)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
@@ -84,6 +84,8 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	contentType := resp.Header.Get("Content-Type")
 	encoding := resp.Header.Get("Content-Encoding")
 	if !fits {
+		prompt, completion := usageTokens(body)
+		callBeforeWrite(beforeWrite, prompt, completion)
 		if encoding != "" {
 			w.Header().Set("Content-Encoding", encoding)
 		}
@@ -92,7 +94,6 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 		tail := &tailBuffer{limit: maxUsageTail}
 		_, _ = w.Write(body)
 		_, _ = io.Copy(io.MultiWriter(w, tail), resp.Body)
-		prompt, completion := usageTokens(body)
 		if prompt == 0 && completion == 0 {
 			prompt, completion = usageTokensFromTail(tail.data)
 		}
@@ -103,6 +104,7 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 	if prompt == 0 && completion == 0 {
 		prompt, completion = estimateUsage(body, modality)
 	}
+	callBeforeWrite(beforeWrite, prompt, completion)
 	if encoding != "" {
 		w.Header().Set("Content-Encoding", encoding)
 	}
@@ -177,19 +179,20 @@ func estimateUsage(body []byte, modality string) (int64, int64) {
 
 // writeMeasured buffers a small JSON response to read its usage before
 // sending it. Non-JSON bodies keep streaming through writeResponse.
-func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response, modality string) (int64, int64, string) {
+func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response, modality string, beforeWrite ...func(int64, int64)) (int64, int64, string) {
 	body, fits, err := readBounded(resp.Body)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream_read_failed", "could not read the upstream response")
 		return 0, 0, ""
 	}
-	copyResponseHeaders(w.Header(), resp.Header)
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(body)
 	if !fits {
+		prompt, completion := usageTokens(body)
+		callBeforeWrite(beforeWrite, prompt, completion)
+		copyResponseHeaders(w.Header(), resp.Header)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(body)
 		tail := &tailBuffer{limit: maxUsageTail}
 		_, _ = io.Copy(io.MultiWriter(w, tail), resp.Body)
-		prompt, completion := usageTokens(body)
 		if prompt == 0 && completion == 0 {
 			prompt, completion = usageTokensFromTail(tail.data)
 		}
@@ -199,7 +202,17 @@ func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response, modal
 	if prompt == 0 && completion == 0 && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		prompt, completion = estimateUsage(body, modality)
 	}
+	callBeforeWrite(beforeWrite, prompt, completion)
+	copyResponseHeaders(w.Header(), resp.Header)
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(body)
 	return prompt, completion, subProviderOf(body)
+}
+
+func callBeforeWrite(hooks []func(int64, int64), prompt, completion int64) {
+	if len(hooks) > 0 && hooks[0] != nil {
+		hooks[0](prompt, completion)
+	}
 }
 
 // tailBuffer keeps the last limit bytes written through it.

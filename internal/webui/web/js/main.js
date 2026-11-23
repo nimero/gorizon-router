@@ -254,7 +254,7 @@ $('tab-live').addEventListener('click', () => showLogsView('live'))
 $('tab-history').addEventListener('click', () => showLogsView('history'))
 $('quotas-refresh').addEventListener('click', loadQuotas)
 $('currency-save').addEventListener('click', saveCurrency)
-;['live-filter-model', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
+;['live-filter-model', 'live-filter-request', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
   const node = $(id)
   if (node) node.addEventListener('input', rerenderLiveRows)
 })

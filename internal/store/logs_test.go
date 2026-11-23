@@ -88,6 +88,25 @@ func TestQueryLogsFiltersByProviderKey(t *testing.T) {
 	}
 }
 
+func TestQueryLogsFiltersByRequestID(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	if _, err := conn.Exec(`
+		INSERT INTO request_logs (request_id, created_at, model_requested, model_used, modality, status_code, duration_ms)
+		VALUES ('trace-1', 100, 'a', 'a', 'chat', 200, 5),
+		       ('trace-2', 101, 'b', 'b', 'chat', 200, 5)
+	`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	rows, err := store.QueryLogs(ctx, conn, store.LogFilter{RequestID: "trace-1"})
+	if err != nil {
+		t.Fatalf("QueryLogs: %v", err)
+	}
+	if len(rows) != 1 || rows[0].RequestID != "trace-1" {
+		t.Errorf("rows = %+v, want only trace-1", rows)
+	}
+}
+
 func TestQueryLogsNewestFirstWithFilters(t *testing.T) {
 	conn := logDB(t)
 	ctx := context.Background()

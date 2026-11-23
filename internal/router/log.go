@@ -6,13 +6,15 @@ import (
 
 	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/requestid"
 	"gorizon-router/internal/requestlog"
 )
 
 // logEvent enqueues the async log entry and pushes it to live-tail
 // subscribers; neither path blocks the response.
-func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality string, stream bool, d *delivery, status int, cacheHit bool, prompt, completion, saved int64, errMsg string, start time.Time) {
+func (s *Server) logEvent(requestID string, key domain.ClientKey, clientIP, requested, modality string, stream bool, d *delivery, status int, cacheHit bool, prompt, completion, saved int64, errMsg string, start time.Time) {
 	event := requestlog.Event{
+		RequestID:        requestID,
 		CreatedAt:        start,
 		ClientKeyID:      key.ID,
 		ClientKeyName:    key.Name,
@@ -47,6 +49,13 @@ func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality st
 	if s.budget != nil && event.Cost > 0 {
 		s.budget.Add(key.ID, event.Cost)
 	}
+	providerID := int64(0)
+	var ttft time.Duration
+	if d != nil {
+		providerID = d.provider.ID
+		ttft = d.ttft
+	}
+	s.metrics.ObserveRequest(providerID, modality, status, time.Since(start), ttft, prompt, completion, event.Cost)
 	if s.live != nil {
 		s.live.Publish(event)
 	}
@@ -57,7 +66,7 @@ func (s *Server) logEvent(key domain.ClientKey, clientIP, requested, modality st
 
 // logRejection records a request that failed before any upstream delivery.
 func (s *Server) logRejection(key domain.ClientKey, r *http.Request, model, modality string, stream bool, status int, message string, start time.Time) {
-	s.logEvent(key, clientip.String(r.Context()), model, modality, stream, nil, status, false, 0, 0, 0, message, start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), model, modality, stream, nil, status, false, 0, 0, 0, message, start)
 }
 
 // cost prices tokens at the model's per-million rates and converts to the

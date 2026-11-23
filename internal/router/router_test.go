@@ -44,35 +44,37 @@ func hashKey(raw string) string {
 }
 
 type fixtureOpts struct {
-	providers       []domain.Provider
-	models          []domain.Model
-	keys            []domain.ProviderKey
-	combos          []domain.Combo
-	client          domain.ClientKey
-	clients         []domain.ClientKey
-	proxies         *proxy.State
-	firstByte       time.Duration
-	upstreamTimeout time.Duration
-	headerTimeout   time.Duration
-	streamIdle      time.Duration
-	responses       *responsecache.Cache
-	limits          *ratelimit.Registry
-	budget          *budget.Ledger
-	logs            *requestlog.Writer
-	money           *currency.Converter
-	video           *videotask.Store
-	routes          *customroute.Registry
-	live            *livetail.Hub
-	admin           *adminauth.Auth
-	breaker         *breaker.Breaker
-	upstream        *http.Client
-	cookieSecure    bool
-	customBody      int64
-	maxInflightBody int64
-	clientIP        *clientip.Resolver
-	trustedOrigins  []string
-	corsOrigins     []string
-	db              *sql.DB
+	providers          []domain.Provider
+	models             []domain.Model
+	keys               []domain.ProviderKey
+	combos             []domain.Combo
+	client             domain.ClientKey
+	clients            []domain.ClientKey
+	proxies            *proxy.State
+	firstByte          time.Duration
+	upstreamTimeout    time.Duration
+	headerTimeout      time.Duration
+	streamIdle         time.Duration
+	responses          *responsecache.Cache
+	limits             *ratelimit.Registry
+	budget             *budget.Ledger
+	logs               *requestlog.Writer
+	money              *currency.Converter
+	video              *videotask.Store
+	routes             *customroute.Registry
+	live               *livetail.Hub
+	admin              *adminauth.Auth
+	breaker            *breaker.Breaker
+	upstream           *http.Client
+	cookieSecure       bool
+	customBody         int64
+	maxInflightBody    int64
+	clientIP           *clientip.Resolver
+	trustedOrigins     []string
+	corsOrigins        []string
+	db                 *sql.DB
+	metricsToken       string
+	disableDiagnostics bool
 }
 
 type fixture struct {
@@ -133,6 +135,8 @@ func newFixture(o fixtureOpts) *fixture {
 			Live:                  o.live,
 			Admin:                 o.admin,
 			Breaker:               o.breaker,
+			MetricsToken:          o.metricsToken,
+			DisableDiagnostics:    o.disableDiagnostics,
 			Client:                o.upstream,
 			CookieSecure:          o.cookieSecure,
 			ClientIP:              o.clientIP,

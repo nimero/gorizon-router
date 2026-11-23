@@ -8,6 +8,7 @@ import (
 
 	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/domain"
+	"gorizon-router/internal/requestid"
 )
 
 // handleResponses serves POST /v1/responses. Providers that speak the Responses
@@ -49,22 +50,26 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 		return
 	}
 
-	delivery, err := s.dispatch(r, body, shape, attempts)
+	delivery, tries, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.setDispatchDiagnostics(w, tries)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
 	if err := s.translateResponses(delivery, shape); err != nil {
 		delivery.cancel()
 		delivery.resp.Body.Close()
-		s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusBadGateway, false, 0, 0, 0, err.Error(), start)
+		s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
+		s.diagnosticCost(w, delivery, 0, 0, false)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, http.StatusBadGateway, false, 0, 0, 0, err.Error(), start)
 		writeError(w, http.StatusBadGateway, "translation_failed", "could not translate the upstream response")
 		return
 	}
 	defer delivery.cancel()
 	defer func() { delivery.resp.Body.Close() }()
+	s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
 
 	var prompt, completion int64
 	if shape.Stream {
@@ -76,11 +81,14 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 		if provider := observed.Provider(); provider != "" {
 			delivery.subProvider = provider
 		}
+		s.diagnosticCost(w, delivery, prompt, completion, true)
 	} else if strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json") {
 		var sub string
-		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality)
+		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality,
+			func(prompt, completion int64) { s.diagnosticCost(w, delivery, prompt, completion, false) })
 		delivery.subProvider = sub
 	} else {
+		s.diagnosticCost(w, delivery, 0, 0, false)
 		_ = writeResponse(w, delivery.resp, delivery.first)
 	}
 	if delivery.usage != nil {
@@ -92,5 +100,5 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}
 	s.quotas.Record(delivery.key.ID, prompt+completion)
-	s.logEvent(key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, delivery, delivery.resp.StatusCode, false, prompt, completion, 0, "", start)
 }

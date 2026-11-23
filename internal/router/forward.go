@@ -48,10 +48,11 @@ type delivery struct {
 
 // dispatch tries the candidate models in order. A pool kill switch stops the
 // attempt chain: falling through to another provider would hide the block.
-func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, error) {
+func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, int, error) {
 	var lastErr error
 	var nearestOpen time.Duration
 	tried := make(map[int64]bool)
+	triedProviders := 0
 	for i, model := range attempts {
 		provider, ok := s.cache.Provider(model.ProviderID)
 		if !ok {
@@ -67,24 +68,25 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
 		headerGuard := i < len(attempts)-1
+		triedProviders++
 		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, tried)
 		if err != nil {
 			lastErr = err
 			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
-				return nil, err
+				return nil, triedProviders, err
 			}
 			continue
 		}
 		d.model = model
-		return d, nil
+		return d, triedProviders, nil
 	}
 	if lastErr == nil {
 		if nearestOpen > 0 {
-			return nil, &breakerOpenError{wait: nearestOpen}
+			return nil, triedProviders, &breakerOpenError{wait: nearestOpen}
 		}
 		lastErr = errNoRoute
 	}
-	return nil, lastErr
+	return nil, triedProviders, lastErr
 }
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
@@ -108,6 +110,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		})
 		if err != nil {
 			if errors.Is(err, keypool.ErrNoKeyAvailable) {
+				s.metrics.ObserveUpstreamError(provider.ID, "429")
 				wait := s.keyRetryAfter(provider.ID, tried)
 				return nil, &retryAfterError{wait: wait, err: err}
 			}
@@ -157,6 +160,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				if resp != nil && resp.Body != nil {
 					resp.Body.Close()
 				}
+				s.metrics.ObserveUpstreamError(provider.ID, "timeout")
 				s.breakerFailure(provider.ID)
 				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 			}
@@ -166,12 +170,24 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
 				s.breakerAbort(provider.ID)
 			} else {
+				if errors.Is(err, proxy.ErrKillSwitchTriggered) {
+					s.metrics.ObserveUpstreamError(provider.ID, "killswitch")
+				} else if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errFirstByteTimeout) {
+					s.metrics.ObserveUpstreamError(provider.ID, "timeout")
+				} else {
+					s.metrics.ObserveUpstreamError(provider.ID, "connect")
+				}
 				s.breakerFailure(provider.ID)
 			}
 			return nil, err
 		}
 
 		if retriableKeyStatus(resp.StatusCode) {
+			if resp.StatusCode == http.StatusTooManyRequests {
+				s.metrics.ObserveUpstreamError(provider.ID, "429")
+			} else {
+				s.metrics.ObserveUpstreamError(provider.ID, "401")
+			}
 			s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
 			s.breakerSuccess(provider.ID)
 			cancel()
@@ -182,6 +198,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			detail, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<10))
 			cancel()
 			resp.Body.Close()
+			s.metrics.ObserveUpstreamError(provider.ID, "5xx")
 			s.breakerFailure(provider.ID)
 			if trimmed := strings.TrimSpace(string(detail)); trimmed != "" {
 				return nil, fmt.Errorf("router: upstream %s returned %d: %s", provider.Name, resp.StatusCode, trimmed)
@@ -209,6 +226,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				if r.Context().Err() != nil {
 					s.breakerAbort(provider.ID)
 				} else {
+					s.metrics.ObserveUpstreamError(provider.ID, "timeout")
 					s.breakerFailure(provider.ID)
 				}
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
@@ -511,6 +529,7 @@ var clientHeaders = map[string]bool{
 	"Forwarded":      true,
 	"X-Real-Ip":      true,
 	"True-Client-Ip": true,
+	"X-Request-Id":   true,
 	"Via":            true,
 	"Origin":         true,
 	"Referer":        true,
@@ -522,6 +541,12 @@ var clientHeaderPrefixes = []string{"X-Forwarded-", "Cf-", "Sec-Fetch-", "Sec-Ch
 var responseHeaders = map[string]bool{
 	"Alt-Svc":                   true,
 	"Strict-Transport-Security": true,
+	"X-Gorizon-Provider":        true,
+	"X-Gorizon-Key-Id":          true,
+	"X-Gorizon-Attempts":        true,
+	"X-Gorizon-Cache":           true,
+	"X-Gorizon-Cost":            true,
+	"X-Request-Id":              true,
 }
 
 func copyRequestHeaders(dst, src http.Header) {

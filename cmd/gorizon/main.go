@@ -34,6 +34,7 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/livetail"
+	"gorizon-router/internal/metrics"
 	"gorizon-router/internal/netguard"
 	"gorizon-router/internal/proxy"
 	"gorizon-router/internal/quota"
@@ -201,6 +202,9 @@ func run() error {
 			Base:     time.Duration(envInt64("GORIZON_BREAKER_BASE", 30)) * time.Second,
 			Max:      time.Duration(envInt64("GORIZON_BREAKER_MAX", 600)) * time.Second,
 		}, time.Now),
+		Metrics:              metrics.New(),
+		MetricsToken:         os.Getenv("GORIZON_METRICS_TOKEN"),
+		DisableDiagnostics:   strings.EqualFold(strings.TrimSpace(os.Getenv("GORIZON_DIAGNOSTIC_HEADERS")), "false"),
 		Now:                  time.Now,
 		CustomBodyLimit:      envInt64("GORIZON_MAX_CUSTOM_BODY_MB", 512) << 20,
 		MaxInflightBodyBytes: envInt64("GORIZON_MAX_INFLIGHT_BODY_MB", 512) << 20,

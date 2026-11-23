@@ -103,7 +103,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 			}
 			setCORSHeaders(w, origin, wildcard)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Gorizon-Cache, X-Gorizon-Upstream, x-api-key, anthropic-version, anthropic-beta")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Gorizon-Cache, X-Gorizon-Upstream, X-Request-Id, x-api-key, anthropic-version, anthropic-beta")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -116,6 +116,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 }
 
 func setCORSHeaders(w http.ResponseWriter, origin string, wildcard bool) {
+	w.Header().Add("Access-Control-Expose-Headers", "X-Gorizon-Provider, X-Gorizon-Key-Id, X-Gorizon-Attempts, X-Gorizon-Cache, X-Gorizon-Cost, X-Request-Id")
 	if wildcard {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		return

@@ -17,6 +17,7 @@ import (
 	"gorizon-router/internal/domain"
 	"gorizon-router/internal/endpoint"
 	"gorizon-router/internal/proxy"
+	"gorizon-router/internal/requestid"
 	"gorizon-router/internal/videotask"
 )
 
@@ -55,10 +56,10 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	delivery, err := s.dispatch(r, body, shape, attempts)
+	delivery, _, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -94,7 +95,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 		_, _ = io.Copy(w, delivery.resp.Body)
 	}
 	s.quotas.Record(delivery.key.ID, 0)
-	s.logEvent(key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }
 
 // handleVideoStatus polls the provider that owns the task, with the exact key
@@ -149,7 +150,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 	resp, err := s.client.Do(req)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(key, clientip.String(r.Context()), "video-task", "video", false, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "video-task", "video", false, nil, status, false, 0, 0, 0, err.Error(), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}
@@ -157,5 +158,5 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "video:" + task.UpstreamTaskID}}
 	_ = writeResponse(w, resp, nil)
-	s.logEvent(key, clientip.String(r.Context()), "video-task", "video", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
+	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "video-task", "video", false, fake, resp.StatusCode, false, 0, 0, 0, "", start)
 }

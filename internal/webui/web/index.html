@@ -88,6 +88,7 @@
           <div id="live-view">
             <form id="live-filters" class="filters">
               <label><span data-i18n="filters.model">MODEL</span><input id="live-filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label><span data-i18n="filters.requestId">REQUEST ID</span><input id="live-filter-request" type="text" autocomplete="off" placeholder="01J..."></label>
               <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="live-filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
               <label><span data-i18n="filters.clientKeyName">CLIENT KEY</span><select id="live-filter-client"><option value="" data-i18n="filters.allKeys">ALL</option></select></label>
               <label><span data-i18n="filters.status">STATUS</span><select id="live-filter-status">
@@ -103,7 +104,7 @@
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.traceId">REQUEST ID</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
                     <th data-i18n="logs.clientIp">CLIENT IP</th><th data-i18n="logs.model">MODEL</th>
                     <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
                     <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th>
@@ -118,6 +119,7 @@
           <div id="history-view" hidden>
             <form id="history-filters" class="filters">
               <label><span data-i18n="filters.model">MODEL</span><input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
+              <label><span data-i18n="filters.requestId">REQUEST ID</span><input id="filter-request-id" type="text" autocomplete="off" placeholder="01J..."></label>
               <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
               <label><span data-i18n="filters.status">STATUS</span><input id="filter-status" type="number" inputmode="numeric" min="100" max="599" placeholder="200"></label>
               <label><span data-i18n="filters.clientKey">CLIENT KEY ID</span><input id="filter-client-key" type="number" inputmode="numeric" min="1" placeholder="1"></label>
@@ -138,7 +140,7 @@
               <table class="grid mono logs">
                 <thead>
                   <tr>
-                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
+                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.traceId">REQUEST ID</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
                     <th data-i18n="logs.clientIp">CLIENT IP</th><th data-i18n="logs.model">MODEL</th>
                     <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
                     <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th><th data-i18n="logs.details">DETAILS</th>

@@ -16,6 +16,7 @@ type LogFilter struct {
 	ProviderKeyID int64
 	Model         string
 	ClientIP      string
+	RequestID     string
 	Status        int
 	CacheOnly     bool
 }
@@ -29,7 +30,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		filter.Limit = 500
 	}
 	query := `
-		SELECT l.id, l.created_at, l.client_key_id, l.client_key_name, l.client_ip, l.provider_id,
+		SELECT l.id, l.request_id, l.created_at, l.client_key_id, l.client_key_name, l.client_ip, l.provider_id,
 		       COALESCE(p.name, ''), l.provider_key_id, l.provider_key_name, l.sub_provider,
 		       l.model_requested, l.model_used, l.modality, l.is_stream, l.status_code,
 		       l.is_cache_hit, l.ttft_ms, l.duration_ms, l.prompt_tokens, l.completion_tokens,
@@ -54,6 +55,10 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		query += ` AND l.client_ip = ?`
 		args = append(args, filter.ClientIP)
 	}
+	if filter.RequestID != "" {
+		query += ` AND l.request_id = ?`
+		args = append(args, filter.RequestID)
+	}
 	if filter.Status != 0 {
 		query += ` AND l.status_code = ?`
 		args = append(args, filter.Status)
@@ -75,6 +80,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		var (
 			event           requestlog.Event
 			createdAt       int64
+			requestID       sql.NullString
 			clientKeyID     sql.NullInt64
 			clientKeyName   sql.NullString
 			clientIP        sql.NullString
@@ -90,13 +96,14 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 			errorMessage    sql.NullString
 			cacheHit        int
 		)
-		if err := rows.Scan(&event.ID, &createdAt, &clientKeyID, &clientKeyName, &clientIP, &providerID,
+		if err := rows.Scan(&event.ID, &requestID, &createdAt, &clientKeyID, &clientKeyName, &clientIP, &providerID,
 			&providerName, &providerKeyID, &providerKeyName, &subProvider, &event.ModelRequested, &modelUsed,
 			&event.Modality, &isStream, &event.StatusCode, &cacheHit, &ttft, &event.DurationMs,
 			&event.PromptTokens, &event.CompletionTokens, &event.SavedTokens, &event.Cost,
 			&event.SavedCost, &proxyUsed, &errorMessage); err != nil {
 			return nil, fmt.Errorf("store: scan log: %w", err)
 		}
+		event.RequestID = requestID.String
 		event.CreatedAt = time.Unix(createdAt, 0).UTC()
 		event.ClientKeyID = clientKeyID.Int64
 		event.ClientKeyName = clientKeyName.String

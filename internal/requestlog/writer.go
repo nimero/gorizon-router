@@ -17,6 +17,7 @@ import (
 // Event is one finished request as the admin UI sees it.
 type Event struct {
 	ID               int64
+	RequestID        string
 	CreatedAt        time.Time
 	ClientKeyID      int64
 	ClientKeyName    string
@@ -197,11 +198,11 @@ func (w *Writer) insert(ctx context.Context, batch []Event) error {
 
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO request_logs (
-			created_at, client_key_id, client_key_name, client_ip, provider_id, provider_key_id,
+			request_id, created_at, client_key_id, client_key_name, client_ip, provider_id, provider_key_id,
 			provider_key_name, sub_provider, model_requested, model_used, modality, is_stream, status_code,
 			is_cache_hit, ttft_ms, duration_ms, prompt_tokens, completion_tokens,
 			saved_tokens, cost_in_base_currency, saved_cost, proxy_used, error_message
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
@@ -210,7 +211,7 @@ func (w *Writer) insert(ctx context.Context, batch []Event) error {
 
 	for _, e := range batch {
 		if _, err := stmt.ExecContext(ctx,
-			e.CreatedAt.Unix(), nullableID(e.ClientKeyID), nullString(e.ClientKeyName), nullString(e.ClientIP),
+			nullString(e.RequestID), e.CreatedAt.Unix(), nullableID(e.ClientKeyID), nullString(e.ClientKeyName), nullString(e.ClientIP),
 			nullableID(e.ProviderID), nullableID(e.ProviderKeyID), nullString(e.ProviderKeyName),
 			nullString(e.SubProvider), e.ModelRequested, e.ModelUsed, e.Modality, boolInt(e.Stream), e.StatusCode,
 			boolInt(e.CacheHit), e.TTFTms, e.DurationMs, e.PromptTokens, e.CompletionTokens, e.SavedTokens,

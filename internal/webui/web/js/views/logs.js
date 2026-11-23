@@ -25,7 +25,8 @@ export function sameLiveEvent(a, b) {
     a.ClientKeyID === b.ClientKeyID &&
     a.ModelRequested === b.ModelRequested &&
     a.StatusCode === b.StatusCode &&
-    a.DurationMs === b.DurationMs
+    a.DurationMs === b.DurationMs &&
+    (a.RequestID || '') === (b.RequestID || '')
   )
 }
 
@@ -93,6 +94,7 @@ export function syncLiveClientOptions(entry) {
 export function liveFilters() {
   return {
     model: $('live-filter-model').value.trim().toLowerCase(),
+    request: $('live-filter-request').value.trim().toLowerCase(),
     ip: $('live-filter-ip').value.trim().toLowerCase(),
     client: $('live-filter-client').value,
     status: $('live-filter-status').value,
@@ -102,6 +104,7 @@ export function liveFilters() {
 
 export function liveMatch(entry, filter) {
   if (filter.model && !String(entry.ModelRequested || '').toLowerCase().includes(filter.model)) return false
+  if (filter.request && !String(entry.RequestID || '').toLowerCase().includes(filter.request)) return false
   if (filter.ip && !String(entry.ClientIP || '').toLowerCase().includes(filter.ip)) return false
   if (filter.client && entry.ClientKeyName !== filter.client) return false
   if (filter.cache && !entry.CacheHit) return false
@@ -135,6 +138,7 @@ export function renderRow(entry, withDetails) {
   row.append(
     cell(time),
     statusCell,
+    cell(entry.RequestID || '-'),
     cell(entry.ClientKeyName || '-'),
     cell(entry.ClientIP || '-'),
     cell(entry.ModelRequested || '-'),
@@ -180,6 +184,7 @@ export function openLogDetail(entry, trigger) {
     }
 
     addSection('logs.sectionRequest', [
+      [t('logs.traceId'), entry.RequestID || '-'],
       [t('logs.requestId'), entry.ID ? '#' + entry.ID : '-'],
       [t('logs.time'), formatDateTime(entry.CreatedAt)],
       [t('logs.status'), status],
@@ -224,11 +229,13 @@ export function setHistoryState(state) {
 export function historyParams() {
   const params = new URLSearchParams()
   const model = $('filter-model').value.trim()
+  const requestId = $('filter-request-id').value.trim()
   const ip = $('filter-ip').value.trim()
   const status = $('filter-status').value.trim()
   const clientKey = $('filter-client-key').value.trim()
   const providerKey = $('filter-provider-key').value.trim()
   if (model) params.set('model', model)
+  if (requestId) params.set('request_id', requestId)
   if (ip) params.set('client_ip', ip)
   if (status) params.set('status', status)
   if (clientKey) params.set('client_key_id', clientKey)
@@ -253,7 +260,7 @@ export async function loadHistory() {
   const hasRows = rows.children.length > 0
   $('history-table').hidden = !hasRows
   $('history-empty').hidden = hasRows
-  const filtered = ['model', 'client_ip', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
+  const filtered = ['model', 'request_id', 'client_ip', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
   $('history-empty').textContent = filtered ? t('logs.historyFilteredEmpty') : t('logs.historyEmpty')
   setHistoryState(hasRows ? 'ready' : 'empty')
 }
