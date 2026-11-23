@@ -32,7 +32,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 	query := `
 		SELECT l.id, l.request_id, l.created_at, l.client_key_id, l.client_key_name, l.client_ip, l.provider_id,
 		       COALESCE(p.name, ''), l.provider_key_id, l.provider_key_name, l.sub_provider,
-		       l.model_requested, l.model_used, l.modality, l.is_stream, l.status_code,
+		       l.model_requested, l.model_used, l.route_reason, l.modality, l.is_stream, l.status_code,
 		       l.is_cache_hit, l.ttft_ms, l.duration_ms, l.prompt_tokens, l.completion_tokens,
 		       l.saved_tokens, l.cost_in_base_currency, l.saved_cost, l.proxy_used, l.error_message
 		FROM request_logs l
@@ -90,6 +90,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 			providerKeyName sql.NullString
 			subProvider     sql.NullString
 			modelUsed       string
+			routeReason     sql.NullString
 			isStream        int
 			ttft            sql.NullInt64
 			proxyUsed       sql.NullString
@@ -98,7 +99,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		)
 		if err := rows.Scan(&event.ID, &requestID, &createdAt, &clientKeyID, &clientKeyName, &clientIP, &providerID,
 			&providerName, &providerKeyID, &providerKeyName, &subProvider, &event.ModelRequested, &modelUsed,
-			&event.Modality, &isStream, &event.StatusCode, &cacheHit, &ttft, &event.DurationMs,
+			&routeReason, &event.Modality, &isStream, &event.StatusCode, &cacheHit, &ttft, &event.DurationMs,
 			&event.PromptTokens, &event.CompletionTokens, &event.SavedTokens, &event.Cost,
 			&event.SavedCost, &proxyUsed, &errorMessage); err != nil {
 			return nil, fmt.Errorf("store: scan log: %w", err)
@@ -114,6 +115,7 @@ func QueryLogs(ctx context.Context, conn *sql.DB, filter LogFilter) ([]requestlo
 		event.ProviderKeyName = providerKeyName.String
 		event.SubProvider = subProvider.String
 		event.ModelUsed = modelUsed
+		event.RouteReason = routeReason.String
 		event.Stream = isStream == 1
 		event.CacheHit = cacheHit == 1
 		event.TTFTms = ttft.Int64

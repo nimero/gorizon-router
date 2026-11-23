@@ -140,8 +140,9 @@ type Server struct {
 	comboMu     sync.Mutex
 	comboWeight map[string][]int
 
-	latencyMu sync.Mutex
-	latency   map[int64]time.Duration
+	statsMu        sync.Mutex
+	ttftEWMA       map[int64]time.Duration
+	completionEWMA map[int64]float64
 
 	moneyMu sync.RWMutex
 }
@@ -203,7 +204,8 @@ func New(d Deps) http.Handler {
 		dbWrite:             d.DBWrite,
 		started:             time.Now(),
 		comboWeight:         map[string][]int{},
-		latency:             map[int64]time.Duration{},
+		ttftEWMA:            map[int64]time.Duration{},
+		completionEWMA:      map[int64]float64{},
 	}
 	s.skippedRows.Store(int64(d.SkippedRows))
 	if s.metrics == nil {
@@ -571,6 +573,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	}
 	defer delivery.cancel()
 	defer func() { delivery.resp.Body.Close() }()
+	delivery.routeReason = s.routeReason(shape.Model, shape.Raw, delivery.model)
 	s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
 
 	var prompt, completion int64

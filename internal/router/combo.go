@@ -1,9 +1,13 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"sort"
+	"time"
 
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/domain"
 )
 
@@ -21,7 +25,7 @@ func (s *Server) comboAttempts(combo domain.Combo, raw []byte) []domain.Model {
 	case domain.ComboWeightedRoundRobin:
 		return s.weightedAttempts(combo)
 	case domain.ComboCheapestFirst:
-		return s.cheapestAttempts(combo)
+		return s.cheapestAttempts(combo, raw)
 	case domain.ComboLeastLatency:
 		return s.latencyAttempts(combo)
 	case domain.ComboConditional:
@@ -169,18 +173,155 @@ func (s *Server) pickWeighted(combo domain.Combo) int {
 	return picked
 }
 
-func (s *Server) cheapestAttempts(combo domain.Combo) []domain.Model {
-	out := s.orderedAttempts(combo, "")
+func (s *Server) cheapestAttempts(combo domain.Combo, raw []byte) []domain.Model {
+	out := s.filterOpen(s.orderedAttempts(combo, ""))
+	estPrompt := float64(len(raw)) / 4
 	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].InputPrice+out[i].OutputPrice < out[j].InputPrice+out[j].OutputPrice
+		left := s.estimatedCost(out[i], estPrompt, s.estimatedCompletion(raw, out[i].ID))
+		right := s.estimatedCost(out[j], estPrompt, s.estimatedCompletion(raw, out[j].ID))
+		if left != right {
+			return left < right
+		}
+		return out[i].ID < out[j].ID
 	})
 	return out
 }
 
 func (s *Server) latencyAttempts(combo domain.Combo) []domain.Model {
-	out := s.orderedAttempts(combo, "")
+	out := s.filterOpen(s.orderedAttempts(combo, ""))
 	sort.SliceStable(out, func(i, j int) bool {
-		return s.latencyOf(out[i].ProviderID) < s.latencyOf(out[j].ProviderID)
+		left := s.ttftOf(out[i].ProviderID)
+		right := s.ttftOf(out[j].ProviderID)
+		if left != right {
+			return left < right
+		}
+		return out[i].ProviderID < out[j].ProviderID
 	})
 	return out
+}
+
+// filterOpen drops targets whose provider breaker is open. A half-open probe
+// is still allowed through the normal dispatch path.
+func (s *Server) filterOpen(models []domain.Model) []domain.Model {
+	if s.breaker == nil {
+		return models
+	}
+	out := make([]domain.Model, 0, len(models))
+	for _, model := range models {
+		snapshot := s.breaker.Snapshot(model.ProviderID)
+		if snapshot.State == breaker.StateOpen {
+			continue
+		}
+		out = append(out, model)
+	}
+	return out
+}
+
+func (s *Server) estimatedCompletion(raw []byte, modelID int64) float64 {
+	if tokens := maxTokensFromRaw(raw); tokens > 0 {
+		return float64(tokens)
+	}
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	if value, ok := s.completionEWMA[modelID]; ok {
+		return value
+	}
+	return 512
+}
+
+func maxTokensFromRaw(raw []byte) int64 {
+	if len(raw) == 0 {
+		return 0
+	}
+	var payload map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&payload); err != nil {
+		return 0
+	}
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		if value, ok := payload[key].(json.Number); ok {
+			if tokens, err := value.Int64(); err == nil && tokens > 0 {
+				return tokens
+			}
+		}
+	}
+	return 0
+}
+
+func (s *Server) estimatedCost(model domain.Model, prompt, completion float64) float64 {
+	amount := prompt*model.InputPrice/1e6 + completion*model.OutputPrice/1e6
+	s.moneyMu.RLock()
+	money := s.money
+	s.moneyMu.RUnlock()
+	if money == nil {
+		return amount
+	}
+	return money.Convert(amount, model.Currency)
+}
+
+func (s *Server) recordTTFT(providerID int64, observed time.Duration) {
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	if old, ok := s.ttftEWMA[providerID]; ok {
+		s.ttftEWMA[providerID] = time.Duration(float64(old)*0.8 + float64(observed)*0.2)
+		return
+	}
+	s.ttftEWMA[providerID] = observed
+}
+
+func (s *Server) ttftOf(providerID int64) time.Duration {
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	if value, ok := s.ttftEWMA[providerID]; ok {
+		return value
+	}
+	values := make([]time.Duration, 0, len(s.ttftEWMA))
+	for _, value := range s.ttftEWMA {
+		values = append(values, value)
+	}
+	if len(values) == 0 {
+		return 0
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
+	middle := len(values) / 2
+	if len(values)%2 == 1 {
+		return values[middle]
+	}
+	return (values[middle-1] + values[middle]) / 2
+}
+
+func (s *Server) recordCompletion(modelID, completion int64) {
+	if completion <= 0 {
+		return
+	}
+	s.statsMu.Lock()
+	defer s.statsMu.Unlock()
+	if old, ok := s.completionEWMA[modelID]; ok {
+		s.completionEWMA[modelID] = old*0.8 + float64(completion)*0.2
+		return
+	}
+	s.completionEWMA[modelID] = float64(completion)
+}
+
+// routeReason explains a combo choice for request logs and the live tail.
+func (s *Server) routeReason(requested string, raw []byte, chosen domain.Model) string {
+	combo, ok := s.cache.Combo(requested)
+	if !ok {
+		return ""
+	}
+	switch combo.Strategy {
+	case domain.ComboLeastLatency:
+		return fmt.Sprintf("strategy=least_latency ttft_ewma=%s", s.ttftOf(chosen.ProviderID))
+	case domain.ComboCheapestFirst:
+		prompt := float64(len(raw)) / 4
+		cost := s.estimatedCost(chosen, prompt, s.estimatedCompletion(raw, chosen.ID))
+		return fmt.Sprintf("strategy=cheapest_first est_cost=%.6f", cost)
+	case domain.ComboWeightedRoundRobin:
+		return "strategy=weighted_round_robin target=" + chosen.PublicID()
+	case domain.ComboConditional:
+		return "strategy=conditional target=" + chosen.PublicID()
+	default:
+		return "strategy=fallback target=" + chosen.PublicID()
+	}
 }

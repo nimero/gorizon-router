@@ -69,6 +69,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 	}
 	defer delivery.cancel()
 	defer func() { delivery.resp.Body.Close() }()
+	delivery.routeReason = s.routeReason(shape.Model, shape.Raw, delivery.model)
 	s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
 
 	var prompt, completion int64

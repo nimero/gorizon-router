@@ -199,6 +199,7 @@ export function openLogDetail(entry, trigger) {
       [t('logs.providerKey'), nameWithID(entry.ProviderKeyName, entry.ProviderKeyID)],
       [t('logs.modelRequested'), entry.ModelRequested || '-'],
       [t('logs.modelUsed'), entry.ModelUsed || '-'],
+      [t('logs.routeReason'), entry.RouteReason || '-'],
       [t('logs.proxyUsed'), entry.ProxyUsed || '-'],
     ])
     addSection('logs.sectionUsage', [

@@ -38,6 +38,7 @@ var migrations = []migration{
 	{version: 17, name: "0017_provider_api_protocol.sql"},
 	{version: 18, name: "0018_provider_supports_responses.sql"},
 	{version: 19, name: "0019_request_log_request_id.sql"},
+	{version: 20, name: "0020_request_log_route_reason.sql"},
 }
 
 // LatestVersion is the schema version a fully migrated database carries.

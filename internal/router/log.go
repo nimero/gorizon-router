@@ -37,6 +37,7 @@ func (s *Server) logEvent(requestID string, key domain.ClientKey, clientIP, requ
 		event.ProviderKeyName = d.key.Name
 		event.SubProvider = d.subProvider
 		event.ModelUsed = d.model.PublicID()
+		event.RouteReason = d.routeReason
 		event.TTFTms = d.ttft.Milliseconds()
 		event.Cost = s.cost(d.model, prompt, completion)
 	} else if cacheHit {
@@ -56,6 +57,9 @@ func (s *Server) logEvent(requestID string, key domain.ClientKey, clientIP, requ
 		ttft = d.ttft
 	}
 	s.metrics.ObserveRequest(providerID, modality, status, time.Since(start), ttft, prompt, completion, event.Cost)
+	if d != nil {
+		s.recordCompletion(d.model.ID, completion)
+	}
 	if s.live != nil {
 		s.live.Publish(event)
 	}

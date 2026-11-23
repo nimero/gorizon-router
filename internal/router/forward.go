@@ -43,6 +43,7 @@ type delivery struct {
 	subProvider      string
 	upstreamProtocol domain.APIProtocol
 	upstreamPath     string
+	routeReason      string
 	usage            func() (int64, int64)
 }
 
@@ -208,7 +209,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 
 		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
 		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
-		s.recordLatency(provider.ID, time.Since(start))
+		s.recordTTFT(provider.ID, time.Since(start))
 		s.breakerSuccess(provider.ID)
 
 		if shape.Stream {
@@ -629,23 +630,4 @@ func (b *idleBody) Read(p []byte) (int, error) {
 func (b *idleBody) Close() error {
 	b.timer.Stop()
 	return b.body.Close()
-}
-
-func (s *Server) recordLatency(providerID int64, d time.Duration) {
-	s.latencyMu.Lock()
-	defer s.latencyMu.Unlock()
-	if old, ok := s.latency[providerID]; ok {
-		s.latency[providerID] = (old*3 + d) / 4
-		return
-	}
-	s.latency[providerID] = d
-}
-
-func (s *Server) latencyOf(providerID int64) time.Duration {
-	s.latencyMu.Lock()
-	defer s.latencyMu.Unlock()
-	if d, ok := s.latency[providerID]; ok {
-		return d
-	}
-	return time.Hour
 }
