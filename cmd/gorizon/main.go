@@ -146,6 +146,12 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load admin auth: %w", err)
 	}
+	if adminAuth != nil && adminAuth.SetupRequired() {
+		if token, _ := adminAuth.SetupToken(); token != "" {
+			slog.Warn("gorizon: admin setup is required",
+				"url", "http://localhost:"+env("GORIZON_PORT", "8080")+"/admin/setup?token="+token)
+		}
+	}
 	money, err := store.LoadCurrency(signalCtx, conn)
 	if err != nil {
 		return fmt.Errorf("load currency: %w", err)

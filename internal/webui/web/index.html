@@ -18,6 +18,26 @@
     </form>
   </section>
 
+  <section id="setup" class="login" hidden>
+    <form id="setup-form" class="login-panel">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver" data-i18n="auth.setupBadge">SETUP</span></div>
+      <p class="note" data-i18n="auth.setupHint">Paste the one-time token printed in the server log, then choose the admin password.</p>
+      <label for="setup-token" data-i18n="auth.setupToken">SETUP TOKEN</label>
+      <input id="setup-token" type="text" autocomplete="off" spellcheck="false" required>
+      <label for="setup-password" data-i18n="auth.newPassword">NEW PASSWORD</label>
+      <input id="setup-password" type="password" autocomplete="new-password" required>
+      <label for="setup-confirm" data-i18n="auth.confirmPassword">CONFIRM PASSWORD</label>
+      <input id="setup-confirm" type="password" autocomplete="new-password" required>
+      <button type="submit" class="btn accent" data-i18n="auth.setupSubmit">SET PASSWORD</button>
+      <p id="setup-error" class="error" role="alert" aria-live="polite" hidden></p>
+      <div class="login-tools">
+        <button id="setup-theme" class="btn" type="button">LIGHT</button>
+        <button class="btn" type="button" data-lang="en">EN</button>
+        <button class="btn" type="button" data-lang="ru">RU</button>
+      </div>
+    </form>
+  </section>
+
   <div id="app" class="app" hidden>
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver" id="brand-version">-</span></div>

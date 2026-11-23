@@ -59,16 +59,17 @@ func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"authenticated": s.isAdmin(r),
-		"login_enabled": s.adminAuth != nil,
-		"language":      language,
+		"authenticated":  s.isAdmin(r),
+		"login_enabled":  s.adminAuth != nil && s.adminAuth.Configured(),
+		"setup_required": s.setupRequired(),
+		"language":       language,
 	})
 }
 
 // handleAdminLogin verifies the password and sets the HttpOnly session cookie.
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
-	if s.adminAuth == nil {
-		writeError(w, http.StatusServiceUnavailable, "admin_disabled", "admin login is not configured")
+	if s.adminAuth == nil || !s.adminAuth.Configured() {
+		writeError(w, http.StatusConflict, "setup_required", "the admin password is not configured")
 		return
 	}
 	ip := s.clientIPString(r)

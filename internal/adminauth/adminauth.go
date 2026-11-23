@@ -3,6 +3,9 @@
 package adminauth
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,6 +26,8 @@ const (
 	globalWindow = time.Minute
 	globalLimit  = 30
 	maxFailures  = 10000
+
+	setupTTL = 30 * time.Minute
 )
 
 type attempts struct {
@@ -49,6 +54,10 @@ type Auth struct {
 	mu       sync.Mutex
 	failures map[string]*attempts
 	global   []time.Time
+
+	setupMu    sync.Mutex
+	setupToken string
+	setupUntil time.Time
 }
 
 // New builds the authenticator. The hash must be a bcrypt digest.
@@ -69,7 +78,7 @@ func (a *Auth) Login(password string) (string, bool) {
 	a.hashMu.RLock()
 	hash := a.hash
 	a.hashMu.RUnlock()
-	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
+	if len(hash) == 0 || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
 		return "", false
 	}
 	claims := sessionClaims{
@@ -92,7 +101,56 @@ func (a *Auth) CheckPassword(password string) bool {
 	a.hashMu.RLock()
 	hash := a.hash
 	a.hashMu.RUnlock()
+	if len(hash) == 0 {
+		return false
+	}
 	return bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
+}
+
+// Configured reports whether an admin password has been stored.
+func (a *Auth) Configured() bool {
+	a.hashMu.RLock()
+	defer a.hashMu.RUnlock()
+	return len(a.hash) > 0
+}
+
+// SetupToken returns the single-use setup token, generating a new one when the
+// previous token expired. fresh reports that the returned token was created
+// now, so the caller can print the link again.
+func (a *Auth) SetupToken() (token string, fresh bool) {
+	a.setupMu.Lock()
+	defer a.setupMu.Unlock()
+	if a.setupToken != "" && a.now().Before(a.setupUntil) {
+		return a.setupToken, false
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", false
+	}
+	a.setupToken = base64.RawURLEncoding.EncodeToString(buf)
+	a.setupUntil = a.now().Add(setupTTL)
+	return a.setupToken, true
+}
+
+// ConsumeSetupToken verifies and invalidates the setup token. Comparison is
+// constant time and an expired token never matches.
+func (a *Auth) ConsumeSetupToken(raw string) bool {
+	a.setupMu.Lock()
+	defer a.setupMu.Unlock()
+	if a.setupToken == "" || !a.now().Before(a.setupUntil) {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(a.setupToken), []byte(raw)) != 1 {
+		return false
+	}
+	a.setupToken = ""
+	a.setupUntil = time.Time{}
+	return true
+}
+
+// SetupRequired reports that the setup wizard must run before a login.
+func (a *Auth) SetupRequired() bool {
+	return !a.Configured()
 }
 
 // SetPasswordHash replaces the bcrypt digest. Call InvalidateSessions too

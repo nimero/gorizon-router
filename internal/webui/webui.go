@@ -27,3 +27,19 @@ func Handler() http.Handler {
 		files.ServeHTTP(w, r)
 	})
 }
+
+// Index serves the admin document for routes such as /admin/setup that must
+// load the SPA without a matching static file.
+func Index() http.Handler {
+	root, err := fs.Sub(assets, "web")
+	if err != nil {
+		panic("webui: embedded assets missing: " + err.Error())
+	}
+	files := http.FileServer(http.FS(root))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+		clone := r.Clone(r.Context())
+		clone.URL.Path = "/"
+		files.ServeHTTP(w, clone)
+	})
+}

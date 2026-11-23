@@ -526,6 +526,7 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
   border: 1.5px solid var(--border-color);
 }
 .login-panel input:focus { outline: 2px solid var(--focus); outline-offset: -3px; border-color: var(--accent-ink); }
+.login-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .error { color: var(--danger-color); font-family: var(--mono); font-size: 12px; margin: 0; }
 
 input[type="checkbox"] {

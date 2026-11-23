@@ -100,6 +100,69 @@ func TestSessionVersionSurvivesReload(t *testing.T) {
 	}
 }
 
+func TestSetupTokenLifecycle(t *testing.T) {
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	auth := adminauth.New(nil, []byte("test-signing-key"), time.Hour, clock)
+	if !auth.SetupRequired() {
+		t.Fatal("an empty hash did not require setup")
+	}
+	token, fresh := auth.SetupToken()
+	if token == "" || !fresh {
+		t.Fatalf("SetupToken = %q, %v", token, fresh)
+	}
+	if again, fresh := auth.SetupToken(); again != token || fresh {
+		t.Errorf("second SetupToken = %q, %v; want the same token", again, fresh)
+	}
+	if auth.ConsumeSetupToken("wrong") {
+		t.Error("wrong setup token consumed")
+	}
+	if !auth.ConsumeSetupToken(token) {
+		t.Error("valid setup token rejected")
+	}
+	if auth.ConsumeSetupToken(token) {
+		t.Error("setup token was reusable")
+	}
+
+	token, fresh = auth.SetupToken()
+	if token == "" || !fresh {
+		t.Fatalf("token after use = %q, %v", token, fresh)
+	}
+	now = now.Add(31 * time.Minute)
+	if auth.ConsumeSetupToken(token) {
+		t.Error("expired setup token accepted")
+	}
+	next, fresh := auth.SetupToken()
+	if next == token || !fresh {
+		t.Errorf("expired token was not replaced: %q %v", next, fresh)
+	}
+}
+
+func TestConfiguredPasswordEndsSetup(t *testing.T) {
+	auth := adminauth.New(nil, []byte("test-signing-key"), time.Hour, nil)
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	auth.SetPasswordHash(hash)
+	if auth.SetupRequired() {
+		t.Fatal("setup still required after storing a hash")
+	}
+	if _, ok := auth.Login("hunter2"); !ok {
+		t.Fatal("login failed after configuring the password")
+	}
+}
+
+func TestEmptyHashNeverAuthenticates(t *testing.T) {
+	auth := adminauth.New(nil, []byte("test-signing-key"), time.Hour, nil)
+	if _, ok := auth.Login(""); ok {
+		t.Fatal("empty password logged in without a hash")
+	}
+	if auth.CheckPassword("") {
+		t.Fatal("empty hash accepted a password")
+	}
+}
+
 func TestBruteForceWindow(t *testing.T) {
 	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }

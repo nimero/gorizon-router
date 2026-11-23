@@ -234,6 +234,8 @@ func New(d Deps) http.Handler {
 	mux.Post("/v1/responses", s.withClientKey(s.handleResponses))
 	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
+	mux.Get("/admin/setup", s.handleAdminSetupPage)
+	mux.Post("/admin/setup", s.handleAdminSetup)
 	mux.Post("/admin/login", s.handleAdminLogin)
 	mux.Post("/admin/logout", s.handleAdminLogout)
 	mux.Get("/admin/session", s.handleAdminSession)

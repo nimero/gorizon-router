@@ -16,6 +16,8 @@ import { loadSettings, loadCurrencyPanel, saveCurrency, openSettingDrawer, openP
 
 export const login = $('login')
 
+export const setup = $('setup')
+
 export const app = $('app')
 
 export let statusTimer = null
@@ -35,6 +37,11 @@ export const root = document.documentElement
 export const savedMode = localStorage.getItem('gorizon-theme')
 if (savedMode === 'light' || savedMode === 'dark') root.dataset.mode = savedMode
 $('theme').addEventListener('click', () => {
+  root.dataset.mode = root.dataset.mode === 'dark' ? 'light' : 'dark'
+  localStorage.setItem('gorizon-theme', root.dataset.mode)
+  updateThemeLabel()
+})
+$('setup-theme').addEventListener('click', () => {
   root.dataset.mode = root.dataset.mode === 'dark' ? 'light' : 'dark'
   localStorage.setItem('gorizon-theme', root.dataset.mode)
   updateThemeLabel()
@@ -69,7 +76,10 @@ export function updateLanguageButtons() {
 }
 
 export function updateThemeLabel() {
-  $('theme').textContent = root.dataset.mode === 'dark' ? t('top.light') : t('top.dark')
+  const label = root.dataset.mode === 'dark' ? t('top.light') : t('top.dark')
+  $('theme').textContent = label
+  const setupTheme = $('setup-theme')
+  if (setupTheme) setupTheme.textContent = label
 }
 
 export function updateDynamicLabels() {
@@ -100,6 +110,7 @@ export function rerenderCurrentSection() {
 
 export function showLogin() {
   login.hidden = false
+  setup.hidden = true
   app.hidden = true
   stopStream()
   if (statusTimer) {
@@ -112,8 +123,25 @@ export function showLogin() {
   }
 }
 
+export function showSetup() {
+  login.hidden = true
+  app.hidden = true
+  setup.hidden = false
+  stopStream()
+  const token = new URLSearchParams(window.location.search).get('token')
+  if (token) $('setup-token').value = token
+  $('setup-password').focus()
+}
+
+function showSetupError(key) {
+  const node = $('setup-error')
+  node.textContent = t(key)
+  node.hidden = false
+}
+
 export function showApp() {
   login.hidden = true
+  setup.hidden = true
   app.hidden = false
   startStream()
   loadCompatPresets()
@@ -161,6 +189,10 @@ export async function bootstrap() {
   const result = await api('/admin/session')
   if (!result.ok) {
     showLogin()
+    return
+  }
+  if (result.data.setup_required) {
+    showSetup()
     return
   }
   if (result.data.authenticated) {
@@ -268,6 +300,62 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault()
     first.focus()
   }
+})
+
+$('setup-form').addEventListener('submit', async (event) => {
+  event.preventDefault()
+  $('setup-error').hidden = true
+  const token = $('setup-token').value.trim()
+  const password = $('setup-password').value
+  const confirm = $('setup-confirm').value
+  if (!token) {
+    showSetupError('auth.setupTokenInvalid')
+    return
+  }
+  if (password !== confirm) {
+    showSetupError('auth.setupMismatch')
+    return
+  }
+  const bytes = new TextEncoder().encode(password).length
+  if (bytes < 8 || bytes > 72) {
+    showSetupError('auth.setupWeak')
+    return
+  }
+  let response
+  try {
+    response = await fetch('/admin/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ token, password }),
+    })
+  } catch {
+    showSetupError('auth.requestFailed')
+    return
+  }
+  if (response.status === 409) {
+    showSetupError('auth.setupAlready')
+    return
+  }
+  if (response.status === 401) {
+    showSetupError('auth.setupTokenInvalid')
+    return
+  }
+  if (response.status === 429) {
+    showSetupError('auth.tooMany')
+    return
+  }
+  if (!response.ok) {
+    showSetupError('auth.setupWeak')
+    return
+  }
+  history.replaceState({}, '', '/admin/')
+  $('setup-password').value = ''
+  $('setup-confirm').value = ''
+  showApp()
+  refreshStatus()
+  loadQuotas()
+  loadCurrencyPanel()
 })
 
 $('login-form').addEventListener('submit', async (event) => {

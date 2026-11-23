@@ -35,14 +35,18 @@ func LoadAdminAuth(ctx context.Context, conn *sql.DB) (*adminauth.Auth, error) {
 	}
 
 	hash, secret := values["admin_password_hash"], values["admin_jwt_secret"]
-	if hash == "" || secret == "" {
+	if secret == "" {
 		return nil, nil
 	}
 	plainSecret, err := openSecret(secret)
 	if err != nil {
 		return nil, fmt.Errorf("store: decrypt admin jwt secret: %w", err)
 	}
-	auth := adminauth.New([]byte(hash), []byte(plainSecret), 0, time.Now)
+	var digest []byte
+	if hash != "" {
+		digest = []byte(hash)
+	}
+	auth := adminauth.New(digest, []byte(plainSecret), 0, time.Now)
 	if epoch, err := strconv.ParseInt(values["admin_session_epoch"], 10, 64); err == nil && epoch > 0 {
 		auth.SetSessionVersion(epoch)
 	}
