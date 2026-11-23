@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -121,7 +122,7 @@ type Server struct {
 	dbWrite       *sql.DB
 	started       time.Time
 
-	skippedRows int
+	skippedRows atomic.Int64
 
 	reloadMu    sync.Mutex
 	comboMu     sync.Mutex
@@ -170,7 +171,7 @@ func New(d Deps) http.Handler {
 		routes:        d.Routes,
 		live:          d.Live,
 		adminAuth:     d.Admin,
-		skippedRows:   d.SkippedRows,
+		skippedRows:   atomic.Int64{},
 		cookieSecure:  d.CookieSecure,
 		clientIP:      d.ClientIP,
 		trustedOrigin: normalizeOrigins(d.TrustedOrigins),
@@ -181,6 +182,7 @@ func New(d Deps) http.Handler {
 		comboWeight:   map[string][]int{},
 		latency:       map[int64]time.Duration{},
 	}
+	s.skippedRows.Store(int64(d.SkippedRows))
 	if s.client == nil {
 		s.client = newUpstreamClient(d.Proxies)
 	}
@@ -303,7 +305,7 @@ func (s *Server) reload(ctx context.Context) error {
 		return err
 	}
 	s.cache.Replace(cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos))
-	s.skippedRows = cfg.Skipped
+	s.skippedRows.Store(int64(cfg.Skipped))
 	if s.keys != nil {
 		s.keys.Sync(cfg.Providers, cfg.ProviderKeys)
 	}

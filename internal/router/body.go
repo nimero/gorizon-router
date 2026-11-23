@@ -111,6 +111,24 @@ func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error)
 	return buf.Bytes(), release, nil
 }
 
+// multipartBody keeps the spooled upload open across retries. Each attempt
+// gets its own section reader, so a transport still draining the previous
+// attempt cannot move the next attempt's offset.
+type multipartBody struct {
+	file *os.File
+	size int64
+}
+
+func (m *multipartBody) Read(p []byte) (int, error) { return m.file.Read(p) }
+
+func (m *multipartBody) Seek(offset int64, whence int) (int64, error) {
+	return m.file.Seek(offset, whence)
+}
+
+func (m *multipartBody) section() io.ReadSeeker {
+	return io.NewSectionReader(m.file, 0, m.size)
+}
+
 func readMultipart(r *http.Request) (io.ReadSeeker, requestShape, func(), error) {
 	file, err := os.CreateTemp("", "gorizon-upload-*")
 	if err != nil {
@@ -138,7 +156,7 @@ func readMultipart(r *http.Request) (io.ReadSeeker, requestShape, func(), error)
 	}
 	// The transport closes the request body after every attempt. Keep the file
 	// open for the next key or combo fallback; cleanup owns the real Close.
-	return struct{ io.ReadSeeker }{file}, requestShape{Model: model, Size: size}, cleanup, nil
+	return &multipartBody{file: file, size: size}, requestShape{Model: model, Size: size}, cleanup, nil
 }
 
 // multipartModel finds the model field by reading parts, then leaves the

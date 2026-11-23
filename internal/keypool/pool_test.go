@@ -235,6 +235,21 @@ func TestRetryAfterReportsTheNearestCooldown(t *testing.T) {
 	}
 }
 
+func TestRetryAfterWhereIgnoresAvailableFilteredKeys(t *testing.T) {
+	clk := newClock()
+	pool := keypool.New(domain.RotationRoundRobin,
+		[]domain.ProviderKey{key(1, 1, 1), key(1, 2, 1)}, clk.Now)
+	pool.Report(1, http.StatusTooManyRequests, headers("Retry-After", "30"))
+
+	wait, ok := pool.RetryAfterWhere(func(candidate domain.ProviderKey) bool { return candidate.ID == 1 })
+	if !ok || wait != 30*time.Second {
+		t.Fatalf("filtered RetryAfter = %v, %v; want the cooldown of key 1", wait, ok)
+	}
+	if wait, ok := pool.RetryAfterWhere(func(candidate domain.ProviderKey) bool { return candidate.ID == 2 }); !ok || wait != 0 {
+		t.Errorf("available filtered key = %v, %v; want 0", wait, ok)
+	}
+}
+
 func TestAcquireFailsWhenEveryKeyIsCoolingAndRecoversAtTheEarliestEnd(t *testing.T) {
 	clk := newClock()
 	pool := keypool.New(domain.RotationRoundRobin,

@@ -2,6 +2,8 @@ package router
 
 import (
 	"context"
+	"io"
+	"os"
 	"testing"
 	"time"
 )
@@ -36,5 +38,32 @@ func TestBodyLimiterRollsBackAPartialAcquisition(t *testing.T) {
 	}
 	if got := len(limiter.slots); got != 2 {
 		t.Fatalf("slots held = %d, want the partial acquisition rolled back to 2", got)
+	}
+}
+
+func TestMultipartSectionsHaveIndependentOffsets(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "upload-*")
+	if err != nil {
+		t.Fatalf("create temp: %v", err)
+	}
+	t.Cleanup(func() { file.Close() })
+	if _, err := file.WriteString("abcdef"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	body := &multipartBody{file: file, size: 6}
+	first := body.section()
+	second := body.section()
+
+	buf := make([]byte, 3)
+	if _, err := io.ReadFull(first, buf); err != nil || string(buf) != "abc" {
+		t.Fatalf("first read = %q, %v", buf, err)
+	}
+	// A transport still draining the previous attempt moves the shared file;
+	// the next attempt must keep its own offset.
+	if _, err := file.Seek(5, io.SeekStart); err != nil {
+		t.Fatalf("seek: %v", err)
+	}
+	if _, err := io.ReadFull(second, buf); err != nil || string(buf) != "abc" {
+		t.Fatalf("second read = %q, %v", buf, err)
 	}
 }

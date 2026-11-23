@@ -1,6 +1,7 @@
 package router
 
 import (
+	"sync"
 	"testing"
 
 	"gorizon-router/internal/cache"
@@ -21,6 +22,36 @@ func weightedServer() *Server {
 		}},
 	))
 	return &Server{cache: c, comboWeight: map[string][]int{}}
+}
+
+func TestWeightedPeekDoesNotRaceThePicker(t *testing.T) {
+	server := weightedServer()
+	combo, ok := server.cache.Combo("smart")
+	if !ok {
+		t.Fatal("combo missing")
+	}
+
+	var wg sync.WaitGroup
+	for worker := 0; worker < 4; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 1000; i++ {
+				server.pickWeighted(combo)
+			}
+		}()
+	}
+	for worker := 0; worker < 4; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 1000; i++ {
+				server.peekWeighted(combo)
+				server.attemptsForPrice("smart", nil)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestPricingDoesNotAdvanceWeightedRoundRobin(t *testing.T) {

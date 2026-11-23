@@ -146,6 +146,12 @@ func (p *Pool) find(keyID int64) *slot {
 
 // RetryAfter reports the nearest moment a cooldown key becomes usable.
 func (p *Pool) RetryAfter() (time.Duration, bool) {
+	return p.RetryAfterWhere(nil)
+}
+
+// RetryAfterWhere reports the nearest cooldown among keys that satisfy allow.
+// An available key that fails allow does not hide a real cooldown behind it.
+func (p *Pool) RetryAfterWhere(allow func(domain.ProviderKey) bool) (time.Duration, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
@@ -153,10 +159,14 @@ func (p *Pool) RetryAfter() (time.Duration, bool) {
 	for i := range p.slots {
 		s := &p.slots[i]
 		s.key.Thaw(now)
+		allowed := allow == nil || allow(s.key)
 		if s.key.Available(now) {
-			return 0, true
+			if allowed {
+				return 0, true
+			}
+			continue
 		}
-		if s.key.Status == domain.KeyCooldown && (soonest.IsZero() || s.key.CooldownUntil.Before(soonest)) {
+		if allowed && s.key.Status == domain.KeyCooldown && (soonest.IsZero() || s.key.CooldownUntil.Before(soonest)) {
 			soonest = s.key.CooldownUntil
 		}
 	}

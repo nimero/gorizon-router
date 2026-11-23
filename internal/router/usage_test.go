@@ -2,6 +2,8 @@ package router
 
 import (
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -88,6 +90,63 @@ func TestUsageTokensReadsOpenAIAndAnthropicShapes(t *testing.T) {
 	if prompt != 7 || completion != 9 {
 		t.Errorf("anthropic tokens = %d/%d", prompt, completion)
 	}
+}
+
+func TestUsageTokensFromTailFindsTheObject(t *testing.T) {
+	tail := []byte(`{"id":"x"},"usage" : {"prompt_tokens":5,"completion_tokens":6}} trailing`)
+	prompt, completion := usageTokensFromTail(tail)
+	if prompt != 5 || completion != 6 {
+		t.Errorf("tail tokens = %d/%d, want 5/6", prompt, completion)
+	}
+}
+
+func TestWriteMeasuredDoesNotEstimateErrorBodies(t *testing.T) {
+	body := `{"error":{"message":"` + strings.Repeat("x", 400) + `"}}`
+	resp := &http.Response{
+		StatusCode: http.StatusBadRequest,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+	recorder := httptest.NewRecorder()
+	prompt, completion, _ := (&Server{}).writeMeasured(recorder, resp, "chat")
+	if prompt != 0 || completion != 0 {
+		t.Errorf("error response tokens = %d/%d, want 0/0", prompt, completion)
+	}
+}
+
+func TestLargeResponsesReadUsageFromTheTail(t *testing.T) {
+	body := `{"id":"big","choices":[{"message":{"content":"` +
+		strings.Repeat("x", maxCacheBody+1024) +
+		`"}}],"usage":{"prompt_tokens":12,"completion_tokens":34}}`
+
+	t.Run("cacheable", func(t *testing.T) {
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}
+		recorder := httptest.NewRecorder()
+		prompt, completion, _ := (&Server{}).writeCacheable(
+			recorder, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil),
+			1, "hash", "m", "chat", resp,
+		)
+		if prompt != 12 || completion != 34 {
+			t.Errorf("cacheable tokens = %d/%d, want 12/34", prompt, completion)
+		}
+	})
+
+	t.Run("measured", func(t *testing.T) {
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}
+		recorder := httptest.NewRecorder()
+		prompt, completion, _ := (&Server{}).writeMeasured(recorder, resp, "chat")
+		if prompt != 12 || completion != 34 {
+			t.Errorf("measured tokens = %d/%d, want 12/34", prompt, completion)
+		}
+	})
 }
 
 func TestEstimateUsageOnlyForChat(t *testing.T) {

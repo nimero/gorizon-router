@@ -98,6 +98,14 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	})
 	resp, err := s.client.Do(req)
 	timer.Stop()
+	if timedOut.Load() {
+		cancel()
+		if resp != nil && resp.Body != nil {
+			resp.Body.Close()
+		}
+		resp = nil
+		err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
+	}
 	if err != nil {
 		cancel()
 		var tooLarge *http.MaxBytesError

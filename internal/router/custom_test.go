@@ -7,10 +7,44 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
 )
+
+type delayedSuccessTransport struct {
+	delay time.Duration
+}
+
+func (t delayedSuccessTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	time.Sleep(t.delay)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"ok":true}`)),
+		Request:    req,
+	}, nil
+}
+
+func TestCustomHeaderTimeoutWinsOverALateSuccess(t *testing.T) {
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/late", ProviderID: 1}})
+	f := newFixture(fixtureOpts{
+		providers:     []domain.Provider{provider(1, "openai", "https://unused")},
+		keys:          []domain.ProviderKey{key(1, 1, "custom-key")},
+		routes:        routes,
+		headerTimeout: 20 * time.Millisecond,
+		upstream:      &http.Client{Transport: delayedSuccessTransport{delay: 80 * time.Millisecond}},
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, http.MethodGet, srv.URL+"/custom/late/v1/models", nil, "")
+	body := readBody(t, resp)
+	if resp.StatusCode != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d body = %s, want 504", resp.StatusCode, body)
+	}
+}
 
 func TestCustomRoutePassesPayloadThrough(t *testing.T) {
 	var gotMethod, gotPath, gotQuery, gotAuth, gotBody string

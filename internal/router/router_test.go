@@ -63,6 +63,7 @@ type fixtureOpts struct {
 	routes          *customroute.Registry
 	live            *livetail.Hub
 	admin           *adminauth.Auth
+	upstream        *http.Client
 	cookieSecure    bool
 	customBody      int64
 	maxInflightBody int64
@@ -128,6 +129,7 @@ func newFixture(o fixtureOpts) *fixture {
 			Routes:                o.routes,
 			Live:                  o.live,
 			Admin:                 o.admin,
+			Client:                o.upstream,
 			CookieSecure:          o.cookieSecure,
 			ClientIP:              o.clientIP,
 			TrustedOrigins:        o.trustedOrigins,
@@ -372,6 +374,33 @@ func TestEachProviderKeyIsTriedOnceAndRetryAfterIsReported(t *testing.T) {
 	}
 	if len(seen) != 2 {
 		t.Errorf("keys tried = %d, want 2", len(seen))
+	}
+}
+
+func TestRetryAfterIgnoresQuotaExhaustedAvailableKey(t *testing.T) {
+	var calls atomic.Int64
+	exhausted := key(1, 1, "exhausted-key")
+	exhausted.Quota = domain.QuotaRule{Requests: 1, Window: time.Hour}
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", newCountingUpstream(t, &calls))},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{exhausted, key(2, 1, "cooling-key")},
+	})
+	f.quotas.Record(1, 0)
+	f.keys.Report(1, 2, http.StatusTooManyRequests, http.Header{"Retry-After": []string{"7"}})
+	srv := f.server(t)
+
+	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"chat-model","messages":[]}`), "application/json")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Retry-After"); got != "7" {
+		t.Errorf("Retry-After = %q, want the cooling key's 7 seconds", got)
+	}
+	if calls.Load() != 0 {
+		t.Errorf("upstream calls = %d, want none", calls.Load())
 	}
 }
 

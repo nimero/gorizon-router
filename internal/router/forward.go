@@ -79,9 +79,8 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		})
 		if err != nil {
 			if errors.Is(err, keypool.ErrNoKeyAvailable) {
-				if wait, ok := s.keys.RetryAfter(provider.ID); ok && wait > 0 {
-					return nil, &retryAfterError{wait: wait, err: err}
-				}
+				wait := s.keyRetryAfter(provider.ID, tried)
+				return nil, &retryAfterError{wait: wait, err: err}
 			}
 			return nil, err
 		}
@@ -178,6 +177,44 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	}
 }
 
+// poolRetryAfter returns the nearest cooldown among keys this request has not
+// tried and whose local quota is not exhausted. When only tried or quota-bound
+// keys remain, the request waits at least one second before retrying.
+func (s *Server) keyRetryAfter(providerID int64, tried map[int64]bool) time.Duration {
+	if s.keys != nil {
+		if wait, ok := s.keys.RetryAfterWhere(providerID, func(candidate domain.ProviderKey) bool {
+			return !s.quotaExhausted(candidate)
+		}); ok && wait > 0 {
+			return wait
+		}
+	}
+	if s.quotas == nil || s.cache == nil {
+		return time.Second
+	}
+	now := s.now()
+	var nearest time.Duration
+	for _, key := range s.cache.ProviderKeys(providerID) {
+		if tried[key.ID] || !s.quotaExhausted(key) {
+			continue
+		}
+		snapshot, ok := s.quotas.Snapshot(key.ID)
+		if !ok || snapshot.WindowResetsAt.IsZero() {
+			continue
+		}
+		wait := snapshot.WindowResetsAt.Sub(now)
+		if wait <= 0 {
+			continue
+		}
+		if nearest == 0 || wait < nearest {
+			nearest = wait
+		}
+	}
+	if nearest < time.Second {
+		return time.Second
+	}
+	return nearest
+}
+
 // retryAfterError carries the nearest cooldown end for a 429 response.
 type retryAfterError struct {
 	wait time.Duration
@@ -217,7 +254,10 @@ func retriableKeyStatus(status int) bool {
 }
 
 func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, key domain.ProviderKey, model domain.Model) (*http.Response, error) {
-	if _, err := body.Seek(0, io.SeekStart); err != nil {
+	var requestBody io.Reader = body
+	if upload, ok := body.(*multipartBody); ok {
+		requestBody = upload.section()
+	} else if _, err := body.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("router: rewind body: %w", err)
 	}
 
@@ -234,7 +274,7 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 		route.StickyProxyID = *key.StickyProxyID
 	}
 
-	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, route), r.Method, target, body)
+	req, err := http.NewRequestWithContext(proxy.WithRoute(ctx, route), r.Method, target, requestBody)
 	if err != nil {
 		return nil, fmt.Errorf("router: build upstream request: %w", err)
 	}

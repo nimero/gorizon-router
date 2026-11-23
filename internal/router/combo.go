@@ -123,7 +123,7 @@ func (s *Server) attemptsPicked(combo domain.Combo, picked int) []domain.Model {
 // touching the stored scores.
 func (s *Server) peekWeighted(combo domain.Combo) int {
 	s.comboMu.Lock()
-	weights := s.comboWeight[combo.Name]
+	weights := append([]int(nil), s.comboWeight[combo.Name]...)
 	s.comboMu.Unlock()
 	if len(weights) != len(combo.Targets) {
 		weights = make([]int, len(combo.Targets))

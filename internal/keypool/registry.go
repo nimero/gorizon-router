@@ -57,11 +57,16 @@ func (r *Registry) AcquireWhere(providerID int64, allow func(domain.ProviderKey)
 
 // RetryAfter reports the nearest cooldown end across one provider's keys.
 func (r *Registry) RetryAfter(providerID int64) (time.Duration, bool) {
+	return r.RetryAfterWhere(providerID, nil)
+}
+
+// RetryAfterWhere reports the nearest cooldown printed by keys that satisfy allow.
+func (r *Registry) RetryAfterWhere(providerID int64, allow func(domain.ProviderKey) bool) (time.Duration, bool) {
 	pool := r.pool(providerID)
 	if pool == nil {
 		return 0, false
 	}
-	return pool.RetryAfter()
+	return pool.RetryAfterWhere(allow)
 }
 
 // Report applies an upstream response to the key that served it.

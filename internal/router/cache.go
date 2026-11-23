@@ -1,6 +1,7 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,7 +11,10 @@ import (
 	"gorizon-router/internal/responsecache"
 )
 
-const maxCacheBody = 8 << 20
+const (
+	maxCacheBody = 8 << 20
+	maxUsageTail = 64 << 10
+)
 
 func modalityForPath(path string) string {
 	switch {
@@ -85,9 +89,14 @@ func (s *Server) writeCacheable(w http.ResponseWriter, r *http.Request, keyID in
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.WriteHeader(resp.StatusCode)
+		tail := &tailBuffer{limit: maxUsageTail}
 		_, _ = w.Write(body)
-		_, _ = io.Copy(w, resp.Body)
-		return 0, 0, ""
+		_, _ = io.Copy(io.MultiWriter(w, tail), resp.Body)
+		prompt, completion := usageTokens(body)
+		if prompt == 0 && completion == 0 {
+			prompt, completion = usageTokensFromTail(tail.data)
+		}
+		return prompt, completion, subProviderOf(body)
 	}
 
 	prompt, completion := usageTokens(body)
@@ -178,12 +187,99 @@ func (s *Server) writeMeasured(w http.ResponseWriter, resp *http.Response, modal
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(body)
 	if !fits {
-		_, _ = io.Copy(w, resp.Body)
-		return 0, 0, ""
+		tail := &tailBuffer{limit: maxUsageTail}
+		_, _ = io.Copy(io.MultiWriter(w, tail), resp.Body)
+		prompt, completion := usageTokens(body)
+		if prompt == 0 && completion == 0 {
+			prompt, completion = usageTokensFromTail(tail.data)
+		}
+		return prompt, completion, subProviderOf(body)
 	}
 	prompt, completion := usageTokens(body)
-	if prompt == 0 && completion == 0 {
+	if prompt == 0 && completion == 0 && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		prompt, completion = estimateUsage(body, modality)
 	}
 	return prompt, completion, subProviderOf(body)
+}
+
+// tailBuffer keeps the last limit bytes written through it.
+type tailBuffer struct {
+	data  []byte
+	limit int
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.data = append(b.data, p...)
+	if len(b.data) > b.limit {
+		copy(b.data, b.data[len(b.data)-b.limit:])
+		b.data = b.data[:b.limit]
+	}
+	return len(p), nil
+}
+
+// usageTokensFromTail extracts a usage object from the tail of a JSON response
+// that was too large to buffer completely.
+func usageTokensFromTail(tail []byte) (int64, int64) {
+	index := bytes.LastIndex(tail, []byte(`"usage"`))
+	if index < 0 {
+		return 0, 0
+	}
+	rest := tail[index+len(`"usage"`):]
+	colon := bytes.IndexByte(rest, ':')
+	if colon < 0 {
+		return 0, 0
+	}
+	object, ok := jsonObject(rest[colon+1:])
+	if !ok {
+		return 0, 0
+	}
+	raw := append([]byte(`{"usage":`), object...)
+	raw = append(raw, '}')
+	var payload struct {
+		Usage usageBlock `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return 0, 0
+	}
+	return maxInt64(payload.Usage.PromptTokens, payload.Usage.InputTokens),
+		maxInt64(payload.Usage.CompletionTokens, payload.Usage.OutputTokens)
+}
+
+func jsonObject(raw []byte) ([]byte, bool) {
+	start := bytes.IndexByte(raw, '{')
+	if start < 0 {
+		return nil, false
+	}
+	depth := 0
+	inString := false
+	escaped := false
+	for i := start; i < len(raw); i++ {
+		ch := raw[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == '"' {
+				inString = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			inString = true
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return raw[start : i+1], true
+			}
+		}
+	}
+	return nil, false
 }
