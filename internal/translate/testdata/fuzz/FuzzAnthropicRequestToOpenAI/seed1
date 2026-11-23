@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"model\":\"m\",\"max_tokens\":10,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}")

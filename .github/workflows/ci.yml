@@ -5,6 +5,8 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -61,6 +63,42 @@ jobs:
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
             go build -trimpath -ldflags="-s -w" -o /tmp/gorizon ./cmd/gorizon
+
+  fuzz:
+    name: Fuzz ${{ matrix.name }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: FuzzParse, package: ./internal/resethint }
+          - { name: FuzzParseCompat, package: ./internal/domain }
+          - { name: FuzzClientIP, package: ./internal/clientip }
+          - { name: FuzzUsageReader, package: ./internal/router }
+          - { name: FuzzApplyCompatBody, package: ./internal/router }
+          - { name: FuzzReadMultipart, package: ./internal/router }
+          - { name: FuzzOpenAIRequestToAnthropic, package: ./internal/translate }
+          - { name: FuzzAnthropicRequestToOpenAI, package: ./internal/translate }
+          - { name: FuzzAnthropicResponseToOpenAI, package: ./internal/translate }
+          - { name: FuzzOpenAIResponseToAnthropic, package: ./internal/translate }
+          - { name: FuzzResponsesRequestToOpenAI, package: ./internal/translate }
+          - { name: FuzzAnthropicToOpenAIStream, package: ./internal/translate }
+          - { name: FuzzOpenAIToAnthropicStream, package: ./internal/translate }
+          - { name: FuzzOpenAIToResponsesStream, package: ./internal/translate }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Fuzz
+        run: go test ${{ matrix.package }} -run=^$ -fuzz=^${{ matrix.name }}$ -fuzztime=30s
 
   vuln:
     name: Vulnerabilities

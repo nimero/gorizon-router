@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("data: {\"message\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n")

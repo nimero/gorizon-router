@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("--x\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n--x--\r\n")
