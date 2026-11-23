@@ -134,6 +134,7 @@ func (s *Server) translateResponse(delivery *delivery, shape requestShape) error
 		if len(body) > maxTranslateBody {
 			body = body[:maxTranslateBody]
 		}
+		delivery.resp.Body.Close()
 		var translated []byte
 		if clientProtocol == domain.ProtocolAnthropic {
 			translated = translate.ErrorToAnthropic(body, delivery.resp.StatusCode)
@@ -174,6 +175,7 @@ func (s *Server) translateResponse(delivery *delivery, shape requestShape) error
 	if len(body) > maxTranslateBody {
 		return fmt.Errorf("router: upstream response is larger than %d bytes and cannot be translated", maxTranslateBody)
 	}
+	delivery.resp.Body.Close()
 	var translated []byte
 	if clientProtocol == domain.ProtocolAnthropic {
 		translated, err = translate.OpenAIResponseToAnthropic(body, shape.Model)
@@ -220,6 +222,7 @@ func (s *Server) translateResponses(delivery *delivery, shape requestShape) erro
 		if len(body) > maxTranslateBody {
 			body = body[:maxTranslateBody]
 		}
+		delivery.resp.Body.Close()
 		translated := translate.ErrorToOpenAI(body, delivery.resp.StatusCode)
 		delivery.resp.Body = io.NopCloser(bytes.NewReader(translated))
 		delivery.resp.ContentLength = int64(len(translated))
@@ -253,6 +256,7 @@ func (s *Server) translateResponses(delivery *delivery, shape requestShape) erro
 	if len(body) > maxTranslateBody {
 		return fmt.Errorf("router: upstream response is larger than %d bytes and cannot be translated", maxTranslateBody)
 	}
+	delivery.resp.Body.Close()
 	if path == "/v1/messages" {
 		body, err = translate.AnthropicResponseToOpenAI(body, shape.Model)
 		if err != nil {
