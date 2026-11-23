@@ -83,6 +83,9 @@ type sseUsage struct {
 	Message  struct {
 		Usage usageBlock `json:"usage"`
 	} `json:"message"`
+	Response struct {
+		Usage usageBlock `json:"usage"`
+	} `json:"response"`
 	Choices []struct {
 		Delta struct {
 			Content string `json:"content"`
@@ -117,8 +120,10 @@ func (u *usageReader) observeLine(line string) {
 	}
 	prompt := maxInt64(usage.Usage.PromptTokens, usage.Usage.InputTokens)
 	prompt = maxInt64(prompt, usage.Message.Usage.InputTokens)
+	prompt = maxInt64(prompt, usage.Response.Usage.InputTokens)
 	completion := maxInt64(usage.Usage.CompletionTokens, usage.Usage.OutputTokens)
 	completion = maxInt64(completion, usage.Message.Usage.OutputTokens)
+	completion = maxInt64(completion, usage.Response.Usage.OutputTokens)
 	u.prompt = maxInt64(u.prompt, prompt)
 	u.completion = maxInt64(u.completion, completion)
 	for _, choice := range usage.Choices {

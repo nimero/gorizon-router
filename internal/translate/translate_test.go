@@ -178,6 +178,80 @@ func TestResponseTranslation(t *testing.T) {
 	golden(t, "error_to_openai_400", got)
 }
 
+func TestResponsesRequestToOpenAI(t *testing.T) {
+	cases := map[string]string{
+		"responses_request_string": `{"model":"m","instructions":"be brief","input":"hello","max_output_tokens":100,"temperature":0.2}`,
+		"responses_request_items": `{"model":"m","input":[
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"weather?"}]},
+			{"type":"function_call","call_id":"call_1","name":"get_weather","arguments":"{\"city\":\"Paris\"}"},
+			{"type":"function_call_output","call_id":"call_1","output":"sunny"}
+		],"tools":[{"type":"function","name":"get_weather","description":"city weather","parameters":{"type":"object"}}],
+		"tool_choice":{"type":"function","name":"get_weather"},"reasoning":{"effort":"medium"}}`,
+	}
+	for name, input := range cases {
+		got, err := translate.ResponsesRequestToOpenAI([]byte(input))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		golden(t, name, got)
+	}
+}
+
+func TestResponsesRequestRejectsStatefulAndBuiltinFeatures(t *testing.T) {
+	cases := map[string]string{
+		"previous": `{"model":"m","input":"x","previous_response_id":"resp_1"}`,
+		"store":    `{"model":"m","input":"x","store":true}`,
+		"web":      `{"model":"m","input":"x","tools":[{"type":"web_search"}]}`,
+	}
+	for name, input := range cases {
+		if _, err := translate.ResponsesRequestToOpenAI([]byte(input)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestOpenAIResponseToResponses(t *testing.T) {
+	input := `{"id":"chatcmpl-1","object":"chat.completion","model":"m",
+		"choices":[{"index":0,"message":{"role":"assistant","content":"hello","tool_calls":[
+			{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}
+		]},"finish_reason":"tool_calls"}],
+		"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`
+	got, err := translate.OpenAIResponseToResponses([]byte(input), "public")
+	if err != nil {
+		t.Fatalf("response: %v", err)
+	}
+	golden(t, "openai_response_to_responses", got)
+}
+
+func TestResponsesStreamEvents(t *testing.T) {
+	want, _ := streamOutput(t, openAIStream, func(buffer *bytes.Buffer) translate.StreamTranslator {
+		return translate.NewOpenAIToResponsesStream(buffer, "public")
+	}, len(openAIStream))
+	for _, chunk := range []int{1, 3, 7, 32} {
+		got, _ := streamOutput(t, openAIStream, func(buffer *bytes.Buffer) translate.StreamTranslator {
+			return translate.NewOpenAIToResponsesStream(buffer, "public")
+		}, chunk)
+		if got != want {
+			t.Errorf("chunk %d differs\n got: %s\nwant: %s", chunk, got, want)
+		}
+	}
+	for _, expected := range []string{
+		"event: response.created",
+		"event: response.output_item.added",
+		"event: response.output_text.delta",
+		`"delta":"Hel"`,
+		`"type":"function_call"`,
+		"event: response.function_call_arguments.delta",
+		"event: response.output_item.done",
+		"event: response.completed",
+		`"input_tokens":10`,
+	} {
+		if !strings.Contains(want, expected) {
+			t.Errorf("responses stream missing %q:\n%s", expected, want)
+		}
+	}
+}
+
 func TestOpenAIRequestRejectsUnsupportedFields(t *testing.T) {
 	cases := map[string]string{
 		"logprobs":        `{"model":"m","messages":[{"role":"user","content":"x"}],"logprobs":true}`,

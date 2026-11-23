@@ -189,6 +189,7 @@ export function openProviderDrawer(provider) {
     const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
     const enabled = makeCheckbox(t('providers.enabledLabel'), provider ? provider.Enabled : true)
     const autoSync = makeCheckbox(t('providers.autoSync'), provider ? provider.AutoSyncModels : true)
+    const supportsResponses = makeCheckbox(t('providers.supportsResponses'), provider ? provider.SupportsResponses : (provider ? provider.Type === 'openai' : true))
     form.append(
       formField(t('providers.name'), name),
       formField(t('providers.type'), type),
@@ -202,6 +203,7 @@ export function openProviderDrawer(provider) {
       kill,
       enabled,
       autoSync,
+      supportsResponses,
     )
     body.append(form)
     body.append(el('p', 'note', t('providers.compatHint')))
@@ -216,6 +218,7 @@ export function openProviderDrawer(provider) {
           base.value = preset.base
           auth.value = preset.auth
           protocol.value = preset.type === 'anthropic' ? 'anthropic' : 'openai'
+          supportsResponses.input.checked = preset.type === 'openai'
           if (preset.compatPreset) {
             const selected = compatPresets.find((item) => item.id === preset.compatPreset)
             if (selected) compat.value = JSON.stringify(selected.config, null, 2)
@@ -316,6 +319,7 @@ export function openProviderDrawer(provider) {
         kill_switch: kill.input.checked,
         enabled: enabled.input.checked,
         auto_sync_models: autoSync.input.checked,
+        supports_responses: supportsResponses.input.checked,
       }
       if (!createdID) {
         const result = await api('/admin/providers', { method: 'POST', body: JSON.stringify(payload) })

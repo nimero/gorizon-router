@@ -39,6 +39,9 @@ func upstreamProtocol(provider domain.Provider) domain.APIProtocol {
 // protocol and the provider protocol differ. It runs before model policy and
 // provider compat, which both expect the provider's own shape.
 func (s *Server) translateRequest(body io.ReadSeeker, shape requestShape, provider domain.Provider) (io.ReadSeeker, requestShape, error) {
+	if shape.ClientPath == "/v1/responses" {
+		return s.translateResponsesRequest(body, shape, provider)
+	}
 	clientProtocol := shape.ClientProtocol
 	if clientProtocol == "" {
 		clientProtocol = domain.ProtocolOpenAI
@@ -78,6 +81,36 @@ func (s *Server) translateRequest(body io.ReadSeeker, shape requestShape, provid
 	}
 	if err != nil {
 		return nil, shape, fmt.Errorf("router: translate request: %w", err)
+	}
+	shape.Raw = translated
+	shape.Size = int64(len(translated))
+	shape.UpstreamPath = path
+	return bytes.NewReader(translated), shape, nil
+}
+
+// translateResponsesRequest chooses the native Responses endpoint or rewrites
+// the body to Chat Completions, optionally continuing into Anthropic.
+func (s *Server) translateResponsesRequest(body io.ReadSeeker, shape requestShape, provider domain.Provider) (io.ReadSeeker, requestShape, error) {
+	providerProtocol := upstreamProtocol(provider)
+	shape.UpstreamPath = ""
+	if shape.Raw == nil {
+		return body, shape, nil
+	}
+	if providerProtocol == domain.ProtocolOpenAI && provider.SupportsResponses {
+		shape.UpstreamPath = "/v1/responses"
+		return body, shape, nil
+	}
+	translated, err := translate.ResponsesRequestToOpenAI(shape.Raw)
+	if err != nil {
+		return nil, shape, fmt.Errorf("router: translate responses request: %w", err)
+	}
+	path := "/v1/chat/completions"
+	if providerProtocol == domain.ProtocolAnthropic {
+		translated, err = translate.OpenAIRequestToAnthropic(translated)
+		if err != nil {
+			return nil, shape, fmt.Errorf("router: translate responses request to anthropic: %w", err)
+		}
+		path = "/v1/messages"
 	}
 	shape.Raw = translated
 	shape.Size = int64(len(translated))
@@ -170,6 +203,71 @@ func streamIncludesUsage(raw []byte) bool {
 		return false
 	}
 	return payload.StreamOptions.IncludeUsage
+}
+
+// translateResponses converts a chat or Anthropic upstream response into the
+// Responses wire format. A native Responses upstream passes through.
+func (s *Server) translateResponses(delivery *delivery, shape requestShape) error {
+	path := delivery.upstreamPath
+	if path == "" || path == "/v1/responses" {
+		return nil
+	}
+	if delivery.resp.StatusCode >= http.StatusBadRequest {
+		body, err := io.ReadAll(io.LimitReader(delivery.resp.Body, maxTranslateBody+1))
+		if err != nil {
+			return fmt.Errorf("router: read upstream error: %w", err)
+		}
+		if len(body) > maxTranslateBody {
+			body = body[:maxTranslateBody]
+		}
+		translated := translate.ErrorToOpenAI(body, delivery.resp.StatusCode)
+		delivery.resp.Body = io.NopCloser(bytes.NewReader(translated))
+		delivery.resp.ContentLength = int64(len(translated))
+		delivery.resp.Header.Set("Content-Type", "application/json")
+		delivery.resp.Header.Set("Content-Length", fmt.Sprint(len(translated)))
+		return nil
+	}
+
+	if shape.Stream || strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "text/event-stream") {
+		body := newTranslatingBody(delivery.resp.Body)
+		responses := translate.NewOpenAIToResponsesStream(body, shape.Model)
+		var stream translate.StreamTranslator = responses
+		if path == "/v1/messages" {
+			stream = translate.Chain(responses, func(w io.Writer) translate.StreamTranslator {
+				return translate.NewAnthropicToOpenAIStream(w, shape.Model)
+			})
+		}
+		body.stream = stream
+		delivery.resp.Body = body
+		delivery.usage = body.Usage
+		delivery.resp.ContentLength = -1
+		delivery.resp.Header.Del("Content-Length")
+		delivery.resp.Header.Set("Content-Type", "text/event-stream")
+		return nil
+	}
+
+	body, err := io.ReadAll(io.LimitReader(delivery.resp.Body, maxTranslateBody+1))
+	if err != nil {
+		return fmt.Errorf("router: read upstream response: %w", err)
+	}
+	if len(body) > maxTranslateBody {
+		return fmt.Errorf("router: upstream response is larger than %d bytes and cannot be translated", maxTranslateBody)
+	}
+	if path == "/v1/messages" {
+		body, err = translate.AnthropicResponseToOpenAI(body, shape.Model)
+		if err != nil {
+			return fmt.Errorf("router: translate anthropic response: %w", err)
+		}
+	}
+	translated, err := translate.OpenAIResponseToResponses(body, shape.Model)
+	if err != nil {
+		return fmt.Errorf("router: translate responses response: %w", err)
+	}
+	delivery.resp.Body = io.NopCloser(bytes.NewReader(translated))
+	delivery.resp.ContentLength = int64(len(translated))
+	delivery.resp.Header.Set("Content-Type", "application/json")
+	delivery.resp.Header.Set("Content-Length", fmt.Sprint(len(translated)))
+	return nil
 }
 
 // translatingBody feeds upstream bytes through a translator and serves the

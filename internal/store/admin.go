@@ -15,21 +15,22 @@ import (
 
 // ProviderAdmin is one provider row with its keys and models for the admin UI.
 type ProviderAdmin struct {
-	ID             int64
-	Name           string
-	Type           string
-	BaseURL        string
-	ProxyPoolID    *int64
-	KillSwitch     bool
-	KeyRotation    string
-	AuthScheme     string
-	APIProtocol    string
-	Compat         domain.CompatConfig
-	AutoSyncModels bool
-	Enabled        bool
-	ModelCount     int
-	Keys           []ProviderKeyAdmin
-	Models         []ModelAdmin
+	ID                int64
+	Name              string
+	Type              string
+	BaseURL           string
+	ProxyPoolID       *int64
+	KillSwitch        bool
+	KeyRotation       string
+	AuthScheme        string
+	APIProtocol       string
+	SupportsResponses bool
+	Compat            domain.CompatConfig
+	AutoSyncModels    bool
+	Enabled           bool
+	ModelCount        int
+	Keys              []ProviderKeyAdmin
+	Models            []ModelAdmin
 }
 
 // ProviderKeyAdmin carries the safe display form of a key, never its secret.
@@ -112,7 +113,7 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, proxy_pool_id, kill_switch,
 		       key_rotation_strategy, custom_headers_json, compat_json, api_protocol,
-		       auto_sync_models, is_enabled,
+		       supports_responses, auto_sync_models, is_enabled,
 		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
 		FROM providers
 		ORDER BY name
@@ -135,7 +136,7 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			enabled int
 		)
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &kill,
-			&p.KeyRotation, &headers, &compat, &p.APIProtocol, &auto, &enabled, &p.ModelCount); err != nil {
+			&p.KeyRotation, &headers, &compat, &p.APIProtocol, &p.SupportsResponses, &auto, &enabled, &p.ModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
 		plainHeaders, err := decryptNullable(headers)

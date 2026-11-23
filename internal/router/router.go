@@ -227,6 +227,7 @@ func New(d Deps) http.Handler {
 	}
 	mux.Post("/v1/video/generations", s.withClientKey(s.handleVideoCreate))
 	mux.Get("/v1/video/generations/{taskID}", s.withClientKey(s.handleVideoStatus))
+	mux.Post("/v1/responses", s.withClientKey(s.handleResponses))
 	mux.Handle("/custom/*", s.withClientKey(s.handleCustom))
 	mux.Get("/admin/logs/stream", s.handleLiveLogs)
 	mux.Post("/admin/login", s.handleAdminLogin)

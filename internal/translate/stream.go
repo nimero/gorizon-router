@@ -78,6 +78,43 @@ func (p *sseParser) flush() []sseEvent {
 	return events
 }
 
+// Chain connects two translators: build receives a writer that feeds next, so
+// the first translator's output becomes the second one's input. Usage and
+// Close follow the outer translator.
+func Chain(next StreamTranslator, build func(io.Writer) StreamTranslator) StreamTranslator {
+	first := build(chainWriter{next: next})
+	return &chainedStream{first: first, second: next}
+}
+
+type chainWriter struct {
+	next StreamTranslator
+}
+
+func (w chainWriter) Write(p []byte) (int, error) {
+	if _, err := w.next.Write(p); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+type chainedStream struct {
+	first  StreamTranslator
+	second StreamTranslator
+}
+
+func (c *chainedStream) Write(p []byte) (int, error) { return c.first.Write(p) }
+
+func (c *chainedStream) Close() error {
+	firstErr := c.first.Close()
+	secondErr := c.second.Close()
+	if firstErr != nil {
+		return firstErr
+	}
+	return secondErr
+}
+
+func (c *chainedStream) Usage() (int64, int64) { return c.second.Usage() }
+
 type streamBase struct {
 	mu         sync.Mutex
 	w          io.Writer

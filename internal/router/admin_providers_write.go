@@ -10,17 +10,18 @@ import (
 )
 
 type providerPayload struct {
-	Name           string          `json:"name"`
-	Type           string          `json:"type"`
-	BaseURL        string          `json:"base_url"`
-	ProxyPoolID    *int64          `json:"proxy_pool_id"`
-	KillSwitch     bool            `json:"kill_switch"`
-	KeyRotation    string          `json:"key_rotation"`
-	AutoSyncModels bool            `json:"auto_sync_models"`
-	Enabled        bool            `json:"enabled"`
-	AuthScheme     string          `json:"auth_scheme"`
-	APIProtocol    string          `json:"api_protocol"`
-	Compat         json.RawMessage `json:"compat"`
+	Name              string          `json:"name"`
+	Type              string          `json:"type"`
+	BaseURL           string          `json:"base_url"`
+	ProxyPoolID       *int64          `json:"proxy_pool_id"`
+	KillSwitch        bool            `json:"kill_switch"`
+	KeyRotation       string          `json:"key_rotation"`
+	AutoSyncModels    bool            `json:"auto_sync_models"`
+	Enabled           bool            `json:"enabled"`
+	AuthScheme        string          `json:"auth_scheme"`
+	APIProtocol       string          `json:"api_protocol"`
+	SupportsResponses *bool           `json:"supports_responses"`
+	Compat            json.RawMessage `json:"compat"`
 }
 
 func (p providerPayload) input() (store.ProviderInput, error) {
@@ -53,17 +54,18 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		protocol = parsed
 	}
 	return store.ProviderInput{
-		Name:           p.Name,
-		Type:           p.Type,
-		BaseURL:        p.BaseURL,
-		ProxyPoolID:    p.ProxyPoolID,
-		KillSwitch:     p.KillSwitch,
-		KeyRotation:    rotation,
-		AutoSyncModels: p.AutoSyncModels,
-		Enabled:        p.Enabled,
-		AuthScheme:     scheme,
-		APIProtocol:    protocol,
-		Compat:         compat,
+		Name:              p.Name,
+		Type:              p.Type,
+		BaseURL:           p.BaseURL,
+		ProxyPoolID:       p.ProxyPoolID,
+		KillSwitch:        p.KillSwitch,
+		KeyRotation:       rotation,
+		AutoSyncModels:    p.AutoSyncModels,
+		Enabled:           p.Enabled,
+		AuthScheme:        scheme,
+		APIProtocol:       protocol,
+		SupportsResponses: p.SupportsResponses,
+		Compat:            compat,
 	}, nil
 }
 

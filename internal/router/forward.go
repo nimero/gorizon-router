@@ -32,6 +32,7 @@ type delivery struct {
 	ttft             time.Duration
 	subProvider      string
 	upstreamProtocol domain.APIProtocol
+	upstreamPath     string
 	usage            func() (int64, int64)
 }
 
@@ -180,6 +181,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			ttft:             time.Since(start),
 			subProvider:      subProviderFromHeader(resp.Header),
 			upstreamProtocol: upstreamProtocol(provider),
+			upstreamPath:     upstreamPath(r.URL.Path, shape),
 		}, nil
 	}
 }

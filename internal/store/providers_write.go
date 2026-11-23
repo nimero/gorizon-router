@@ -21,17 +21,18 @@ var ErrPoolInUseByKillSwitch = errors.New("proxy pool is assigned to a kill-swit
 
 // ProviderInput is a full provider row from the admin drawer.
 type ProviderInput struct {
-	Name           string
-	Type           string
-	BaseURL        string
-	ProxyPoolID    *int64
-	KillSwitch     bool
-	KeyRotation    domain.RotationStrategy
-	AutoSyncModels bool
-	Enabled        bool
-	AuthScheme     domain.AuthScheme
-	APIProtocol    domain.APIProtocol
-	Compat         domain.CompatConfig
+	Name              string
+	Type              string
+	BaseURL           string
+	ProxyPoolID       *int64
+	KillSwitch        bool
+	KeyRotation       domain.RotationStrategy
+	AutoSyncModels    bool
+	Enabled           bool
+	AuthScheme        domain.AuthScheme
+	APIProtocol       domain.APIProtocol
+	SupportsResponses *bool
+	Compat            domain.CompatConfig
 }
 
 // ProviderPatch carries the inline toggles in the provider card.
@@ -55,6 +56,10 @@ func validateProviderInput(in *ProviderInput) error {
 	}
 	if !in.APIProtocol.Valid() {
 		return fmt.Errorf("provider api protocol %q is not supported", in.APIProtocol)
+	}
+	if in.SupportsResponses == nil {
+		enabled := in.Type == "openai"
+		in.SupportsResponses = &enabled
 	}
 	parsed, err := url.Parse(strings.TrimSpace(in.BaseURL))
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
@@ -138,11 +143,11 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO providers (
 			name, type, base_url, proxy_pool_id, kill_switch, key_rotation_strategy,
-			auto_sync_models, custom_headers_json, compat_json, api_protocol, is_enabled
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_sync_models, custom_headers_json, compat_json, api_protocol, supports_responses, is_enabled
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
 		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
-		string(in.APIProtocol), boolInt(in.Enabled))
+		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider: %w", err)
 	}
@@ -168,11 +173,11 @@ func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInpu
 		UPDATE providers SET
 			name = ?, type = ?, base_url = ?, proxy_pool_id = ?, kill_switch = ?,
 			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?,
-			compat_json = ?, api_protocol = ?, is_enabled = ?
+			compat_json = ?, api_protocol = ?, supports_responses = ?, is_enabled = ?
 		WHERE id = ?
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
 		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
-		string(in.APIProtocol), boolInt(in.Enabled), id)
+		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)
 	}
