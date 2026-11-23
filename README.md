@@ -146,6 +146,44 @@ node scripts/visual-check.mjs
 
 Нужны Node 22+ и Chrome/Chromium (`CHROME_PATH`, если браузер не найден автоматически). Скрипт собирает роутер, поднимает временную SQLite-базу, заполняет её демо-данными и сохраняет скриншоты и `report.json` в `visual-report/`. Проверки не сравнивают пиксели с эталоном: они падают на горизонтальном переполнении, низком контрасте, невидимом футере и контролах без доступного имени.
 
+## Установка
+
+Готовые бинарники лежат в [GitHub Releases](https://github.com/nimero/gorizon-router/releases): Linux и macOS — `tar.gz`, Windows — `zip`, платформы `amd64` и `arm64`.
+
+```sh
+VERSION=0.1.0
+curl -LO "https://github.com/nimero/gorizon-router/releases/download/v$VERSION/gorizon-router_${VERSION}_linux_amd64.tar.gz"
+curl -LO "https://github.com/nimero/gorizon-router/releases/download/v$VERSION/checksums.txt"
+sha256sum -c checksums.txt --ignore-missing
+```
+
+Подпись `checksums.txt` проверяется через cosign keyless:
+
+```sh
+cosign verify-blob \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/nimero/gorizon-router/.github/workflows/release.yml@refs/tags/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+```
+
+Запуск:
+
+```sh
+export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+./gorizon serve
+```
+
+`GORIZON_MASTER_KEY` обязателен и не восстанавливается: без него зашифрованные ключи провайдеров и прокси не прочитать. Сохраните его в менеджере секретов.
+
+При первом запуске без `GORIZON_ADMIN_PASSWORD` сервер печатает в лог ссылку `http://<host>:<port>/admin/setup?token=...`. Откройте её и задайте пароль администратора в браузере; ссылка одноразовая и живёт 30 минут.
+
+На macOS неподписанный бинарник может быть заблокирован Gatekeeper:
+
+```sh
+xattr -d com.apple.quarantine ./gorizon
+```
+
 ## Запуск
 
 ```sh
