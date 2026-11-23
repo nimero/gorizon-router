@@ -4,6 +4,8 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+
+	"gorizon-router/internal/store"
 )
 
 func TestPriceSourceMigrationMarksExistingModelsManual(t *testing.T) {
@@ -58,5 +60,15 @@ func TestPriceSourceMigrationMarksExistingModelsManual(t *testing.T) {
 	}
 	if source != "manual" {
 		t.Errorf("price source = %q, want manual for a row created before migration 0016", source)
+	}
+	if _, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{{ModelID: "old-model", InputPrice: 5, OutputPrice: 7}}); err != nil {
+		t.Fatalf("sync after migration: %v", err)
+	}
+	var input float64
+	if err := conn.QueryRowContext(ctx, `SELECT input_price FROM models WHERE model_id = 'old-model'`).Scan(&input); err != nil {
+		t.Fatalf("read price after sync: %v", err)
+	}
+	if input != 0 {
+		t.Errorf("input price = %v after sync, want the manual row untouched", input)
 	}
 }
