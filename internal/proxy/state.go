@@ -142,14 +142,18 @@ func (s *State) Replace(configs []Config) {
 	for _, c := range configs {
 		u, err := url.Parse(c.URL)
 		if err != nil || u.Host == "" {
-			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "error", err)
+			errorType := "missing_host"
+			if err != nil {
+				errorType = fmt.Sprintf("%T", err)
+			}
+			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "error_type", errorType)
 			continue
 		}
 		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol, healthCheckURL: c.HealthCheckURL}
 		if c.Protocol == ProtocolSOCKS5 {
 			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), netguard.Dialer())
 			if err != nil {
-				slog.Warn("proxy: skipping socks5 config", "id", c.ID, "error", err)
+				slog.Warn("proxy: skipping socks5 config", "id", c.ID, "error_type", fmt.Sprintf("%T", err))
 				continue
 			}
 			e.dialer = dialer

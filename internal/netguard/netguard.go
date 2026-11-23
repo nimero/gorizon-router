@@ -32,6 +32,9 @@ func Control(network, address string, _ syscall.RawConn) error {
 	if ip == nil {
 		return nil
 	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
 	if ip.IsLinkLocalUnicast() || ip.Equal(metadataIPv6) {
 		return fmt.Errorf("%w: %s", ErrMetadataAddress, ip)
 	}

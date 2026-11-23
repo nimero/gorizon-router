@@ -121,6 +121,7 @@ gorizon-router/
 - Автосинхронизация моделей по расписанию пока не включена: синхронизация запускается кнопкой `[ СИНХР. С API ]` в карточке провайдера.
 - Conditional-роутинг оценивает контекст как `bytes/4`, пока нет токенизатора.
 - Custom passthrough не делает retry: тело запроса не буферизуется и передаётся один раз.
+- Глобальный лимит 30 неудачных попыток входа в минуту позволяет заблокировать вход на минуту любому клиенту; это осознанный выбор ради защиты от распределённого перебора.
 ## Сборка и тесты
 
 ```sh
@@ -161,7 +162,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
 | `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; включайте за HTTPS-терминатором |
-| `GORIZON_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | прокси, которым доверяем `X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-Host` |
+| `GORIZON_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | прокси, которым доверяем `X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP` |
 | `GORIZON_TRUSTED_ORIGINS` | пусто | дополнительные Origin для admin-мутаций и live-логов; same-host разрешён всегда |
 | `GORIZON_CORS_ALLOWED_ORIGINS` | `*` | Origin для браузерных вызовов `/v1/*` и `/custom/*`; запросы без `Origin` не блокируются |
 | `GORIZON_PPROF_ADDR` | пусто | loopback-адрес для Go-профилей (`127.0.0.1:6061`); внешний адрес отклоняется |

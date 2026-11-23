@@ -76,25 +76,29 @@ func (r *Resolver) ClientIP(remoteAddr string, header http.Header) net.IP {
 	}
 
 	// Chain entries are appended left to right: walk back past trusted hops
-	// and stop at the first address a proxy did not write.
+	// and stop at the first address a proxy did not write. An unparsable hop
+	// ends the walk: a value inserted before it cannot be trusted.
 	var chain []string
 	for _, value := range header.Values("X-Forwarded-For") {
 		chain = append(chain, strings.Split(value, ",")...)
 	}
+	if len(chain) == 0 {
+		if ip := net.ParseIP(strings.TrimSpace(header.Get("CF-Connecting-IP"))); ip != nil {
+			return ip
+		}
+		if ip := net.ParseIP(strings.TrimSpace(header.Get("X-Real-IP"))); ip != nil {
+			return ip
+		}
+		return remote
+	}
 	for i := len(chain) - 1; i >= 0; i-- {
 		ip := net.ParseIP(strings.TrimSpace(chain[i]))
 		if ip == nil {
-			continue
+			return remote
 		}
 		if !r.Trusted(ip) {
 			return ip
 		}
-	}
-	if ip := net.ParseIP(strings.TrimSpace(header.Get("CF-Connecting-IP"))); ip != nil {
-		return ip
-	}
-	if ip := net.ParseIP(strings.TrimSpace(header.Get("X-Real-IP"))); ip != nil {
-		return ip
 	}
 	return remote
 }

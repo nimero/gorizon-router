@@ -126,15 +126,6 @@ func (a *Auth) Verify(token string) bool {
 	return claims.Subject == "admin" && claims.Version == a.version.Load()
 }
 
-// Allow reports whether the IP may try to log in right now.
-func (a *Auth) Allow(ip string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	now := a.now()
-	a.pruneLocked(now)
-	return a.allowsLocked(ip, now)
-}
-
 // Reserve atomically checks the limits and books one attempt before the
 // password hash runs, so a parallel burst cannot slip past the window.
 func (a *Auth) Reserve(ip string) bool {
@@ -147,28 +138,13 @@ func (a *Auth) Reserve(ip string) bool {
 	}
 	state := a.failures[ip]
 	if state == nil || now.After(state.until) {
-		state = &attempts{until: now.Add(bruteWindow)}
-		a.failures[ip] = state
-	}
-	state.count++
-	a.global = append(a.global, now)
-	return true
-}
-
-// RecordFailure counts a failed attempt inside the current window.
-func (a *Auth) RecordFailure(ip string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	now := a.now()
-	a.pruneLocked(now)
-	state := a.failures[ip]
-	if state == nil || now.After(state.until) {
 		a.evictLocked()
 		state = &attempts{until: now.Add(bruteWindow)}
 		a.failures[ip] = state
 	}
 	state.count++
 	a.global = append(a.global, now)
+	return true
 }
 
 // RecordSuccess clears the failure window for the IP and releases the global

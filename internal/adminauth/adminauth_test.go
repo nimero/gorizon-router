@@ -106,20 +106,19 @@ func TestBruteForceWindow(t *testing.T) {
 	auth := newAuth(t, clock)
 
 	for i := 0; i < 5; i++ {
-		if !auth.Allow("1.2.3.4") {
+		if !auth.Reserve("1.2.3.4") {
 			t.Fatalf("attempt %d blocked early", i)
 		}
-		auth.RecordFailure("1.2.3.4")
 	}
-	if auth.Allow("1.2.3.4") {
+	if auth.Reserve("1.2.3.4") {
 		t.Fatal("sixth attempt allowed")
 	}
-	if !auth.Allow("5.6.7.8") {
+	if !auth.Reserve("5.6.7.8") {
 		t.Fatal("another IP was blocked")
 	}
 
 	now = now.Add(6 * time.Minute)
-	if !auth.Allow("1.2.3.4") {
+	if !auth.Reserve("1.2.3.4") {
 		t.Fatal("IP still blocked after the window")
 	}
 }
@@ -127,14 +126,15 @@ func TestBruteForceWindow(t *testing.T) {
 func TestSuccessClearsFailures(t *testing.T) {
 	auth := newAuth(t, nil)
 	for i := 0; i < 4; i++ {
-		auth.RecordFailure("ip")
+		if !auth.Reserve("ip") {
+			t.Fatalf("attempt %d blocked before the success", i)
+		}
 	}
 	auth.RecordSuccess("ip")
 	for i := 0; i < 4; i++ {
-		if !auth.Allow("ip") {
+		if !auth.Reserve("ip") {
 			t.Fatalf("attempt %d blocked after a successful login", i)
 		}
-		auth.RecordFailure("ip")
 	}
 }
 

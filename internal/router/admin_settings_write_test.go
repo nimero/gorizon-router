@@ -86,12 +86,12 @@ func TestAdminPasswordChangeRequiresCurrentPassword(t *testing.T) {
 	cookie := loginCookie(t, srv)
 
 	status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"new_password":"another-strong-pass"}`, cookie)
-	if status != http.StatusUnauthorized {
-		t.Fatalf("missing current password = %d %s, want 401", status, body)
+	if status != http.StatusForbidden {
+		t.Fatalf("missing current password = %d %s, want 403", status, body)
 	}
 	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password", `{"current_password":"wrong","new_password":"another-strong-pass"}`, cookie)
-	if status != http.StatusUnauthorized {
-		t.Fatalf("wrong current password = %d %s, want 401", status, body)
+	if status != http.StatusForbidden || !strings.Contains(body, "invalid_password") {
+		t.Fatalf("wrong current password = %d %s, want 403 invalid_password", status, body)
 	}
 	longPassword := strings.Repeat("a", 73)
 	status, body = adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/password",

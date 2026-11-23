@@ -87,6 +87,9 @@ export function openPasswordDrawer() {
     const current = makeInput('password', '')
     const password = makeInput('password', '')
     const confirm = makeInput('password', '')
+    current.autocomplete = 'current-password'
+    password.autocomplete = 'new-password'
+    confirm.autocomplete = 'new-password'
     form.append(
       formField(t('settings.currentPassword'), current, true),
       formField(t('settings.newPassword'), password, true),
@@ -94,7 +97,8 @@ export function openPasswordDrawer() {
     )
     body.append(form, actions)
     save.addEventListener('click', async () => {
-      if (password.value.length < 8) {
+      const bytes = new TextEncoder().encode(password.value).length
+      if (bytes < 8 || bytes > 72) {
         showDrawerError(t('settings.passwordWeak'))
         return
       }

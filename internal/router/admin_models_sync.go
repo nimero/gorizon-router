@@ -85,11 +85,7 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 		req.Header.Set("anthropic-version", "2023-06-01")
 	}
 
-	client := s.client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("model sync: %w", err)
 	}

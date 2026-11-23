@@ -1,9 +1,12 @@
 package proxy_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +23,28 @@ func TestParseProtocol(t *testing.T) {
 		if _, err := proxy.ParseProtocol(s); err == nil {
 			t.Errorf("ParseProtocol(%q) succeeded, want error", s)
 		}
+	}
+}
+
+func TestReplaceDoesNotLogProxyCredentials(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	proxy.NewState([]proxy.Config{{
+		ID:       7,
+		PoolID:   1,
+		URL:      "http://user:top-secret@exa mple.com",
+		Protocol: proxy.ProtocolHTTP,
+	}})
+
+	output := logged.String()
+	if strings.Contains(output, "top-secret") || strings.Contains(output, "user:") {
+		t.Fatalf("log leaked proxy credentials: %s", output)
+	}
+	if !strings.Contains(output, "id=7") {
+		t.Fatalf("log does not identify the skipped proxy: %s", output)
 	}
 }
 

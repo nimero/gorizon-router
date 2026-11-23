@@ -2,14 +2,42 @@ package netguard_test
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"gorizon-router/internal/netguard"
 )
 
+func TestSameOriginRedirectRejectsAnotherOrigin(t *testing.T) {
+	origin, err := http.NewRequest(http.MethodGet, "https://api.example/v1/chat", nil)
+	if err != nil {
+		t.Fatalf("origin request: %v", err)
+	}
+	via := []*http.Request{origin}
+
+	same, err := http.NewRequest(http.MethodGet, "https://api.example/v1/other", nil)
+	if err != nil {
+		t.Fatalf("same-origin request: %v", err)
+	}
+	if err := netguard.SameOriginRedirect(same, via); err != nil {
+		t.Errorf("same-origin redirect rejected: %v", err)
+	}
+
+	for _, target := range []string{"https://evil.example/v1/chat", "http://api.example/v1/chat"} {
+		other, err := http.NewRequest(http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatalf("redirect request %q: %v", target, err)
+		}
+		if err := netguard.SameOriginRedirect(other, via); err == nil {
+			t.Errorf("redirect to %q was allowed", target)
+		}
+	}
+}
+
 func TestControlBlocksMetadataAndKeepsLocalTraffic(t *testing.T) {
 	blocked := []string{
 		"169.254.169.254:80",
+		"[::ffff:169.254.169.254]:80",
 		"[fe80::1]:80",
 		"[fd00:ec2::254]:80",
 	}

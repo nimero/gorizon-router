@@ -68,6 +68,34 @@ func TestAllTrustedHopsFallBackToThePeer(t *testing.T) {
 	}
 }
 
+func TestUnparsableHopStopsTheWalkAtThePeer(t *testing.T) {
+	resolver, err := clientip.New("127.0.0.1/32")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ip := resolver.ClientIP("127.0.0.1:54321", header(map[string]string{
+		"X-Forwarded-For": "6.6.6.6, unknown",
+	}))
+	if ip.String() != "127.0.0.1" {
+		t.Errorf("ip = %v, want the socket peer after the invalid hop", ip)
+	}
+}
+
+func TestSingleAddressHeadersYieldToXFF(t *testing.T) {
+	resolver, err := clientip.New("127.0.0.1/32,10.0.0.0/8")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ip := resolver.ClientIP("127.0.0.1:54321", header(map[string]string{
+		"X-Forwarded-For":  "10.0.0.5",
+		"CF-Connecting-IP": "198.51.100.9",
+		"X-Real-IP":        "198.51.100.10",
+	}))
+	if ip.String() != "127.0.0.1" {
+		t.Errorf("ip = %v, want the trusted peer when XFF is present", ip)
+	}
+}
+
 func TestCloudflareHeaderIsUsedWithoutXFF(t *testing.T) {
 	resolver, err := clientip.New("127.0.0.1/32")
 	if err != nil {

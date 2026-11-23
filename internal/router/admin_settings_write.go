@@ -125,7 +125,7 @@ func (s *Server) handleAdminPasswordChange(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if !s.adminAuth.CheckPassword(payload.CurrentPassword) {
-		writeError(w, http.StatusUnauthorized, "invalid_password", "the current password is incorrect")
+		writeError(w, http.StatusForbidden, "invalid_password", "the current password is incorrect")
 		return
 	}
 	s.adminAuth.RecordSuccess(ip)
