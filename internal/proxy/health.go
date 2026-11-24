@@ -3,10 +3,11 @@ package proxy
 import (
 	"context"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"time"
+
+	"gorizon-router/internal/netguard"
 )
 
 // DefaultHealthInterval is the proxy ping cadence.
@@ -59,7 +60,15 @@ func (h *HealthChecker) checkMatching(ctx context.Context, match func(*entry) bo
 func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {
 	start := time.Now()
 	if e.healthCheckURL != "" {
-		client := &http.Client{Transport: e.transport(), Timeout: h.timeout}
+		client := &http.Client{
+			Transport: e.transport(),
+			Timeout:   h.timeout,
+			// A 3xx proves the tunnel works. Following it would let the probe
+			// reach a host that was never configured as the health target.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.healthCheckURL, nil)
 		if err != nil {
 			e.alive.Store(false)
@@ -87,7 +96,9 @@ func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {
 		return
 	}
 
-	conn, err := (&net.Dialer{Timeout: h.timeout}).DialContext(ctx, "tcp", e.url.Host)
+	dialer := netguard.Dialer()
+	dialer.Timeout = h.timeout
+	conn, err := dialer.DialContext(ctx, "tcp", e.url.Host)
 	if err != nil {
 		e.alive.Store(false)
 		e.checkedAt.Store(time.Now().Unix())

@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,6 +135,34 @@ func TestHealthCheckerUsesHTTPProbeThroughProxy(t *testing.T) {
 	checker.Check(t.Context())
 	if alive, _ := state.ProxyAlive(1); !alive {
 		t.Fatal("proxy marked dead after a 302 probe")
+	}
+}
+
+func TestHealthCheckerDoesNotFollowRedirects(t *testing.T) {
+	var canaryHits atomic.Int64
+	canary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		canaryHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(canary.Close)
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, canary.URL, http.StatusFound)
+	}))
+	t.Cleanup(origin.Close)
+	forward := startForwardProxy(t, "health")
+
+	state := proxy.NewState([]proxy.Config{{
+		ID: 1, PoolID: 1, URL: forward, Protocol: proxy.ProtocolHTTP,
+		Strategy: "round_robin", HealthCheckURL: origin.URL,
+	}})
+	proxy.NewHealthChecker(state, time.Second).Check(t.Context())
+
+	if alive, _ := state.ProxyAlive(1); !alive {
+		t.Fatal("proxy marked dead after a 302 probe")
+	}
+	if hits := canaryHits.Load(); hits != 0 {
+		t.Errorf("health check followed the redirect %d times, want 0", hits)
 	}
 }
 
