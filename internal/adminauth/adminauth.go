@@ -53,7 +53,11 @@ type Auth struct {
 	hashMu   sync.RWMutex
 	mu       sync.Mutex
 	failures map[string]*attempts
-	global   []time.Time
+	// globalCount is a fixed-window counter, so a success never has to find
+	// and remove a timestamp that another request booked.
+	globalCount int
+	globalReset time.Time
+	lastPrune   time.Time
 
 	setupMu    sync.Mutex
 	setupToken string
@@ -201,7 +205,7 @@ func (a *Auth) Reserve(ip string) bool {
 		a.failures[ip] = state
 	}
 	state.count++
-	a.global = append(a.global, now)
+	a.globalCount++
 	return true
 }
 
@@ -211,13 +215,17 @@ func (a *Auth) RecordSuccess(ip string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.failures, ip)
-	if n := len(a.global); n > 0 {
-		a.global = a.global[:n-1]
+	if a.globalCount > 0 && a.now().Before(a.globalReset) {
+		a.globalCount--
 	}
 }
 
 func (a *Auth) allowsLocked(ip string, now time.Time) bool {
-	if len(a.global) >= globalLimit {
+	if !now.Before(a.globalReset) {
+		a.globalCount = 0
+		a.globalReset = now.Add(globalWindow)
+	}
+	if a.globalCount >= globalLimit {
 		return false
 	}
 	state := a.failures[ip]
@@ -227,22 +235,19 @@ func (a *Auth) allowsLocked(ip string, now time.Time) bool {
 	return state.count < bruteLimit
 }
 
-// pruneLocked drops expired per-IP windows and global attempts outside the
-// minute window, keeping both bounded under a distributed attack.
+// pruneLocked drops expired per-IP windows. It runs at most once a second:
+// expired entries never grant access, so the scan is memory hygiene, not a
+// correctness requirement.
 func (a *Auth) pruneLocked(now time.Time) {
+	if now.Sub(a.lastPrune) < time.Second {
+		return
+	}
+	a.lastPrune = now
 	for ip, state := range a.failures {
 		if now.After(state.until) {
 			delete(a.failures, ip)
 		}
 	}
-	cutoff := now.Add(-globalWindow)
-	kept := a.global[:0]
-	for _, at := range a.global {
-		if at.After(cutoff) {
-			kept = append(kept, at)
-		}
-	}
-	a.global = kept
 }
 
 // evictLocked keeps the failure map bounded when every entry is still live.
