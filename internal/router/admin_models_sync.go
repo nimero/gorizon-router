@@ -51,7 +51,8 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	for _, model := range models {
 		ids = append(ids, model.ModelID)
 	}
-	added, err := store.UpsertSyncedModels(r.Context(), s.writeDB(), providerID, models)
+	full := r.URL.Query().Get("full") == "1" || r.URL.Query().Get("full") == "true"
+	result, err := store.SyncModels(r.Context(), s.writeDB(), providerID, models, full)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "model_sync_failed", "could not save synced models")
 		return
@@ -59,7 +60,10 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	if !s.reloadAfterWrite(w, r) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"added": added, "total": len(models), "models": ids})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"added": result.Added, "updated": result.Updated,
+		"total": len(models), "full": full, "models": ids,
+	})
 }
 
 func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provider, key domain.ProviderKey) ([]store.SyncedModel, error) {

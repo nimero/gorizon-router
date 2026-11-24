@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showDrawerError, keyStatus, cellNode, showNotice } from '../ui.js'
+import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showDrawerError, keyStatus, cellNode, showNotice, twoStepButton } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -440,6 +440,19 @@ export function renderModels(provider) {
       })
       loadProviders()
     }),
+    twoStepButton('providers.fullSync', 'providers.fullSyncConfirm', async () => {
+      const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
+      if (!result.ok) {
+        showApiNotice('providers', result)
+        return
+      }
+      showNotice('providers', 'providers.fullSyncDone', false, {
+        added: result.data.added,
+        updated: result.data.updated,
+        total: result.data.total,
+      })
+      loadProviders()
+    }, 'danger'),
   )
   head.append(actions)
   details.append(head)

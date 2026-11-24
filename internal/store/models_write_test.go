@@ -157,6 +157,72 @@ func TestSyncKeepsManualPricesAndModalities(t *testing.T) {
 	}
 }
 
+func TestFullSyncUpdatesExistingManualMetadata(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+
+	oldID, err := store.CreateModel(ctx, conn, 1, store.ModelInput{
+		ModelID: "old-model", Alias: "keep-alias", Modality: domain.ModalityChat,
+		Modalities: []domain.Modality{domain.ModalityChat}, Currency: "USD", Enabled: false,
+	})
+	if err != nil {
+		t.Fatalf("CreateModel: %v", err)
+	}
+	manualID, err := store.CreateModel(ctx, conn, 1, store.ModelInput{
+		ModelID: "manual-modalities", Modality: domain.ModalityEmbedding,
+		Modalities: []domain.Modality{domain.ModalityEmbedding},
+		InputPrice: 5, OutputPrice: 5, ContextLength: 1000, Currency: "USD", Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateModel manual: %v", err)
+	}
+
+	result, err := store.SyncModels(ctx, conn, 1, []store.SyncedModel{
+		{ModelID: "old-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
+			InputPrice: 1.5, OutputPrice: 6, Currency: "eur", ContextLength: 200000},
+		{ModelID: "manual-modalities", Modalities: []domain.Modality{domain.ModalityChat},
+			InputPrice: 2, OutputPrice: 3, Currency: "USD", ContextLength: 32000},
+	}, true)
+	if err != nil {
+		t.Fatalf("SyncModels full: %v", err)
+	}
+	if result.Added != 0 || result.Updated != 2 {
+		t.Errorf("result = %+v, want 0 added and 2 updated", result)
+	}
+
+	var alias, currency, source, modalities string
+	var input, output float64
+	var context sql.NullInt64
+	var enabled int
+	if err := conn.QueryRow(`
+		SELECT alias, currency, price_source, modalities_json, input_price, output_price, context_length, is_enabled
+		FROM models WHERE id = ?
+	`, oldID).Scan(&alias, &currency, &source, &modalities, &input, &output, &context, &enabled); err != nil {
+		t.Fatalf("read old model: %v", err)
+	}
+	if alias != "keep-alias" || enabled != 0 {
+		t.Errorf("full sync changed alias or enabled: %s %d", alias, enabled)
+	}
+	if source != "sync" || modalities != `["chat","image"]` || input != 1.5 || output != 6 || currency != "EUR" ||
+		!context.Valid || context.Int64 != 200000 {
+		t.Errorf("old model = source=%s modalities=%s price=%v/%v %s context=%v",
+			source, modalities, input, output, currency, context)
+	}
+
+	if err := conn.QueryRow(`
+		SELECT price_source, modalities_json, input_price, output_price, context_length
+		FROM models WHERE id = ?
+	`, manualID).Scan(&source, &modalities, &input, &output, &context); err != nil {
+		t.Fatalf("read manual model: %v", err)
+	}
+	if source != "sync" || modalities != `["embedding"]` || input != 2 || output != 3 ||
+		!context.Valid || context.Int64 != 32000 {
+		t.Errorf("manual modalities were overwritten: source=%s modalities=%s price=%v/%v context=%v",
+			source, modalities, input, output, context)
+	}
+}
+
 func TestCreateModelRejectsInvalidModality(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'x', 'custom', 'https://x')`)

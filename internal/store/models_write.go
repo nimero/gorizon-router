@@ -171,11 +171,26 @@ type SyncedModel struct {
 	ContextLength int
 }
 
-// UpsertSyncedModels adds upstream models that are not configured yet.
+// SyncResult reports the outcome of one model synchronization.
+type SyncResult struct {
+	Added   int
+	Updated int
+}
+
+// UpsertSyncedModels adds upstream models that are not configured yet and
+// refreshes empty metadata on rows previously synced from upstream.
 func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel) (int, error) {
+	result, err := SyncModels(ctx, conn, providerID, models, false)
+	return result.Added, err
+}
+
+// SyncModels applies one synchronization pass. Full mode explicitly overwrites
+// prices, currency, context length and modalities on existing rows, including
+// rows marked manual. Missing upstream values never erase a stored value.
+func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel, full bool) (SyncResult, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("store: sync models: %w", err)
+		return SyncResult{}, fmt.Errorf("store: sync models: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -185,7 +200,7 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		ON CONFLICT(provider_id, model_id) DO NOTHING
 	`)
 	if err != nil {
-		return 0, fmt.Errorf("store: prepare model sync: %w", err)
+		return SyncResult{}, fmt.Errorf("store: prepare model sync: %w", err)
 	}
 	defer stmt.Close()
 
@@ -197,7 +212,7 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		  AND (modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]')
 	`)
 	if err != nil {
-		return 0, fmt.Errorf("store: prepare modality refresh: %w", err)
+		return SyncResult{}, fmt.Errorf("store: prepare modality refresh: %w", err)
 	}
 	defer modalityRefresh.Close()
 
@@ -211,11 +226,29 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		  AND price_source = 'sync'
 	`)
 	if err != nil {
-		return 0, fmt.Errorf("store: prepare price refresh: %w", err)
+		return SyncResult{}, fmt.Errorf("store: prepare price refresh: %w", err)
 	}
 	defer priceRefresh.Close()
 
-	added := 0
+	fullRefresh, err := tx.PrepareContext(ctx, `
+		UPDATE models
+		SET input_price = CASE WHEN ? > 0 THEN ? ELSE input_price END,
+		    output_price = CASE WHEN ? > 0 THEN ? ELSE output_price END,
+		    currency = CASE WHEN ? > 0 OR ? > 0 THEN ? ELSE currency END,
+		    context_length = CASE WHEN ? > 0 THEN ? ELSE context_length END,
+		    modality = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
+		                    THEN ? ELSE modality END,
+		    modalities_json = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
+		                           THEN ? ELSE modalities_json END,
+		    price_source = CASE WHEN ? > 0 OR ? > 0 THEN 'sync' ELSE price_source END
+		WHERE provider_id = ? AND model_id = ?
+	`)
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("store: prepare full refresh: %w", err)
+	}
+	defer fullRefresh.Close()
+
+	result := SyncResult{}
 	for _, model := range models {
 		modelID := strings.TrimSpace(model.ModelID)
 		if modelID == "" {
@@ -223,14 +256,14 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		}
 		normalized, err := domain.NormalizeModalities(model.Modalities)
 		if err != nil {
-			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
+			return SyncResult{}, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}
 		if len(normalized) == 0 {
 			normalized = []domain.Modality{domain.ModalityChat}
 		}
 		encoded, err := domain.EncodeModalities(normalized)
 		if err != nil {
-			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
+			return SyncResult{}, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}
 		inputPrice := model.InputPrice
 		if inputPrice < 0 {
@@ -252,30 +285,52 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 		if contextLength > 0 {
 			contextValue = contextLength
 		}
-		result, err := stmt.ExecContext(ctx, providerID, modelID, string(normalized[0]), encoded,
+		insert, err := stmt.ExecContext(ctx, providerID, modelID, string(normalized[0]), encoded,
 			inputPrice, outputPrice, currency, contextValue)
 		if err != nil {
-			return 0, fmt.Errorf("store: sync model %q: %w", modelID, err)
+			return SyncResult{}, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}
-		if affected, _ := result.RowsAffected(); affected > 0 {
-			added++
+		if affected, _ := insert.RowsAffected(); affected > 0 {
+			result.Added++
+			continue
 		}
-		if _, err := modalityRefresh.ExecContext(ctx, string(normalized[0]), encoded, providerID, modelID); err != nil {
-			return 0, fmt.Errorf("store: refresh modalities for %q: %w", modelID, err)
+		if full {
+			updated, err := fullRefresh.ExecContext(ctx,
+				inputPrice, inputPrice, outputPrice, outputPrice,
+				inputPrice, outputPrice, currency, contextLength, contextLength,
+				string(normalized[0]), encoded, inputPrice, outputPrice,
+				providerID, modelID)
+			if err != nil {
+				return SyncResult{}, fmt.Errorf("store: full sync %q: %w", modelID, err)
+			}
+			if affected, _ := updated.RowsAffected(); affected > 0 {
+				result.Updated++
+			}
+			continue
+		}
+		modalitiesUpdated, err := modalityRefresh.ExecContext(ctx, string(normalized[0]), encoded, providerID, modelID)
+		if err != nil {
+			return SyncResult{}, fmt.Errorf("store: refresh modalities for %q: %w", modelID, err)
 		}
 		hasPrice := 0
 		if inputPrice > 0 || outputPrice > 0 {
 			hasPrice = 1
 		}
-		if _, err := priceRefresh.ExecContext(ctx,
+		pricesUpdated, err := priceRefresh.ExecContext(ctx,
 			inputPrice, inputPrice, outputPrice, outputPrice,
 			hasPrice, currency, contextLength, contextLength,
-			providerID, modelID); err != nil {
-			return 0, fmt.Errorf("store: refresh price for %q: %w", modelID, err)
+			providerID, modelID)
+		if err != nil {
+			return SyncResult{}, fmt.Errorf("store: refresh price for %q: %w", modelID, err)
+		}
+		if affected, _ := modalitiesUpdated.RowsAffected(); affected > 0 {
+			result.Updated++
+		} else if affected, _ := pricesUpdated.RowsAffected(); affected > 0 {
+			result.Updated++
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("store: commit model sync: %w", err)
+		return SyncResult{}, fmt.Errorf("store: commit model sync: %w", err)
 	}
-	return added, nil
+	return result, nil
 }
