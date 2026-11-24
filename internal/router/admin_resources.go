@@ -18,9 +18,14 @@ func (s *Server) adminDB(w http.ResponseWriter, r *http.Request) bool {
 			return false
 		}
 		contentType := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
-		// A proxied bodyless POST can be chunked with ContentLength -1, so decide
-		// by Content-Type; browsers always set one for real form and fetch bodies.
-		if contentType != "" && !strings.HasPrefix(contentType, "application/json") {
+		// A mutation with a body must declare JSON. Bodyless mutations such as
+		// PING are accepted, and the admin UI still sends the JSON header.
+		if contentType == "" {
+			if r.ContentLength != 0 || (r.Body != nil && r.Body != http.NoBody) {
+				writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "admin mutations require application/json")
+				return false
+			}
+		} else if !strings.HasPrefix(contentType, "application/json") {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "admin mutations require application/json")
 			return false
 		}

@@ -458,6 +458,32 @@ func SetSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 	return nil
 }
 
+// SetAdminPasswordAndEpoch stores the password hash and the session epoch in
+// one transaction. A failure therefore cannot revoke every session while
+// leaving the old password in place.
+func SetAdminPasswordAndEpoch(ctx context.Context, conn *sql.DB, hash, epoch string) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin admin credentials: %w", err)
+	}
+	defer tx.Rollback()
+	for _, row := range [][2]string{
+		{"admin_password_hash", hash},
+		{"admin_session_epoch", epoch},
+	} {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value
+		`, row[0], row[1]); err != nil {
+			return fmt.Errorf("store: save admin credentials: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit admin credentials: %w", err)
+	}
+	return nil
+}
+
 // CreateSetting inserts a new settings row and fails on a duplicate key.
 func CreateSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 	_, err := conn.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)`, key, value)

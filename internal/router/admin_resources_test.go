@@ -80,6 +80,24 @@ func adminGet(t *testing.T, srv *httptest.Server, path string) (int, string) {
 	return resp.StatusCode, readBody(t, resp)
 }
 
+func TestAdminMutationRejectsBodyWithoutJSONContentType(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/admin/settings",
+		strings.NewReader(`{"key":"test","value":"value"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.AddCookie(loginWithPassword(t, srv, "hunter2"))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("post setting: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("body without Content-Type = %d, want 415", resp.StatusCode)
+	}
+}
+
 func TestAdminResourceEndpointsRequireSession(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	for _, path := range []string{"/admin/providers", "/admin/quotas", "/admin/client-keys", "/admin/combos", "/admin/proxies", "/admin/settings"} {

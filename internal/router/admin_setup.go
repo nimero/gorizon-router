@@ -104,6 +104,6 @@ func (s *Server) handleAdminSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "session_failed", "could not create the admin session")
 		return
 	}
-	s.setAdminCookie(w, token)
+	s.setAdminCookie(w, r, token)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

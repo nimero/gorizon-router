@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/clientip"
 	"gorizon-router/internal/store"
 )
 
@@ -68,6 +69,10 @@ func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminLogin verifies the password and sets the HttpOnly session cookie.
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.adminOriginAllowed(r) {
+		writeError(w, http.StatusForbidden, "cross_origin_admin_request", "cross-origin admin requests are not allowed")
+		return
+	}
 	if s.adminAuth == nil || !s.adminAuth.Configured() {
 		writeError(w, http.StatusConflict, "setup_required", "the admin password is not configured")
 		return
@@ -92,17 +97,33 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminAuth.RecordSuccess(ip)
 
-	s.setAdminCookie(w, token)
+	s.setAdminCookie(w, r, token)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) setAdminCookie(w http.ResponseWriter, token string) {
+// adminCookieSecure marks the session cookie Secure when TLS terminates here
+// or when a trusted reverse proxy reports an HTTPS client connection.
+func (s *Server) adminCookieSecure(r *http.Request) bool {
+	if s.cookieSecure || r.TLS != nil {
+		return true
+	}
+	if s.clientIP == nil || !s.clientIP.Trusted(clientip.From(r.Context())) {
+		return false
+	}
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if comma := strings.IndexByte(proto, ','); comma >= 0 {
+		proto = proto[:comma]
+	}
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
+func (s *Server) setAdminCookie(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     adminauth.CookieName,
 		Value:    token,
 		Path:     "/admin",
 		HttpOnly: true,
-		Secure:   s.cookieSecure,
+		Secure:   s.adminCookieSecure(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(s.adminAuth.TTL().Seconds()),
 	})
@@ -128,7 +149,7 @@ func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 		Name:     adminauth.CookieName,
 		Path:     "/admin",
 		HttpOnly: true,
-		Secure:   s.cookieSecure,
+		Secure:   s.adminCookieSecure(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})

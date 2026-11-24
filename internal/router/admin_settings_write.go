@@ -139,18 +139,14 @@ func (s *Server) handleAdminPasswordChange(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	version := s.adminAuth.SessionVersion() + 1
-	if err := store.SetSetting(r.Context(), s.writeDB(), "admin_session_epoch", fmt.Sprint(version)); err != nil {
-		writeError(w, http.StatusInternalServerError, "password_save_failed", "could not revoke existing sessions")
-		return
-	}
-	s.adminAuth.SetSessionVersion(version)
-	if err := store.SetSetting(r.Context(), s.writeDB(), "admin_password_hash", string(hash)); err != nil {
+	if err := store.SetAdminPasswordAndEpoch(r.Context(), s.writeDB(), string(hash), fmt.Sprint(version)); err != nil {
 		writeError(w, http.StatusInternalServerError, "password_save_failed", "could not save the password")
 		return
 	}
+	s.adminAuth.SetSessionVersion(version)
 	s.adminAuth.SetPasswordHash(hash)
 	if token, ok := s.adminAuth.Login(payload.NewPassword); ok {
-		s.setAdminCookie(w, token)
+		s.setAdminCookie(w, r, token)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

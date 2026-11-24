@@ -171,6 +171,41 @@ func TestSettingsRoundTripAndUpsert(t *testing.T) {
 	}
 }
 
+func TestSetAdminPasswordAndEpochIsAtomic(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	if err := store.SetSetting(ctx, conn, "admin_password_hash", "old-hash"); err != nil {
+		t.Fatalf("seed hash: %v", err)
+	}
+	if err := store.SetSetting(ctx, conn, "admin_session_epoch", "1"); err != nil {
+		t.Fatalf("seed epoch: %v", err)
+	}
+	exec(t, conn, `
+		CREATE TRIGGER fail_admin_hash BEFORE UPDATE ON settings
+		WHEN OLD.key = 'admin_password_hash'
+		BEGIN SELECT RAISE(ABORT, 'hash write failed'); END
+	`)
+
+	if err := store.SetAdminPasswordAndEpoch(ctx, conn, "new-hash", "2"); err == nil {
+		t.Fatal("SetAdminPasswordAndEpoch succeeded while the hash write was rejected")
+	}
+	hash, _ := store.GetSetting(ctx, conn, "admin_password_hash")
+	epoch, _ := store.GetSetting(ctx, conn, "admin_session_epoch")
+	if hash != "old-hash" || epoch != "1" {
+		t.Errorf("after a failed write hash=%q epoch=%q, want the old pair", hash, epoch)
+	}
+
+	exec(t, conn, `DROP TRIGGER fail_admin_hash`)
+	if err := store.SetAdminPasswordAndEpoch(ctx, conn, "new-hash", "2"); err != nil {
+		t.Fatalf("SetAdminPasswordAndEpoch: %v", err)
+	}
+	hash, _ = store.GetSetting(ctx, conn, "admin_password_hash")
+	epoch, _ = store.GetSetting(ctx, conn, "admin_session_epoch")
+	if hash != "new-hash" || epoch != "2" {
+		t.Errorf("after a successful write hash=%q epoch=%q, want the new pair", hash, epoch)
+	}
+}
+
 func TestListSettingsReturnsRowsInKeyOrder(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('currency', '{"base":"USD"}')`)

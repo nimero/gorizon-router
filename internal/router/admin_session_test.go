@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"gorizon-router/internal/adminauth"
+	"gorizon-router/internal/clientip"
 )
 
 func adminStatusWithCookie(t *testing.T, srv *httptest.Server, cookie *http.Cookie) int {
@@ -77,6 +78,72 @@ func TestLoginCookieIsSecureWhenConfigured(t *testing.T) {
 		}
 	}
 	t.Fatal("login did not set the admin cookie")
+}
+
+func TestLoginCookieIsSecureBehindTrustedHTTPSProxy(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	resolver, err := clientip.New("127.0.0.1/32")
+	if err != nil {
+		t.Fatalf("clientip: %v", err)
+	}
+	f := newFixture(fixtureOpts{
+		admin:    adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+		clientIP: resolver,
+	})
+	srv := f.server(t)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/admin/login", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login status = %d", resp.StatusCode)
+	}
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == "gorizon_admin" {
+			if !cookie.Secure {
+				t.Error("admin cookie is not Secure behind a trusted HTTPS proxy")
+			}
+			return
+		}
+	}
+	t.Fatal("login did not set the admin cookie")
+}
+
+func TestLoginRejectsCrossOriginRequest(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	f := newFixture(fixtureOpts{
+		admin: adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+	})
+	srv := f.server(t)
+
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/admin/login", strings.NewReader(`{"password":"hunter2"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-origin login = %d, want 403", resp.StatusCode)
+	}
 }
 
 func TestAdminPasswordChangeRevokesOldSessions(t *testing.T) {
