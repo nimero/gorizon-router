@@ -155,7 +155,10 @@ export function showApp() {
 
 export async function refreshStatus() {
   const result = await api('/admin/status')
+  const line = $('overview-status')
   if (!result.ok) {
+    line.classList.remove('line-ok', 'line-warn', 'line-bad', 'line-muted')
+    line.classList.add('line-bad')
     if (!result.unauthorized) $('overview-error').hidden = false
     return
   }
@@ -163,11 +166,19 @@ export async function refreshStatus() {
   const status = result.data
   showApp()
 
-  const proxies = (status.proxies_alive || 0) + '/' + (status.proxies_total || 0)
+  const total = status.proxies_total || 0
+  const alive = status.proxies_alive || 0
+  const proxies = alive + '/' + total
   $('foot-proxies').textContent = proxies
   $('foot-currency').textContent = status.currency || '-'
 
-  $('overview-status').textContent = t('overview.statusLine', {
+  line.classList.remove('line-ok', 'line-warn', 'line-bad', 'line-muted')
+  if (total === 0) line.classList.add('line-muted')
+  else if (alive === total) line.classList.add('line-ok')
+  else if (alive === 0) line.classList.add('line-bad')
+  else line.classList.add('line-warn')
+
+  line.textContent = t('overview.statusLine', {
     requests: formatNumber(status.requests_24h || 0),
     rpm: formatNumber(status.rpm || 0),
     cost: formatDecimal(status.cost_24h || 0, 2) + ' / ' + formatDecimal(status.saved_cost_24h || 0, 2),

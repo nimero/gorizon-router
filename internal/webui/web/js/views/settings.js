@@ -62,7 +62,7 @@ export function openSettingDrawer(setting) {
     body.append(form, actions)
     save.addEventListener('click', async () => {
       if (masked && value.value === '') {
-        closeDrawer()
+        showDrawerError(t('settings.valueRequired'))
         return
       }
       save.disabled = true

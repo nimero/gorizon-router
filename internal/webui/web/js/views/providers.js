@@ -96,9 +96,9 @@ export function renderProvider(provider) {
       showDrawerError(t('providers.killSwitchNeedsPool'))
       return
     }
-    if (!provider.KillSwitch && !lockArmed) {
+    if (!lockArmed) {
       lockArmed = true
-      lock.textContent = t('providers.killSwitchConfirm')
+      lock.textContent = t(provider.KillSwitch ? 'providers.killSwitchResumeConfirm' : 'providers.killSwitchConfirm')
       lock.classList.add('danger')
       lockTimer = setTimeout(resetLock, 4000)
       return

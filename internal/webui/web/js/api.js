@@ -1,7 +1,10 @@
 
 export async function api(path, options) {
   const init = Object.assign({ credentials: 'same-origin' }, options || {})
-  if (init.body && !init.headers) init.headers = { 'Content-Type': 'application/json' }
+  const method = String(init.method || 'GET').toUpperCase()
+  if (!init.headers && (init.body || (method !== 'GET' && method !== 'HEAD'))) {
+    init.headers = { 'Content-Type': 'application/json' }
+  }
   if (!init.signal) init.signal = AbortSignal.timeout(30000)
   let response
   try {

@@ -564,6 +564,14 @@ async function main() {
       await waitFor(cdp, `!document.getElementById('app').hidden`, 'app after login', 30000)
     }
     await waitFor(cdp, `document.getElementById('overview-status').textContent.trim() !== '-'`, 'status line')
+    const statusStripe = await evaluate(cdp, `(() => {
+      const el = document.getElementById('overview-status')
+      const style = getComputedStyle(el)
+      return { width: style.borderLeftWidth, style: style.borderLeftStyle, className: el.className }
+    })()`)
+    check('overview status line has a 3px state stripe',
+      statusStripe.width === '3px' && statusStripe.style === 'solid' && /line-/.test(statusStripe.className),
+      JSON.stringify(statusStripe))
 
     const darkMode = await evaluate(cdp, `document.documentElement.dataset.mode`)
     await evaluate(cdp, `document.getElementById('theme').click(); true`)
@@ -582,6 +590,8 @@ async function main() {
     await evaluate(cdp, `document.querySelector('[data-lang="ru"]').click(); true`)
     await waitFor(cdp, `document.documentElement.lang === 'ru'`, 'russian language', 10000)
     check('language switch to Russian', (await evaluate(cdp, `document.querySelector('.nav[data-section="overview"]').textContent`)).includes('ОБЗОР'))
+    const golosLoaded = await evaluate(cdp, `document.fonts.load('500 12px "Golos Text"', 'Проверка').then((faces) => faces.length > 0)`)
+    check('Golos Text Cyrillic subset loads', golosLoaded)
     const ruHeadingFont = await evaluate(cdp, `getComputedStyle(document.querySelector('#overview h1')).fontFamily`)
     check('russian headings use a Cyrillic font', /JetBrains Mono/i.test(ruHeadingFont), ruHeadingFont)
     await evaluate(cdp, `document.querySelector('[data-lang="en"]').click(); true`)
@@ -651,6 +661,19 @@ async function main() {
     await setTheme(cdp, 'light')
     await evaluate(cdp, `document.querySelector('.nav[data-section="providers"]').click(); true`)
     await waitForSection(cdp, 'providers')
+    const lockArm = await evaluate(cdp, `(() => {
+      const card = [...document.querySelectorAll('#providers-list .panel')]
+        .find((panel) => panel.textContent.includes('openai-main'))
+      const button = card && [...card.querySelectorAll('button.toggle')]
+        .find((candidate) => /IP LOCK/.test(candidate.textContent))
+      if (!button) return { found: false }
+      const before = button.getAttribute('aria-pressed')
+      button.click()
+      return { found: true, before, after: button.getAttribute('aria-pressed'), text: button.textContent }
+    })()`)
+    check('kill switch requires confirmation before changing state',
+      lockArm.found && lockArm.before === 'false' && lockArm.after === 'false' && /CONFIRM/.test(lockArm.text),
+      JSON.stringify(lockArm))
     await evaluate(cdp, `document.getElementById('providers-create').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'provider drawer')
     await sleep(150)
@@ -717,6 +740,11 @@ async function main() {
       return input ? input.value : ''
     })()`)
     check('proxy pool health URL defaults to gstatic 204', defaultHealth === 'https://www.gstatic.com/generate_204', defaultHealth)
+    const healthHint = await evaluate(cdp, `(() => {
+      const notes = [...document.querySelectorAll('#drawer-body .note')]
+      return notes.some((note) => note.textContent.includes('gstatic.com/generate_204'))
+    })()`)
+    check('proxy health hint names the default probe', healthHint)
     await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
     await sleep(120)
     await waitFor(cdp, `document.getElementById('drawer').hidden`, 'proxy pool drawer closed')

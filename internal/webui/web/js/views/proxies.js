@@ -257,6 +257,7 @@ export function openProxyPoolDrawer(pool) {
       formField(t('proxies.import'), importArea, true),
     )
     body.append(form)
+    body.append(el('p', 'note', t('proxies.healthHint')))
     body.append(el('p', 'note', t('proxies.importHint')))
     body.append(actions)
 
