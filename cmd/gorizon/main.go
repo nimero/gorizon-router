@@ -445,7 +445,7 @@ func bootstrapAdmin(ctx context.Context, conn *sql.DB) error {
 	}
 	password := os.Getenv("GORIZON_ADMIN_PASSWORD")
 	if password == "" {
-		slog.Warn("gorizon: admin login is disabled, set GORIZON_ADMIN_PASSWORD for the first start")
+		slog.Warn("gorizon: admin password is not configured; use the setup link printed at startup or set GORIZON_ADMIN_PASSWORD on the first start")
 		return nil
 	}
 	digest, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

@@ -180,6 +180,34 @@ func TestProbesRejectBrokenResponses(t *testing.T) {
 	}
 }
 
+func TestQuotaProbeErrorRedactsURLCredentials(t *testing.T) {
+	var authorization string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	baseURL := "http://user:secret@" + strings.TrimPrefix(srv.URL, "http://")
+	provider := domain.Provider{ID: 1, Type: "openrouter", BaseURL: baseURL}
+	key := domain.ProviderKey{ID: 1, ProviderID: 1, APIKey: domain.Secret("sk-test")}
+
+	_, err := quota.OpenRouterProbe{Client: srv.Client()}.Probe(context.Background(), provider, key)
+	if err == nil {
+		t.Fatal("probe succeeded against a 500 endpoint")
+	}
+	message := err.Error()
+	if strings.Contains(message, "secret") || strings.Contains(message, "user@") {
+		t.Errorf("probe error leaks URL credentials: %q", message)
+	}
+	if !strings.Contains(message, "returned 500") {
+		t.Errorf("probe error = %q, want the sanitized target and status", message)
+	}
+	if authorization != "Bearer sk-test" {
+		t.Errorf("authorization = %q, want the provider key", authorization)
+	}
+}
+
 func TestOpenRouterProbeAcceptsAnAPISuffixedBase(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/auth/key" {

@@ -57,6 +57,15 @@ func TestHitCountIsFlushedInBatches(t *testing.T) {
 	}
 }
 
+func TestStoreAsyncAfterWaitIsDropped(t *testing.T) {
+	cache, _ := hitTestCache(t)
+	cache.Wait()
+	cache.StoreAsync(Entry{ClientKeyID: 1, Hash: "late", Model: "m", Body: []byte("x")})
+	if got := cache.DroppedStores(); got != 1 {
+		t.Errorf("dropped stores after Wait = %d, want 1", got)
+	}
+}
+
 func TestStoreAsyncDropsWhenTheQueueIsFull(t *testing.T) {
 	cache := &Cache{
 		storeSlots:    make(chan struct{}, 1),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -91,11 +92,21 @@ func probeRoute(provider domain.Provider, key domain.ProviderKey) proxy.Route {
 	return route
 }
 
-func getJSON(ctx context.Context, client *http.Client, url string, key domain.ProviderKey, dst any) error {
+func getJSON(ctx context.Context, client *http.Client, rawURL string, key domain.ProviderKey, dst any) error {
 	if client == nil {
 		client = defaultProbeClient
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return fmt.Errorf("quota probe: invalid provider URL: %w", err)
+	}
+	parsed.User = nil
+	target := parsed.String()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return fmt.Errorf("quota probe: build request: %w", err)
 	}
@@ -103,14 +114,14 @@ func getJSON(ctx context.Context, client *http.Client, url string, key domain.Pr
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("quota probe: %s: %w", url, err)
+		return fmt.Errorf("quota probe: %s: %w", target, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("quota probe: %s returned %s", url, resp.Status)
+		return fmt.Errorf("quota probe: %s returned %s", target, resp.Status)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(dst); err != nil {
-		return fmt.Errorf("quota probe: decode %s: %w", url, err)
+		return fmt.Errorf("quota probe: decode %s: %w", target, err)
 	}
 	return nil
 }

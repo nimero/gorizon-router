@@ -28,6 +28,7 @@ const (
 	asyncStoreSlots  = 64
 	asyncStoreBytes  = 64 << 20
 	hitFlushInterval = 2 * time.Second
+	hitFlushMax      = 512
 )
 
 // Limits is the aggregate cache budget enforced on every Store.
@@ -62,6 +63,9 @@ type Cache struct {
 	storeBytes    atomic.Int64
 	droppedStores atomic.Int64
 	asyncMaxBytes int64
+
+	lifecycleMu sync.RWMutex
+	closed      bool
 
 	hitMu      sync.Mutex
 	hits       map[hitKey]int64
@@ -160,17 +164,25 @@ func (c *Cache) Lookup(ctx context.Context, clientKeyID int64, hash string) (Ent
 }
 
 func (c *Cache) recordHit(clientKeyID int64, hash string) {
+	c.lifecycleMu.RLock()
+	if c.closed {
+		c.lifecycleMu.RUnlock()
+		return
+	}
 	c.hitMu.Lock()
 	c.hits[hitKey{clientKeyID: clientKeyID, hash: hash}]++
-	due := time.Since(c.lastFlush) >= hitFlushInterval
+	due := time.Since(c.lastFlush) >= hitFlushInterval || len(c.hits) >= hitFlushMax
 	c.hitMu.Unlock()
 	if !due {
+		c.lifecycleMu.RUnlock()
 		return
 	}
 	if !c.flushing.CompareAndSwap(false, true) {
+		c.lifecycleMu.RUnlock()
 		return
 	}
 	c.hitFlushes.Add(1)
+	c.lifecycleMu.RUnlock()
 	go func() {
 		defer c.hitFlushes.Done()
 		defer c.flushing.Store(false)
@@ -206,6 +218,14 @@ func (c *Cache) flushHits() {
 // At most asyncStoreSlots stores or asyncStoreBytes bytes are queued; an
 // overflowing store is dropped and counted instead of pinning more memory.
 func (c *Cache) StoreAsync(entry Entry) {
+	// Holding the lifecycle read lock until the WaitGroup Add makes Wait
+	// either see this store or observe closed before it launches.
+	c.lifecycleMu.RLock()
+	defer c.lifecycleMu.RUnlock()
+	if c.closed {
+		c.droppedStores.Add(1)
+		return
+	}
 	size := int64(len(entry.Body))
 	if size > c.asyncMaxBytes {
 		c.droppedStores.Add(1)
@@ -240,8 +260,12 @@ func (c *Cache) StoreAsync(entry Entry) {
 func (c *Cache) DroppedStores() int64 { return c.droppedStores.Load() }
 
 // Wait blocks until queued stores and hit-count flushes finish, then writes
-// any remaining hit increments. Call it before closing the database.
+// any remaining hit increments. It rejects later background stores, so call it
+// before closing the database.
 func (c *Cache) Wait() {
+	c.lifecycleMu.Lock()
+	c.closed = true
+	c.lifecycleMu.Unlock()
 	c.stores.Wait()
 	c.hitFlushes.Wait()
 	c.flushHits()

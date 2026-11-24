@@ -122,6 +122,19 @@ func ScrubPlaintextSecrets(ctx context.Context, conn *sql.DB) error {
 	return nil
 }
 
+func secretUpdateSQL(table, column string) (string, error) {
+	switch table + "." + column {
+	case "provider_keys.api_key_or_token":
+		return `UPDATE provider_keys SET api_key_or_token = ? WHERE id = ?`, nil
+	case "proxies.url":
+		return `UPDATE proxies SET url = ? WHERE id = ?`, nil
+	case "providers.custom_headers_json":
+		return `UPDATE providers SET custom_headers_json = ? WHERE id = ?`, nil
+	default:
+		return "", fmt.Errorf("store: unsupported secret target %s.%s", table, column)
+	}
+}
+
 func encryptColumn(ctx context.Context, conn *sql.DB, box *secretbox.Box, table, column, query string) (int, error) {
 	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {
@@ -154,8 +167,11 @@ func encryptColumn(ctx context.Context, conn *sql.DB, box *secretbox.Box, table,
 		return 0, fmt.Errorf("store: begin %s migration: %w", table, err)
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx,
-		fmt.Sprintf("UPDATE %s SET %s = ? WHERE id = ?", table, column))
+	updateSQL, err := secretUpdateSQL(table, column)
+	if err != nil {
+		return 0, err
+	}
+	stmt, err := tx.PrepareContext(ctx, updateSQL)
 	if err != nil {
 		return 0, fmt.Errorf("store: prepare %s migration: %w", table, err)
 	}
