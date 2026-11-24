@@ -195,6 +195,14 @@ func TestLiveTailStreamsRequestEvents(t *testing.T) {
 	if stream.StatusCode != http.StatusOK {
 		t.Fatalf("stream status = %d", stream.StatusCode)
 	}
+	reader := bufio.NewReader(stream.Body)
+	initial, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read stream greeting: %v", err)
+	}
+	if strings.TrimSpace(initial) != ": connected" {
+		t.Fatalf("stream greeting = %q", initial)
+	}
 
 	go func() {
 		resp := f.request(t, "POST", srv.URL+"/v1/chat/completions",
@@ -204,7 +212,6 @@ func TestLiveTailStreamsRequestEvents(t *testing.T) {
 
 	lines := make(chan string, 1)
 	go func() {
-		reader := bufio.NewReader(stream.Body)
 		for {
 			line, err := reader.ReadString('\n')
 			if err != nil {

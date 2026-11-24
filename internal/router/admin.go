@@ -189,6 +189,9 @@ func (s *Server) handleLiveLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	events, stop := s.live.Subscribe()
+	defer stop()
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -197,9 +200,6 @@ func (s *Server) handleLiveLogs(w http.ResponseWriter, r *http.Request) {
 	// first request event arrives.
 	_, _ = io.WriteString(w, ": connected\n\n")
 	flusher.Flush()
-
-	events, stop := s.live.Subscribe()
-	defer stop()
 
 	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
