@@ -79,7 +79,7 @@ gorizon-router/
 | Kill Switch | Строгий режим (ТЗ модуль 6): если у провайдера назначен пул прокси и в момент запроса нет ни одного здорового прокси — запрос блокируется до дозвона (`ErrKillSwitchTriggered` → 503), фоллбэк на прямой IP запрещён. Мёртвый sticky-прокси тоже блокирует вместо ротации. Admin API не даёт включить kill switch без пула и не даёт удалить пул, назначенный kill-switch провайдеру (409). |
 | Sticky proxy | Прокси, закреплённый за конкретным ключом провайдера (`provider_keys.sticky_proxy_id`) — критично для подписок Claude/ChatGPT. |
 | Route | Метаданные запроса в контексте: provider → пул прокси → sticky-прокси. Вычисляет роутер (фаза 3), исполняет `proxy.State`. |
-| Health check | TCP-пинг каждого прокси по таймеру (дефолт 60 с) с замером RTT; флаг alive стартует `false` (fail-closed). |
+| Health check | HTTP-проба каждого прокси раз в 60 с по `health_check_url` с замером RTT; пустой URL означает TCP-пинг. Ответы `2xx`, `3xx`, а также `401/403/404/429` от цели считаются признаком рабочего туннеля; `407` и `5xx` от самого прокси дают `alive=false`. Флаг стартует `false` (fail-closed). Forward-прокси резолвит цель на своей стороне: netguard защищает соединение с прокси, а не адрес назначения. |
 
 ## Профили совместимости
 
@@ -207,7 +207,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_PORT` | `8080` | HTTP-порт |
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
-| `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; включайте за HTTPS-терминатором |
+| `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; также включается автоматически при прямом TLS или доверенном `X-Forwarded-Proto: https` |
 | `GORIZON_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | прокси, которым доверяем `X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP` |
 | `GORIZON_TRUSTED_ORIGINS` | пусто | дополнительные Origin для admin-мутаций и live-логов; same-host разрешён всегда |
 | `GORIZON_CORS_ALLOWED_ORIGINS` | `*` | Origin для браузерных вызовов `/v1/*` и `/custom/*`; запросы без `Origin` не блокируются |
@@ -223,6 +223,8 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_METRICS_TOKEN` | пусто | Bearer-токен для `/metrics`; без него скрейп разрешён только с loopback |
 | `GORIZON_DIAGNOSTIC_HEADERS` | `true` | заголовки `X-Gorizon-*` в ответах `/v1/*`; `false` отключает |
 | `TZ` | системная | таймзона контейнера или процесса |
+
+По умолчанию `GORIZON_CORS_ALLOWED_ORIGINS=*` разрешает запросы с любого браузерного Origin. Для публичного API ограничьте список конкретными доменами.
 
 Без `GORIZON_MASTER_KEY` роутер не стартует. Ключ шифрует `provider_keys.api_key_or_token`, `proxies.url` и `providers.custom_headers_json` (префикс `enc:v1:`); в `settings[master_key_canary]` лежит контрольная метка, поэтому неверный ключ останавливает запуск до записи. База, созданная до шифрования, переводится на него автоматически при первом старте с ключом. Сам ключ нигде не сохраняется — держите его в `.env`, docker-compose или systemd.
 
@@ -302,3 +304,7 @@ docker run -d --name gorizon-router -p 8080:8080 \
 ```
 
 Именованный volume получает владельца из образа, поэтому на Linux не требует ручной настройки прав. Пока репозиторий приватный, образ тоже приватный: перед pull нужен `docker login ghcr.io`.
+
+## Лицензия
+
+Проект распространяется по лицензии MIT, полный текст в [LICENSE](LICENSE).

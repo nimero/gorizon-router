@@ -8,8 +8,7 @@ not supported.
 ## Reporting a vulnerability
 
 Use GitHub private vulnerability reporting on
-`https://github.com/nimero/gorizon-router/security/advisories/new`. If that is
-unavailable, contact `<security contact>`.
+`https://github.com/nimero/gorizon-router/security/advisories/new`.
 
 Do not open a public issue for a vulnerability.
 
