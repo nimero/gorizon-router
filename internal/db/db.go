@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
+	_ "modernc.org/sqlite"
 )
 
 // Open opens a SQLite database with WAL, a 5 s busy timeout, NORMAL synchronous

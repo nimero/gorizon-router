@@ -185,7 +185,6 @@ func TestHealthCheckerWorkerTicksAndStops(t *testing.T) {
 		close(done)
 	}()
 
-	// The immediate pass marks the proxy alive.
 	deadline := time.Now().Add(5 * time.Second)
 	for alive, _ := state.ProxyAlive(1); !alive; alive, _ = state.ProxyAlive(1) {
 		if time.Now().After(deadline) {
@@ -194,7 +193,6 @@ func TestHealthCheckerWorkerTicksAndStops(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	// Closing the port makes the next tick mark it dead.
 	ln.Close()
 	deadline = time.Now().Add(5 * time.Second)
 	for alive, _ := state.ProxyAlive(1); alive; alive, _ = state.ProxyAlive(1) {

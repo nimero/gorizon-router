@@ -248,7 +248,7 @@ func pickFromPool(pool *poolState) (*entry, error) {
 	switch pool.strategy {
 	case "random":
 		return alive[rand.IntN(len(alive))], nil
-	default: // round_robin
+	default:
 		return alive[pool.counter.Add(1)%uint64(len(alive))], nil
 	}
 }
