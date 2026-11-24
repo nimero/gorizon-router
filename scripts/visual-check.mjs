@@ -708,6 +708,19 @@ async function main() {
     })()`)
     await waitFor(cdp, `document.getElementById('drawer').hidden`, 'drawer canceled')
 
+    await evaluate(cdp, `document.querySelector('.nav[data-section="proxies"]').click(); true`)
+    await waitForSection(cdp, 'proxies')
+    await evaluate(cdp, `document.getElementById('proxies-create').click(); true`)
+    await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'proxy pool drawer')
+    const defaultHealth = await evaluate(cdp, `(() => {
+      const input = document.querySelector('#drawer-body input[type="url"]')
+      return input ? input.value : ''
+    })()`)
+    check('proxy pool health URL defaults to gstatic 204', defaultHealth === 'https://www.gstatic.com/generate_204', defaultHealth)
+    await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
+    await sleep(120)
+    await waitFor(cdp, `document.getElementById('drawer').hidden`, 'proxy pool drawer closed')
+
     check('no console errors', consoleErrors.length === 0, JSON.stringify(consoleErrors).slice(0, 1000))
 
     const report = {

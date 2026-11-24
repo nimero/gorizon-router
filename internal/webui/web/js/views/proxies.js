@@ -21,6 +21,8 @@ function confirmForceUnbind(path, done) {
   })
 }
 
+export const defaultHealthCheckURL = 'https://www.gstatic.com/generate_204'
+
 export function matchProxies(pool, term) {
   const parts = [pool.Name, pool.Strategy, pool.HealthCheckURL]
   for (const proxy of pool.Proxies || []) parts.push(proxy.URL, proxy.Protocol)
@@ -242,7 +244,7 @@ export function openProxyPoolDrawer(pool) {
       { value: 'random', label: t('proxies.strategy.random') },
       { value: 'sticky', label: t('proxies.strategy.sticky') },
     ], pool ? pool.Strategy : 'round_robin')
-    const health = makeInput('url', pool ? pool.HealthCheckURL : '')
+    const health = makeInput('url', pool ? pool.HealthCheckURL : defaultHealthCheckURL)
     const interval = makeInput('number', pool ? pool.CheckIntervalSec : '60')
     interval.min = '1'
     const importArea = el('textarea')
