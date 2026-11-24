@@ -142,6 +142,10 @@ func (s *Server) applyProxyRuntime(pools []store.ProxyPoolAdmin) {
 				if health.Alive {
 					proxy.LatencyMs = health.Latency.Milliseconds()
 				}
+				if !health.CheckedAt.IsZero() {
+					checked := health.CheckedAt
+					proxy.LastCheckedAt = &checked
+				}
 			}
 		}
 	}

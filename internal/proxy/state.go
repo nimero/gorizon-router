@@ -87,6 +87,7 @@ type entry struct {
 	dialer         proxy.Dialer // set for socks5
 	alive          atomic.Bool
 	latency        atomic.Int64 // last health check RTT, milliseconds
+	checkedAt      atomic.Int64 // last health check, unix seconds
 	rt             atomic.Pointer[http.Transport]
 }
 
@@ -166,6 +167,7 @@ func (s *State) Replace(configs []Config) {
 				old.healthCheckURL == c.HealthCheckURL {
 				e.alive.Store(old.alive.Load())
 				e.latency.Store(old.latency.Load())
+				e.checkedAt.Store(old.checkedAt.Load())
 				if transport := old.rt.Load(); transport != nil {
 					e.rt.Store(transport)
 				}
@@ -274,8 +276,9 @@ func (s *State) Stats() (alive, total int) {
 
 // ProxyHealth is the live health view of one proxy.
 type ProxyHealth struct {
-	Alive   bool
-	Latency time.Duration
+	Alive     bool
+	Latency   time.Duration
+	CheckedAt time.Time
 }
 
 // ProxyStatus reports the live health of one proxy: (status, exists).
@@ -284,8 +287,13 @@ func (s *State) ProxyStatus(id int64) (ProxyHealth, bool) {
 	if e == nil {
 		return ProxyHealth{}, false
 	}
+	checked := time.Time{}
+	if unix := e.checkedAt.Load(); unix > 0 {
+		checked = time.Unix(unix, 0).UTC()
+	}
 	return ProxyHealth{
-		Alive:   e.alive.Load(),
-		Latency: time.Duration(e.latency.Load()) * time.Millisecond,
+		Alive:     e.alive.Load(),
+		Latency:   time.Duration(e.latency.Load()) * time.Millisecond,
+		CheckedAt: checked,
 	}, true
 }

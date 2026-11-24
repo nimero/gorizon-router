@@ -63,32 +63,40 @@ func (h *HealthChecker) checkOne(ctx context.Context, e *entry) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.healthCheckURL, nil)
 		if err != nil {
 			e.alive.Store(false)
+			e.checkedAt.Store(time.Now().Unix())
 			return
 		}
 		resp, err := client.Do(req)
 		if err != nil {
 			e.alive.Store(false)
+			e.checkedAt.Store(time.Now().Unix())
 			return
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		resp.Body.Close()
-		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusBadRequest {
+		// A 401/403/404/429 proves the tunnel reached the target. Only a
+		// proxy-level failure (407 auth or a 5xx from the proxy) is fatal.
+		if resp.StatusCode == http.StatusProxyAuthRequired || resp.StatusCode >= http.StatusInternalServerError {
 			e.alive.Store(false)
+			e.checkedAt.Store(time.Now().Unix())
 			return
 		}
 		e.latency.Store(time.Since(start).Milliseconds())
 		e.alive.Store(true)
+		e.checkedAt.Store(time.Now().Unix())
 		return
 	}
 
 	conn, err := (&net.Dialer{Timeout: h.timeout}).DialContext(ctx, "tcp", e.url.Host)
 	if err != nil {
 		e.alive.Store(false)
+		e.checkedAt.Store(time.Now().Unix())
 		return
 	}
 	conn.Close()
 	e.latency.Store(time.Since(start).Milliseconds())
 	e.alive.Store(true)
+	e.checkedAt.Store(time.Now().Unix())
 }
 
 // Run pings immediately and then every interval until ctx is cancelled.

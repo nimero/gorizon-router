@@ -11,6 +11,59 @@ import (
 	"gorizon-router/internal/proxy"
 )
 
+func TestHealthCheckerAcceptsAnOrigin4xxThroughAForwardProxy(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(origin.Close)
+	forward := startForwardProxy(t, "health")
+
+	state := proxy.NewState([]proxy.Config{{
+		ID: 1, PoolID: 1, URL: forward, Protocol: proxy.ProtocolHTTP,
+		Strategy: "round_robin", HealthCheckURL: origin.URL,
+	}})
+	proxy.NewHealthChecker(state, time.Second).Check(t.Context())
+
+	health, ok := state.ProxyStatus(1)
+	if !ok || !health.Alive {
+		t.Fatalf("proxy through a real forward proxy = %+v, want alive after the origin answered 403", health)
+	}
+	if health.CheckedAt.IsZero() {
+		t.Error("health check timestamp was not recorded")
+	}
+
+	resp, err := doGET(t, state, origin.URL, proxy.Route{PoolID: 1})
+	if err != nil {
+		t.Fatalf("request through proxy: %v", err)
+	}
+	defer drain(t, resp)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("status = %d, want the origin 403", resp.StatusCode)
+	}
+}
+
+func TestHealthCheckerRejectsProxyAuthRequiredThroughAForwardProxy(t *testing.T) {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(origin.Close)
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Proxy-Authenticate", `Basic realm="proxy"`)
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	t.Cleanup(proxySrv.Close)
+
+	state := proxy.NewState([]proxy.Config{{
+		ID: 1, PoolID: 1, URL: "http://" + proxySrv.Listener.Addr().String(), Protocol: proxy.ProtocolHTTP,
+		Strategy: "round_robin", HealthCheckURL: origin.URL,
+	}})
+	proxy.NewHealthChecker(state, time.Second).Check(t.Context())
+
+	if health, _ := state.ProxyStatus(1); health.Alive {
+		t.Fatal("proxy marked alive after a 407 from the proxy itself")
+	}
+}
+
 func TestHealthCheckerFlipsAliveFlag(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -61,6 +114,14 @@ func TestHealthCheckerUsesHTTPProbeThroughProxy(t *testing.T) {
 	checker.Check(t.Context())
 	if alive, _ := state.ProxyAlive(1); alive {
 		t.Fatal("proxy still alive after it answered 407")
+	}
+
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests} {
+		status = code
+		checker.Check(t.Context())
+		if alive, _ := state.ProxyAlive(1); !alive {
+			t.Errorf("proxy marked dead after the target answered %d", code)
+		}
 	}
 
 	status = http.StatusInternalServerError
