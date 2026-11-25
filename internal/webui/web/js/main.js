@@ -8,11 +8,12 @@ import { loadQuotas } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
 import { loadCompatPresets } from './views/providers-shared.js'
+import { loadBalanceProbePresets } from './views/providers-shared.js'
 import { openProviderDrawer } from './views/providers-modal.js'
 import { loadCombos, openComboDrawer } from './views/combos.js'
 import { loadClientKeys, openClientKeyDrawer } from './views/keys.js'
 import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
-import { loadSettings, loadCurrencyPanel, saveCurrency, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
+import { loadSettings, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
 
 export const login = $('login')
 
@@ -145,6 +146,7 @@ export function showApp() {
   app.hidden = false
   startStream()
   loadCompatPresets()
+  loadBalanceProbePresets()
   if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
   if (!liveSeedTimer) {
     liveSeedTimer = setInterval(() => {
@@ -187,6 +189,12 @@ export async function refreshStatus() {
     keys: status.active_client_keys || 0,
     proxies,
   })
+  if (status.currencies_without_rate && status.currencies_without_rate.length) {
+    line.textContent += ' // ' + t('overview.noRate', { value: status.currencies_without_rate.join(', ') })
+  }
+  if (status.currency_stale) {
+    line.textContent += ' // ' + t('overview.currencyStale')
+  }
 
   const mb = (status.rss_bytes / (1024 * 1024)).toFixed(1) + ' MB'
   $('foot-rss').textContent = mb
@@ -214,6 +222,7 @@ export async function bootstrap() {
     refreshStatus()
     loadQuotas()
     loadCurrencyPanel()
+    loadCurrencySource()
     return
   }
   showLogin()
@@ -265,6 +274,9 @@ $('tab-live').addEventListener('click', () => showLogsView('live'))
 $('tab-history').addEventListener('click', () => showLogsView('history'))
 $('quotas-refresh').addEventListener('click', loadQuotas)
 $('currency-save').addEventListener('click', saveCurrency)
+$('currency-sync-save').addEventListener('click', saveCurrencySource)
+$('currency-sync-now').addEventListener('click', syncCurrencyNow)
+$('currency-sync-format').addEventListener('change', toggleCurrencySyncMapping)
 ;['live-filter-model', 'live-filter-request', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
   const node = $(id)
   if (node) node.addEventListener('input', rerenderLiveRows)
@@ -367,6 +379,7 @@ $('setup-form').addEventListener('submit', async (event) => {
   refreshStatus()
   loadQuotas()
   loadCurrencyPanel()
+  loadCurrencySource()
 })
 
 $('login-form').addEventListener('submit', async (event) => {

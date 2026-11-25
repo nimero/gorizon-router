@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el } from '../utils.js'
 import { api } from '../api.js'
 import { openDrawer, closeDrawer, drawerForm, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
-import { compatPresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
+import { compatPresets, balanceProbePresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
 
 export const providerPresets = [
   { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
@@ -52,7 +52,9 @@ export function openModelDrawer(provider, model) {
     }
     const inputPrice = makeInput('number', model ? model.InputPrice : '0')
     const outputPrice = makeInput('number', model ? model.OutputPrice : '0')
-    const currency = makeInput('text', model ? model.Currency : 'USD')
+    const currency = makeInput('text', model ? model.Currency : '')
+    currency.id = 'model-currency'
+    currency.placeholder = t('providers.currencyInherited')
     const context = makeInput('number', model ? model.ContextLength : '')
     const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
 
@@ -80,6 +82,7 @@ export function openModelDrawer(provider, model) {
       formField(t('providers.modelInput'), inputPrice),
       formField(t('providers.modelOutput'), outputPrice),
       formField(t('providers.modelCurrency'), currency),
+      el('p', 'note', t('providers.modelCurrencyHint')),
       formField(t('providers.modelContext'), context),
       enabled,
       el('h3', 'form-section-title', t('providers.upstreamTitle')),
@@ -140,7 +143,7 @@ export function openModelDrawer(provider, model) {
         modalities: chosen,
         input_price: Number(inputPrice.value) || 0,
         output_price: Number(outputPrice.value) || 0,
-        currency: currency.value.trim().toUpperCase() || 'USD',
+        currency: currency.value.trim().toUpperCase(),
         context_length: Number(context.value) || 0,
         enabled: enabled.input.checked,
         upstream,
@@ -167,6 +170,9 @@ export function openProviderDrawer(provider) {
     const name = makeInput('text', provider ? provider.Name : '')
     const type = makeInput('text', provider ? provider.Type : 'custom')
     const base = makeInput('url', provider ? provider.BaseURL : '')
+    const priceCurrency = makeInput('text', provider ? provider.PriceCurrency : '')
+    priceCurrency.id = 'provider-price-currency'
+    priceCurrency.placeholder = t('providers.currencyInherited')
     const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
     const protocol = makeSelect([
       { value: 'openai', label: 'OPENAI' },
@@ -184,6 +190,68 @@ export function openProviderDrawer(provider) {
       const preset = compatPresets.find((item) => item.id === compatPreset.value)
       if (preset) compat.value = JSON.stringify(preset.config, null, 2)
     })
+    const balanceProbe = makeTextarea(
+      provider && provider.BalanceProbeJSON
+        ? provider.BalanceProbeJSON
+        : JSON.stringify(provider && provider.BalanceProbe ? provider.BalanceProbe : {}, null, 2)
+    )
+    balanceProbe.rows = 8
+    balanceProbe.id = 'provider-balance-probe'
+    const probePreset = makeSelect(
+      [{ value: '', label: t('providers.balanceProbeNone') }].concat(
+        balanceProbePresets.map((preset) => ({ value: preset.id, label: preset.name }))
+      ),
+      ''
+    )
+    probePreset.id = 'provider-balance-preset'
+    probePreset.addEventListener('change', () => {
+      const preset = balanceProbePresets.find((item) => item.id === probePreset.value)
+      if (preset) balanceProbe.value = JSON.stringify(preset.config, null, 2)
+    })
+    const probeKeys = provider && provider.Keys ? provider.Keys : []
+    const probeKey = makeSelect(
+      probeKeys.length
+        ? probeKeys.map((key) => ({ value: key.ID, label: key.Name }))
+        : [{ value: 0, label: t('providers.balanceProbeNoKey') }],
+      probeKeys.length ? probeKeys[0].ID : 0
+    )
+    probeKey.id = 'provider-balance-key'
+    const probeResult = el('p', 'note')
+    const testProbe = smallButton(t('providers.balanceProbeTest'), async () => {
+      if (!createdID) {
+        probeResult.textContent = t('providers.balanceProbeSaveFirst')
+        probeResult.classList.add('error-state')
+        return
+      }
+      let config = {}
+      try {
+        config = JSON.parse(balanceProbe.value || '{}')
+        if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('not an object')
+      } catch {
+        probeResult.textContent = t('providers.balanceProbeInvalid')
+        probeResult.classList.add('error-state')
+        return
+      }
+      const result = await api('/admin/providers/' + createdID + '/balance-probe/test', {
+        method: 'POST',
+        body: JSON.stringify({ key_id: Number(probeKey.value), config }),
+      })
+      probeResult.classList.remove('error-state')
+      if (!result.ok) {
+        let message = result.error && result.error.message ? result.error.message : t('common.failed')
+        if (result.error && Array.isArray(result.error.keys) && result.error.keys.length) {
+          message += ' [' + result.error.keys.join(', ') + ']'
+        }
+        probeResult.textContent = message
+        probeResult.classList.add('error-state')
+        return
+      }
+      probeResult.textContent = t('providers.balanceProbeResult', {
+        balance: result.data.balance === null || result.data.balance === undefined ? '-' : result.data.balance,
+        currency: result.data.currency || '',
+      })
+    })
+    testProbe.id = 'provider-balance-test'
     const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
     const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
     const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
@@ -193,14 +261,23 @@ export function openProviderDrawer(provider) {
     type.addEventListener('change', () => {
       if (!editing) supportsResponses.input.checked = type.value.trim() === 'openai'
     })
+    const probeTools = el('div', 'chips')
+    probeTools.append(testProbe)
     form.append(
       formField(t('providers.name'), name),
       formField(t('providers.type'), type),
       formField(t('providers.baseUrl'), base, true),
+      formField(t('providers.priceCurrency'), priceCurrency),
+      el('p', 'note', t('providers.priceCurrencyHint')),
       formField(t('providers.authScheme'), auth),
       formField(t('providers.apiProtocol'), protocol),
       formField(t('providers.compatPreset'), compatPreset),
       formField(t('providers.compat'), compat, true),
+      formField(t('providers.balanceProbePreset'), probePreset),
+      formField(t('providers.balanceProbe'), balanceProbe, true),
+      formField(t('providers.balanceProbeKey'), probeKey),
+      probeTools,
+      probeResult,
       formField(t('providers.rotationLabel'), rotation),
       formField(t('providers.proxyPool'), pool),
       kill,
@@ -309,14 +386,28 @@ export function openProviderDrawer(provider) {
           return
         }
       }
+      let balanceProbeValue = {}
+      if (balanceProbe.value.trim()) {
+        try {
+          balanceProbeValue = JSON.parse(balanceProbe.value)
+          if (!balanceProbeValue || typeof balanceProbeValue !== 'object' || Array.isArray(balanceProbeValue)) {
+            throw new Error('not an object')
+          }
+        } catch {
+          showDrawerError(t('providers.balanceProbeInvalid'))
+          return
+        }
+      }
       save.disabled = true
       const payload = {
         name: name.value.trim(),
         type: type.value.trim(),
         base_url: base.value.trim(),
+        price_currency: priceCurrency.value.trim().toUpperCase(),
         auth_scheme: auth.value,
         api_protocol: protocol.value,
         compat: compatValue,
+        balance_probe: balanceProbeValue,
         key_rotation: rotation.value,
         proxy_pool_id: Number(pool.value) || null,
         kill_switch: kill.input.checked,

@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge } from '../utils.js'
+import { $, el, cell, badge, formatDateTime } from '../utils.js'
 import { api } from '../api.js'
 import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice } from '../ui.js'
 import { statusNoticeTimer, setStatusNoticeTimer } from '../state.js'
@@ -188,5 +188,97 @@ export async function saveCurrency() {
   }
   showCurrencyStatus('settings.currencySaved', false)
   loadCurrencyPanel()
+  loadCurrencySource()
+  window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
+}
+
+function showCurrencySyncStatus(key, isError, params) {
+  const status = $('currency-sync-status')
+  status.textContent = t(key, params)
+  status.hidden = false
+  status.classList.toggle('error', isError)
+  if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
+  setStatusNoticeTimer(setTimeout(() => {
+    status.hidden = true
+  }, 4000))
+}
+
+export function toggleCurrencySyncMapping() {
+  $('currency-sync-xml-field').hidden = $('currency-sync-format').value !== 'xml'
+}
+
+export async function loadCurrencySource() {
+  const result = await api('/admin/settings')
+  if (!result.ok) return
+  const settings = result.data.data || []
+  const setting = settings.find((item) => item.Key === 'currency_sync')
+  let cfg = { url: '', format: 'json' }
+  if (setting && setting.Value) {
+    try {
+      const parsed = JSON.parse(setting.Value)
+      if (parsed && typeof parsed === 'object') cfg = Object.assign(cfg, parsed)
+    } catch {
+      // A malformed source keeps the empty defaults until it is saved again.
+    }
+  }
+  $('currency-sync-url').value = cfg.url || ''
+  $('currency-sync-format').value = cfg.format || 'json'
+  if (cfg.format === 'xml') {
+    $('currency-sync-xml').value = JSON.stringify({
+      base: cfg.base || '',
+      item: cfg.item || '',
+      code: cfg.code || '',
+      rate: cfg.rate || '',
+      nominal: cfg.nominal || '',
+      direction: cfg.direction || 'base_per_unit',
+    }, null, 2)
+  }
+  toggleCurrencySyncMapping()
+  const synced = settings.find((item) => item.Key === 'currency_sync_at')
+  const seconds = synced ? Number(synced.Value) : 0
+  const stale = seconds > 0 && Date.now() - seconds * 1000 > 72 * 3600 * 1000
+  $('currency-sync-date').textContent = seconds > 0
+    ? t('settings.rateSourceLast', { value: formatDateTime(seconds * 1000) }) + (stale ? ' // ' + t('settings.rateSourceStale') : '')
+    : t('settings.rateSourceNever')
+}
+
+export async function saveCurrencySource() {
+  const cfg = {
+    url: $('currency-sync-url').value.trim(),
+    format: $('currency-sync-format').value,
+  }
+  if (cfg.format === 'xml') {
+    try {
+      const mapping = JSON.parse($('currency-sync-xml').value || '{}')
+      Object.assign(cfg, mapping)
+    } catch {
+      showCurrencySyncStatus('settings.rateSourceInvalid', true)
+      return
+    }
+  }
+  const result = await api('/admin/settings/currency_sync', {
+    method: 'PUT',
+    body: JSON.stringify({ value: JSON.stringify(cfg) }),
+  })
+  if (!result.ok) {
+    showApiNotice('settings', result, 'settings.rateSourceInvalid')
+    return
+  }
+  showCurrencySyncStatus('settings.rateSourceSaved', false)
+  loadCurrencySource()
+}
+
+export async function syncCurrencyNow() {
+  const result = await api('/admin/currency/sync', { method: 'POST' })
+  if (!result.ok) {
+    showApiNotice('settings', result, 'settings.rateSourceSyncFailed')
+    return
+  }
+  showCurrencySyncStatus('settings.rateSourceSynced', false, {
+    rates: result.data.rates || 0,
+    value: formatDateTime(result.data.synced_at),
+  })
+  loadCurrencyPanel()
+  loadCurrencySource()
   window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
 }

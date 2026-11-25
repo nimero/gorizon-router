@@ -453,6 +453,29 @@ export function renderModels(provider) {
       })
       loadProviders()
     }, 'danger'),
+    (() => {
+      const scope = makeSelect([
+        { value: 'sync', label: t('providers.resetScopeSync') },
+        { value: 'all', label: t('providers.resetScopeAll') },
+      ], 'sync')
+      const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
+      wrap.append(scope)
+      const button = twoStepButton('providers.resetCurrency', 'providers.resetCurrencyConfirm', async () => {
+        const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
+          method: 'POST',
+          body: JSON.stringify({ scope: scope.value }),
+        })
+        if (!result.ok) {
+          showApiNotice('providers', result)
+          return
+        }
+        showNotice('providers', 'providers.currencyResetDone', false, { updated: result.data.updated })
+        loadProviders()
+      }, 'danger')
+      const group = el('span', 'chips')
+      group.append(wrap, button)
+      return group
+    })(),
   )
   head.append(actions)
   details.append(head)
@@ -465,13 +488,17 @@ export function renderModels(provider) {
   const wrap = el('div', 'table-wrap')
   const table = grid([
     t('models.model'), t('models.alias'), t('models.modality'),
-    t('models.input'), t('models.output'), t('models.context'), t('models.state'), t('common.actions'),
+    t('models.input'), t('models.output'), t('models.currency'), t('models.context'), t('models.state'), t('common.actions'),
   ])
   table.classList.add('compact')
   const body = el('tbody')
   for (const model of models) {
     const row = el('tr', 'model-row')
     const state = badge(t(model.Enabled ? 'status.enabled' : 'status.off'), model.Enabled ? 'status-ok' : 'status-muted')
+    const effectiveCurrency = model.EffectiveCurrency || model.Currency || '-'
+    const currencyLabel = effectiveCurrency + (model.Currency ? ' *' : '')
+    const currencyCell = cell(currencyLabel)
+    if (model.Currency) currencyCell.title = t('providers.currencyExplicit')
     const actionsCellNode = el('td')
     actionsCellNode.append(actionMenu([
       { label: t('common.edit'), action: () => openModelDrawer(provider, model) },
@@ -493,8 +520,9 @@ export function renderModels(provider) {
       cell(model.ModelID),
       cell(model.Alias || '-'),
       cellNode(modalityIcons(modelModalities(model))),
-      cell(model.InputPrice + ' ' + model.Currency),
-      cell(model.OutputPrice + ' ' + model.Currency),
+      cell(model.InputPrice + ' ' + effectiveCurrency),
+      cell(model.OutputPrice + ' ' + effectiveCurrency),
+      currencyCell,
       cell(model.ContextLength || '-'),
       cellNode(state),
       actionsCellNode,

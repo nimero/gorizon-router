@@ -598,6 +598,14 @@ async function main() {
     await waitFor(cdp, `document.documentElement.lang === 'en'`, 'english language', 10000)
     check('language switch to English', (await evaluate(cdp, `document.querySelector('.nav[data-section="overview"]').textContent`)).includes('OVERVIEW'))
     check('settings statuses are announced', await evaluate(cdp, `['language-status', 'currency-status'].every((id) => document.getElementById(id).getAttribute('aria-live') === 'polite')`))
+    const rateSource = await evaluate(cdp, `({
+      url: !!document.getElementById('currency-sync-url'),
+      format: !!document.getElementById('currency-sync-format'),
+      save: !!document.getElementById('currency-sync-save'),
+      sync: !!document.getElementById('currency-sync-now'),
+      date: !!document.getElementById('currency-sync-date'),
+    })`)
+    check('settings expose the rate source panel', Object.values(rateSource).every(Boolean), JSON.stringify(rateSource))
 
     await evaluate(cdp, `document.getElementById('settings-password').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'password drawer')
@@ -661,6 +669,17 @@ async function main() {
     await setTheme(cdp, 'light')
     await evaluate(cdp, `document.querySelector('.nav[data-section="providers"]').click(); true`)
     await waitForSection(cdp, 'providers')
+    const modelCurrency = await evaluate(cdp, `(() => {
+      const card = [...document.querySelectorAll('#providers-list .panel')]
+        .find((panel) => panel.textContent.includes('openai-main'))
+      if (!card) return { found: false }
+      const summary = card.querySelector('details.models-toggle summary')
+      if (summary) summary.click()
+      const table = card.querySelector('details.models-toggle table')
+      if (!table) return { found: true, header: '' }
+      return { found: true, header: table.querySelector('thead') ? table.querySelector('thead').textContent : '' }
+    })()`)
+    check('model table shows an effective currency column', modelCurrency.found && modelCurrency.header.includes('CURRENCY'), JSON.stringify(modelCurrency))
     const lockArm = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#providers-list .panel')]
         .find((panel) => panel.textContent.includes('openai-main'))
@@ -689,6 +708,15 @@ async function main() {
     })()`)
     check('bulk key field is hidden until SHOW', bulk.found && bulk.before && !bulk.after, JSON.stringify(bulk))
     check('bulk key field does not rely on text-security', bulk.found && !bulk.masked && bulk.textSecurity !== 'disc', JSON.stringify(bulk))
+    const providerFields = await evaluate(cdp, `({
+      price: !!document.getElementById('provider-price-currency'),
+      probe: !!document.getElementById('provider-balance-probe'),
+      preset: !!document.getElementById('provider-balance-preset'),
+      key: !!document.getElementById('provider-balance-key'),
+      test: !!document.getElementById('provider-balance-test'),
+    })`)
+    check('provider drawer exposes price currency and balance probe',
+      Object.values(providerFields).every(Boolean), JSON.stringify(providerFields))
     const drawerAudit = await evaluate(cdp, `(() => {
       const drawer = document.getElementById('drawer')
       const body = document.getElementById('drawer-body')

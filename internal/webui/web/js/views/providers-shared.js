@@ -6,10 +6,18 @@ export let adminPools = []
 
 export let compatPresets = []
 
+export let balanceProbePresets = []
+
 export async function loadCompatPresets() {
   if (compatPresets.length) return
   const result = await api('/admin/compat-presets')
   if (result.ok) compatPresets = result.data.data || []
+}
+
+export async function loadBalanceProbePresets() {
+  if (balanceProbePresets.length) return
+  const result = await api('/admin/balance-probe/presets')
+  if (result.ok) balanceProbePresets = result.data.data || []
 }
 
 export function rotationOptions() {

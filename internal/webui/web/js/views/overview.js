@@ -35,6 +35,12 @@ export function renderQuota(quota) {
       value: formatDecimal(quota.balance, 2),
       currency: quota.currency || '',
     })))
+    if (quota.balance_base !== null && quota.balance_base !== undefined) {
+      upstream.append(el('span', 'note', t('quotas.balanceBase', {
+        value: formatDecimal(quota.balance_base, 2),
+        currency: quota.base_currency || '',
+      })))
+    }
   }
   if (quota.remaining_requests !== null && quota.remaining_requests !== undefined) {
     upstream.append(el('span', '', quota.limit_requests
