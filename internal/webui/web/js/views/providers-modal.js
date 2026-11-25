@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { el } from '../utils.js'
+import { el, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
 import { openDrawer, closeDrawer, drawerForm, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
 import { compatPresets, balanceProbePresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
@@ -33,6 +33,26 @@ export function authOptions() {
   ]
 }
 
+const currencyCodes = ['USD', 'EUR', 'RUB', 'CNY', 'KZT']
+
+function currencyOptions(current) {
+  const value = String(current || '').trim().toUpperCase()
+  const codes = currencyCodes.slice()
+  if (value && !codes.includes(value)) codes.push(value)
+  return [{ value: '', label: t('providers.currencyInherited') }]
+    .concat(codes.map((code) => ({ value: code, label: code })))
+}
+
+function priceValue(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number.toFixed(2) : '0.00'
+}
+
+function roundPrice(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? Math.max(0, Math.round(number * 100) / 100) : 0
+}
+
 export function openModelDrawer(provider, model) {
   const editing = !!model
   openDrawer(t(editing ? 'providers.editModel' : 'providers.createModel'), (body) => {
@@ -50,11 +70,13 @@ export function openModelDrawer(provider, model) {
       option.append(box, modalityIcon(name), el('span', 'modality-option-label', modalityLabel(name)))
       modalities.append(option)
     }
-    const inputPrice = makeInput('number', model ? model.InputPrice : '0')
-    const outputPrice = makeInput('number', model ? model.OutputPrice : '0')
-    const currency = makeInput('text', model ? model.Currency : '')
-    currency.id = 'model-currency'
-    currency.placeholder = t('providers.currencyInherited')
+    const inputPrice = makeInput('number', priceValue(model ? model.InputPrice : 0))
+    const outputPrice = makeInput('number', priceValue(model ? model.OutputPrice : 0))
+    inputPrice.min = outputPrice.min = '0'
+    inputPrice.step = outputPrice.step = '0.01'
+    const currencyValue = model ? String(model.Currency || '').toUpperCase() : ''
+    const currency = makeSelect(currencyOptions(currencyValue), currencyValue)
+    currency.querySelector('select').id = 'model-currency'
     const context = makeInput('number', model ? model.ContextLength : '')
     const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
 
@@ -141,8 +163,8 @@ export function openModelDrawer(provider, model) {
         alias: alias.value.trim(),
         modality: chosen[0],
         modalities: chosen,
-        input_price: Number(inputPrice.value) || 0,
-        output_price: Number(outputPrice.value) || 0,
+        input_price: roundPrice(inputPrice.value),
+        output_price: roundPrice(outputPrice.value),
         currency: currency.value.trim().toUpperCase(),
         context_length: Number(context.value) || 0,
         enabled: enabled.input.checked,
@@ -170,9 +192,9 @@ export function openProviderDrawer(provider) {
     const name = makeInput('text', provider ? provider.Name : '')
     const type = makeInput('text', provider ? provider.Type : 'custom')
     const base = makeInput('url', provider ? provider.BaseURL : '')
-    const priceCurrency = makeInput('text', provider ? provider.PriceCurrency : '')
-    priceCurrency.id = 'provider-price-currency'
-    priceCurrency.placeholder = t('providers.currencyInherited')
+    const priceCurrencyValue = provider ? String(provider.PriceCurrency || '').toUpperCase() : ''
+    const priceCurrency = makeSelect(currencyOptions(priceCurrencyValue), priceCurrencyValue)
+    priceCurrency.querySelector('select').id = 'provider-price-currency'
     const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
     const protocol = makeSelect([
       { value: 'openai', label: 'OPENAI' },
@@ -247,7 +269,7 @@ export function openProviderDrawer(provider) {
         return
       }
       probeResult.textContent = t('providers.balanceProbeResult', {
-        balance: result.data.balance === null || result.data.balance === undefined ? '-' : result.data.balance,
+        balance: result.data.balance === null || result.data.balance === undefined ? '-' : formatDecimal(result.data.balance, 2),
         currency: result.data.currency || '',
       })
     })

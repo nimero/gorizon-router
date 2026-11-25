@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { el, cell, badge, chip, formatDateTime, remaining, grid } from '../utils.js'
+import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
 import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showDrawerError, keyStatus, cellNode, showNotice, twoStepButton } from '../ui.js'
@@ -457,7 +457,7 @@ export function renderModels(provider) {
       const scope = makeSelect([
         { value: 'sync', label: t('providers.resetScopeSync') },
         { value: 'all', label: t('providers.resetScopeAll') },
-      ], 'sync')
+      ], 'all')
       const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
       wrap.append(scope)
       const button = twoStepButton('providers.resetCurrency', 'providers.resetCurrencyConfirm', async () => {
@@ -520,8 +520,8 @@ export function renderModels(provider) {
       cell(model.ModelID),
       cell(model.Alias || '-'),
       cellNode(modalityIcons(modelModalities(model))),
-      cell(model.InputPrice + ' ' + effectiveCurrency),
-      cell(model.OutputPrice + ' ' + effectiveCurrency),
+      cell(formatDecimal(model.InputPrice, 2) + ' ' + effectiveCurrency),
+      cell(formatDecimal(model.OutputPrice, 2) + ' ' + effectiveCurrency),
       currencyCell,
       cell(model.ContextLength || '-'),
       cellNode(state),

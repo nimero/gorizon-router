@@ -239,6 +239,7 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .language-status.error { color: var(--danger-color); }
 
 .btn.mini { padding: 3px 6px; min-height: 24px; font-size: 10px; }
+.chips .btn.mini { min-height: 32px; }
 .btn.danger { border-color: var(--danger-color); color: var(--danger-color); }
 .toggle {
   font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
@@ -333,13 +334,17 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 
 .inline-editor td { background: var(--bg-elevated); border-bottom: 1.5px solid var(--border-color); }
 .inline-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; padding: 6px 0; }
-.inline-form .field { display: flex; flex-direction: column; gap: 3px; }
+.inline-form .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .inline-form .field label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
-.inline-form input, .inline-form select {
+.inline-form input, .inline-form select, .inline-form .tselect-native {
+  width: 100%; min-width: 0;
   font-family: var(--mono); font-size: 11px; padding: 5px 6px; min-height: 28px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
 }
+.inline-form .tselect-native { display: flex; padding: 0; }
+.inline-form .tselect-native select { min-height: 26px; padding: 4px 6px; border: 0; font-size: 11px; }
 .inline-form .actions { display: flex; gap: 4px; }
+.inline-form .actions .btn { min-height: 28px; }
 .actions-cell { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 
 .action-menu-wrap { display: inline-flex; position: relative; }
@@ -493,6 +498,13 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
 .tselect-native select:hover { border-color: var(--accent-ink); }
 .tselect-native select:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chips .tselect-native select { min-height: 32px; border: 0; background: transparent; padding: 0 2px; font-size: 10px; }
+.chips .chip > .tselect-native {
+  align-self: stretch; display: flex; align-items: center;
+  margin: 0 -6px 0 2px;
+  border-left: 1.5px solid var(--border-color);
+  background: var(--bg-elevated);
+}
+.chips .chip > .tselect-native select { min-height: 29px; height: 29px; padding: 0 6px; }
 
 
 .empty {

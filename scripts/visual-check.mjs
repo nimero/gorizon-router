@@ -691,6 +691,25 @@ async function main() {
       return { found: true, header: table.querySelector('thead') ? table.querySelector('thead').textContent : '' }
     })()`)
     check('model table shows an effective currency column', modelCurrency.found && modelCurrency.header.includes('CURRENCY'), JSON.stringify(modelCurrency))
+    const modelPrices = await evaluate(cdp, `(() => {
+      const card = [...document.querySelectorAll('#providers-list .panel')].find((panel) => panel.textContent.includes('openai-main'))
+      const row = card && card.querySelector('details.models-toggle tbody tr')
+      if (!row) return { found: false }
+      const cells = [...row.children].map((cell) => cell.textContent.trim())
+      const scope = card.querySelector('.model-head .chip .tselect')
+      const chip = card.querySelector('.model-head .chip')
+      const buttons = [...card.querySelectorAll('.model-head .btn.mini')]
+      return {
+        found: true, input: cells[3], output: cells[4],
+        scope: scope ? scope.value : '',
+        buttonHeights: buttons.map((button) => Math.round(button.getBoundingClientRect().height)),
+        chipHeight: chip ? Math.round(chip.getBoundingClientRect().height) : 0,
+      }
+    })()`)
+    check('model prices use two decimals', modelPrices.found && /\.\d{2} USD$/.test(modelPrices.input) && /\.\d{2} USD$/.test(modelPrices.output), JSON.stringify(modelPrices))
+    check('currency reset defaults to all models', modelPrices.found && modelPrices.scope === 'all', JSON.stringify(modelPrices))
+    check('model toolbar controls share one height', modelPrices.found && modelPrices.buttonHeights.length > 0 &&
+      modelPrices.buttonHeights.every((height) => height === modelPrices.chipHeight), JSON.stringify(modelPrices))
     const lockArm = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#providers-list .panel')]
         .find((panel) => panel.textContent.includes('openai-main'))
@@ -728,6 +747,12 @@ async function main() {
     })`)
     check('provider drawer exposes price currency and balance probe',
       Object.values(providerFields).every(Boolean), JSON.stringify(providerFields))
+    const priceCurrency = await evaluate(cdp, `(() => {
+      const select = document.getElementById('provider-price-currency')
+      return { tag: select ? select.tagName : '', options: select ? [...select.options].map((option) => option.value) : [] }
+    })()`)
+    check('price currency uses a currency dropdown', priceCurrency.tag === 'SELECT' &&
+      ['', 'USD', 'EUR', 'RUB', 'CNY', 'KZT'].every((code) => priceCurrency.options.includes(code)), JSON.stringify(priceCurrency))
     const drawerAudit = await evaluate(cdp, `(() => {
       const drawer = document.getElementById('drawer')
       const body = document.getElementById('drawer-body')
@@ -770,8 +795,47 @@ async function main() {
     })()`)
     await waitFor(cdp, `document.getElementById('drawer').hidden`, 'drawer canceled')
 
+    const inlineField = await evaluate(cdp, `(() => {
+      const card = [...document.querySelectorAll('#providers-list .panel')].find((panel) => panel.textContent.includes('openai-main'))
+      const row = card && card.querySelector('table tbody tr')
+      const toggle = row && row.querySelector('.action-menu-toggle')
+      if (!toggle) return { found: false }
+      toggle.click()
+      const edit = [...document.querySelectorAll('.action-menu button')].find((button) => /EDIT/i.test(button.textContent))
+      if (!edit) return { found: false }
+      edit.click()
+      const form = card.querySelector('.inline-form')
+      const input = form && form.querySelector('input')
+      const sticky = form && form.querySelector('.tselect-native')
+      return {
+        found: Boolean(form && input && sticky),
+        input: input ? Math.round(input.getBoundingClientRect().height) : 0,
+        sticky: sticky ? Math.round(sticky.getBoundingClientRect().height) : 0,
+      }
+    })()`)
+    check('sticky proxy matches the inline field height',
+      inlineField.found && inlineField.input === inlineField.sticky, JSON.stringify(inlineField))
+    await evaluate(cdp, `(() => {
+      const form = document.querySelector('.inline-form')
+      const cancel = form && [...form.querySelectorAll('.actions .btn')].find((button) => /CANCEL/i.test(button.textContent))
+      if (cancel) cancel.click()
+      return true
+    })()`)
+
     await evaluate(cdp, `document.querySelector('.nav[data-section="proxies"]').click(); true`)
     await waitForSection(cdp, 'proxies')
+    const poolActions = await evaluate(cdp, `(() => {
+      const card = document.querySelector('#proxies-list .panel')
+      const chip = card && card.querySelector('.chips .chip')
+      const ping = card && [...card.querySelectorAll('.chips .btn.mini')].find((button) => /PING/i.test(button.textContent))
+      return {
+        found: Boolean(chip && ping),
+        chip: chip ? Math.round(chip.getBoundingClientRect().height) : 0,
+        ping: ping ? Math.round(ping.getBoundingClientRect().height) : 0,
+      }
+    })()`)
+    check('proxy pool actions share the chip height',
+      poolActions.found && poolActions.ping === poolActions.chip, JSON.stringify(poolActions))
     await evaluate(cdp, `document.getElementById('proxies-create').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'proxy pool drawer')
     const defaultHealth = await evaluate(cdp, `(() => {
