@@ -405,6 +405,8 @@ $('login-form').addEventListener('submit', async (event) => {
   $('password').value = ''
   refreshStatus()
   loadQuotas()
+  loadCurrencyPanel()
+  loadCurrencySource()
 })
 
 $('logout').addEventListener('click', async () => {
@@ -435,7 +437,10 @@ document.querySelectorAll('.nav[data-section]').forEach((button) => {
       loadQuotas()
     }
     if (button.dataset.section === 'logs' && !$('history-view').hidden) loadHistory()
-    if (button.dataset.section === 'settings') loadCurrencyPanel()
+    if (button.dataset.section === 'settings') {
+      loadCurrencyPanel()
+      loadCurrencySource()
+    }
     const loader = loaders[button.dataset.section]
     if (loader) loader()
   })

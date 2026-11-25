@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const OUT = path.resolve(process.env.GORIZON_VISUAL_OUT || path.join(ROOT, 'visual-report'))
 const PASSWORD = 'visual-check-password'
+const RATE_URL = 'https://www.cbr.ru/scripts/XML_daily.asp'
 const ADMIN = '/admin/'
 const THEMES = ['dark', 'light']
 const VIEWPORTS = [
@@ -315,6 +316,10 @@ async function seed(base, cookie) {
   })
   await call('POST', '/admin/settings', { key: 'cache_ttl_seconds', value: '3600' }, true)
   await call('POST', '/admin/settings', { key: 'request_timeout_seconds', value: '120' }, true)
+  await call('POST', '/admin/settings', {
+    key: 'currency_sync',
+    value: JSON.stringify({ url: RATE_URL, format: 'cbr' }),
+  }, true)
 }
 
 const AUDIT = String.raw`
@@ -606,6 +611,12 @@ async function main() {
       date: !!document.getElementById('currency-sync-date'),
     })`)
     check('settings expose the rate source panel', Object.values(rateSource).every(Boolean), JSON.stringify(rateSource))
+    const rateSourceValues = await evaluate(cdp, `({
+      url: document.getElementById('currency-sync-url').value,
+      format: document.getElementById('currency-sync-format').value,
+    })`)
+    check('settings load the saved rate source after login',
+      rateSourceValues.url === RATE_URL && rateSourceValues.format === 'cbr', JSON.stringify(rateSourceValues))
 
     await evaluate(cdp, `document.getElementById('settings-password').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'password drawer')

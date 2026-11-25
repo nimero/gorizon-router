@@ -231,6 +231,9 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .language-panel { margin-bottom: 16px; }
 .language-panel .panel-head { border-bottom: 0; }
 .currency-grid { padding: 0 14px 14px; }
+.rate-source-panel { padding-bottom: 14px; }
+.rate-source-grid { padding: 14px; }
+.rate-source-date { padding: 0 14px; }
 .language-panel .chips { align-items: center; }
 .language-status { padding: 0 14px 12px; }
 .language-status.error { color: var(--danger-color); }

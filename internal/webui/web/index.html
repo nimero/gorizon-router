@@ -279,7 +279,7 @@
             </div>
             <p id="currency-status" class="note language-status" aria-live="polite" hidden></p>
           </div>
-          <div class="panel">
+          <div class="panel rate-source-panel">
             <div class="panel-head">
               <div>
                 <h2 data-i18n="settings.rateSourceTitle">RATE SOURCE</h2>
@@ -290,10 +290,10 @@
                 <button id="currency-sync-now" class="btn accent" type="button" data-i18n="settings.syncNow">SYNC NOW</button>
               </div>
             </div>
-            <div class="form-grid currency-grid">
+            <div class="form-grid rate-source-grid">
               <label class="form-field wide">
                 <span data-i18n="settings.rateSourceUrl">SOURCE URL</span>
-                <input id="currency-sync-url" type="url" autocomplete="off">
+                <input id="currency-sync-url" type="url" autocomplete="off" placeholder="https://www.cbr.ru/scripts/XML_daily.asp">
               </label>
               <label class="form-field">
                 <span data-i18n="settings.rateSourceFormat">FORMAT</span>
@@ -310,7 +310,7 @@
               </label>
             </div>
             <p id="currency-sync-status" class="note language-status" aria-live="polite" hidden></p>
-            <p id="currency-sync-date" class="note mono"></p>
+            <p id="currency-sync-date" class="note mono rate-source-date"></p>
           </div>
           <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
           <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>

@@ -41,11 +41,17 @@ export function settingsActions(setting) {
           return
         }
         loadSettings()
+        refreshCurrencyPanels(setting.Key)
       },
     },
   ]))
   td.append(actions)
   return td
+}
+
+function refreshCurrencyPanels(key) {
+  if (key === 'currency') loadCurrencyPanel()
+  if (key === 'currency_sync' || key === 'currency_sync_at') loadCurrencySource()
 }
 
 export function openSettingDrawer(setting) {
@@ -77,6 +83,7 @@ export function openSettingDrawer(setting) {
       closeDrawer()
       showNotice('settings', 'settings.saved', false)
       loadSettings()
+      refreshCurrencyPanels(editing ? setting.Key : key.value.trim())
     })
   })
 }
@@ -187,6 +194,7 @@ export async function saveCurrency() {
     return
   }
   showCurrencyStatus('settings.currencySaved', false)
+  loadSettings()
   loadCurrencyPanel()
   loadCurrencySource()
   window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
@@ -265,6 +273,7 @@ export async function saveCurrencySource() {
     return
   }
   showCurrencySyncStatus('settings.rateSourceSaved', false)
+  loadSettings()
   loadCurrencySource()
 }
 
@@ -278,6 +287,7 @@ export async function syncCurrencyNow() {
     rates: result.data.rates || 0,
     value: formatDateTime(result.data.synced_at),
   })
+  loadSettings()
   loadCurrencyPanel()
   loadCurrencySource()
   window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
