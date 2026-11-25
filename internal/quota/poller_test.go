@@ -55,6 +55,38 @@ func TestPollerSkipsProvidersWithoutAProbe(t *testing.T) {
 	}
 }
 
+func TestPollerProbeFailureDoesNotStopOtherKeys(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"nope"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"balance":5}`))
+	}))
+	defer srv.Close()
+
+	reg := quota.NewRegistry(newClock().Now)
+	reg.Sync([]domain.ProviderKey{ruleKey(1, 0, 0, 0), ruleKey(2, 0, 0, 0)})
+	poller := quota.NewPoller(reg, srv.Client(), time.Hour)
+	providers := []domain.Provider{
+		balanceProvider(1, srv.URL, domain.BalanceProbe{Path: "/bad", Fields: domain.BalanceProbeFields{Balance: "balance"}}),
+		balanceProvider(2, srv.URL, domain.BalanceProbe{Path: "/good", Fields: domain.BalanceProbeFields{Balance: "balance"}}),
+	}
+	keys := []domain.ProviderKey{balanceKey(1, 1, "sk-bad"), balanceKey(2, 2, "sk-good")}
+	poller.PollOnce(context.Background(), providers, keys)
+
+	if snap, ok := reg.Snapshot(1); !ok || snap.Upstream.Balance != nil {
+		t.Errorf("failed key observation = %+v", snap)
+	}
+	if snap, ok := reg.Snapshot(2); !ok || snap.Upstream.Balance == nil || *snap.Upstream.Balance != 5 {
+		t.Errorf("healthy key observation = %+v", snap)
+	}
+	if keys[0].Status != domain.KeyActive {
+		t.Errorf("failed probe changed key status to %s", keys[0].Status)
+	}
+}
+
 func TestPollerRunStopsAfterCancel(t *testing.T) {
 	var calls atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
