@@ -11,6 +11,12 @@ import (
 	"gorizon-router/internal/currency"
 )
 
+func jsonSource(url string) currency.Source {
+	return func(context.Context) (currency.SyncConfig, error) {
+		return currency.SyncConfig{URL: url, Format: "json"}, nil
+	}
+}
+
 func TestSyncOnceFetchesAndAppliesRates(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"base":"EUR","rates":{"USD":0.9,"RUB":0.01}}`))
@@ -18,7 +24,7 @@ func TestSyncOnceFetchesAndAppliesRates(t *testing.T) {
 	defer srv.Close()
 
 	var applied *currency.Converter
-	syncer := currency.NewSyncer(srv.Client(), srv.URL, time.Hour, func(_ context.Context, c *currency.Converter) error {
+	syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), time.Hour, nil, func(_ context.Context, c *currency.Converter, _ time.Time) error {
 		applied = c
 		return nil
 	})
@@ -52,7 +58,7 @@ func TestSyncOnceRejectsBrokenResponses(t *testing.T) {
 			defer srv.Close()
 
 			applied := false
-			syncer := currency.NewSyncer(srv.Client(), srv.URL, time.Hour, func(context.Context, *currency.Converter) error {
+			syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), time.Hour, nil, func(context.Context, *currency.Converter, time.Time) error {
 				applied = true
 				return nil
 			})
@@ -74,7 +80,7 @@ func TestRunTicksAndStops(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	syncer := currency.NewSyncer(srv.Client(), srv.URL, 10*time.Millisecond, func(context.Context, *currency.Converter) error {
+	syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), 10*time.Millisecond, nil, func(context.Context, *currency.Converter, time.Time) error {
 		return nil
 	})
 	ctx, cancel := context.WithCancel(context.Background())

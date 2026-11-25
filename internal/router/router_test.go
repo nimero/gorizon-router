@@ -73,6 +73,7 @@ type fixtureOpts struct {
 	trustedOrigins     []string
 	corsOrigins        []string
 	db                 *sql.DB
+	currencySync       router.CurrencySyncer
 	metricsToken       string
 	disableDiagnostics bool
 }
@@ -113,37 +114,41 @@ func newFixture(o fixtureOpts) *fixture {
 		o.budget.Sync(clients)
 	}
 
+	server := router.New(router.Deps{
+		Cache:                 c,
+		Keys:                  keys,
+		Quotas:                quotas,
+		Proxies:               o.proxies,
+		FirstByteTimeout:      o.firstByte,
+		UpstreamTimeout:       o.upstreamTimeout,
+		UpstreamHeaderTimeout: o.headerTimeout,
+		StreamIdleTimeout:     o.streamIdle,
+		CustomBodyLimit:       o.customBody,
+		MaxInflightBodyBytes:  o.maxInflightBody,
+		Responses:             o.responses,
+		Limits:                o.limits,
+		Budget:                o.budget,
+		Logs:                  o.logs,
+		Money:                 o.money,
+		Video:                 o.video,
+		Routes:                o.routes,
+		Live:                  o.live,
+		Admin:                 o.admin,
+		Breaker:               o.breaker,
+		MetricsToken:          o.metricsToken,
+		DisableDiagnostics:    o.disableDiagnostics,
+		Client:                o.upstream,
+		CookieSecure:          o.cookieSecure,
+		ClientIP:              o.clientIP,
+		TrustedOrigins:        o.trustedOrigins,
+		CORSOrigins:           o.corsOrigins,
+		DB:                    o.db,
+	})
+	if o.currencySync != nil {
+		server.SetCurrencySync(o.currencySync)
+	}
 	return &fixture{
-		handler: router.New(router.Deps{
-			Cache:                 c,
-			Keys:                  keys,
-			Quotas:                quotas,
-			Proxies:               o.proxies,
-			FirstByteTimeout:      o.firstByte,
-			UpstreamTimeout:       o.upstreamTimeout,
-			UpstreamHeaderTimeout: o.headerTimeout,
-			StreamIdleTimeout:     o.streamIdle,
-			CustomBodyLimit:       o.customBody,
-			MaxInflightBodyBytes:  o.maxInflightBody,
-			Responses:             o.responses,
-			Limits:                o.limits,
-			Budget:                o.budget,
-			Logs:                  o.logs,
-			Money:                 o.money,
-			Video:                 o.video,
-			Routes:                o.routes,
-			Live:                  o.live,
-			Admin:                 o.admin,
-			Breaker:               o.breaker,
-			MetricsToken:          o.metricsToken,
-			DisableDiagnostics:    o.disableDiagnostics,
-			Client:                o.upstream,
-			CookieSecure:          o.cookieSecure,
-			ClientIP:              o.clientIP,
-			TrustedOrigins:        o.trustedOrigins,
-			CORSOrigins:           o.corsOrigins,
-			DB:                    o.db,
-		}),
+		handler:   server,
 		keys:      keys,
 		quotas:    quotas,
 		client:    o.client,

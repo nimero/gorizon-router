@@ -3,10 +3,12 @@ package currency
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"gorizon-router/internal/netguard"
@@ -15,60 +17,148 @@ import (
 // DefaultSyncInterval is the daily refresh cadence from the specification.
 const DefaultSyncInterval = 24 * time.Hour
 
-// Syncer refreshes rates from a configurable HTTP endpoint and passes the
-// result to Apply, which persists it.
+// ErrNotConfigured reports that no currency source is set.
+var ErrNotConfigured = errors.New("currency: sync source is not configured")
+
+// Source returns the current source configuration, so settings edits apply
+// without a restart.
+type Source func(context.Context) (SyncConfig, error)
+
+// Syncer refreshes rates from the configured source and passes the converted
+// result to Apply.
 type Syncer struct {
-	client   *http.Client
-	url      string
-	interval time.Duration
-	apply    func(context.Context, *Converter) error
+	client     *http.Client
+	source     Source
+	interval   time.Duration
+	targetBase func() string
+	apply      func(context.Context, *Converter, time.Time) error
 }
 
-// NewSyncer builds a syncer. The endpoint must answer
-// {"base":"USD","rates":{"EUR":1.1}}.
-func NewSyncer(client *http.Client, url string, interval time.Duration, apply func(context.Context, *Converter) error) *Syncer {
+// NewSyncer builds a syncer. A nil client uses the guarded default client.
+func NewSyncer(client *http.Client, source Source, interval time.Duration, targetBase func() string, apply func(context.Context, *Converter, time.Time) error) *Syncer {
 	if client == nil {
-		client = netguard.Client(10 * time.Second)
+		client = defaultSyncClient
 	}
 	if interval <= 0 {
 		interval = DefaultSyncInterval
 	}
-	return &Syncer{client: client, url: url, interval: interval, apply: apply}
+	if targetBase == nil {
+		targetBase = func() string { return "" }
+	}
+	return &Syncer{client: client, source: source, interval: interval, targetBase: targetBase, apply: apply}
 }
+
+var defaultSyncClient = netguard.Client(15 * time.Second)
 
 // SyncOnce fetches the rates and applies them.
 func (s *Syncer) SyncOnce(ctx context.Context) error {
-	if s.url == "" {
-		return fmt.Errorf("currency: sync URL is not configured")
+	if s.source == nil {
+		return ErrNotConfigured
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
+	cfg, err := s.source(ctx)
 	if err != nil {
-		return fmt.Errorf("currency: build sync request: %w", err)
+		return fmt.Errorf("currency: load sync source: %w", err)
 	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("currency: sync request: %w", err)
+	if err := cfg.Validate(); err != nil {
+		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("currency: sync endpoint returned %s", resp.Status)
+	if cfg.URL == "" {
+		return ErrNotConfigured
 	}
-
-	var cfg struct {
-		Base  string             `json:"base"`
-		Rates map[string]float64 `json:"rates"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&cfg); err != nil {
-		return fmt.Errorf("currency: decode sync response: %w", err)
-	}
-	converter, err := New(cfg.Base, cfg.Rates)
+	body, err := s.fetch(ctx, cfg.URL)
 	if err != nil {
 		return err
 	}
-	if err := s.apply(ctx, converter); err != nil {
+	sourceBase, rates, err := parseRates(cfg, body)
+	if err != nil {
+		return err
+	}
+	target := strings.ToUpper(strings.TrimSpace(s.targetBase()))
+	if target == "" {
+		target = sourceBase
+	}
+	rebased, err := Rebase(sourceBase, rates, target)
+	if err != nil {
+		return err
+	}
+	converter, err := New(target, rebased)
+	if err != nil {
+		return err
+	}
+	if s.apply == nil {
+		return fmt.Errorf("currency: sync has no apply callback")
+	}
+	if err := s.apply(ctx, converter, time.Now()); err != nil {
 		return fmt.Errorf("currency: apply synced rates: %w", err)
 	}
 	return nil
+}
+
+func (s *Syncer) fetch(ctx context.Context, rawURL string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("currency: build sync request: %w", err)
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("currency: sync request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("currency: sync endpoint returned %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("currency: read sync response: %w", err)
+	}
+	return body, nil
+}
+
+func parseRates(cfg SyncConfig, body []byte) (string, map[string]float64, error) {
+	if cfg.Format == "" || cfg.Format == "json" {
+		var payload struct {
+			Base  string             `json:"base"`
+			Rates map[string]float64 `json:"rates"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return "", nil, fmt.Errorf("currency: decode sync response: %w", err)
+		}
+		base := strings.ToUpper(strings.TrimSpace(payload.Base))
+		if base == "" {
+			return "", nil, fmt.Errorf("currency: sync response has no base")
+		}
+		return base, payload.Rates, nil
+	}
+	return ParseXMLRates(body, cfg)
+}
+
+// Rebase converts source-base rates into target-base rates.
+func Rebase(sourceBase string, rates map[string]float64, targetBase string) (map[string]float64, error) {
+	sourceBase = strings.ToUpper(strings.TrimSpace(sourceBase))
+	targetBase = strings.ToUpper(strings.TrimSpace(targetBase))
+	if sourceBase == "" || targetBase == "" {
+		return nil, fmt.Errorf("currency: rebase needs source and target bases")
+	}
+	targetRate := 1.0
+	if targetBase != sourceBase {
+		var ok bool
+		targetRate, ok = rates[targetBase]
+		if !ok || targetRate <= 0 {
+			return nil, fmt.Errorf("currency: source has no rate for %s", targetBase)
+		}
+	}
+	out := make(map[string]float64, len(rates)+1)
+	for code, rate := range rates {
+		if rate <= 0 {
+			continue
+		}
+		out[strings.ToUpper(code)] = rate / targetRate
+	}
+	if sourceBase != targetBase {
+		out[sourceBase] = 1 / targetRate
+	}
+	out[targetBase] = 1
+	return out, nil
 }
 
 // Run syncs immediately, then every interval until ctx is cancelled. A
@@ -89,7 +179,7 @@ func (s *Syncer) Run(ctx context.Context) {
 }
 
 func (s *Syncer) sync(ctx context.Context) {
-	if err := s.SyncOnce(ctx); err != nil {
+	if err := s.SyncOnce(ctx); err != nil && !errors.Is(err, ErrNotConfigured) {
 		slog.Warn("currency: rate sync failed", "error", err)
 	}
 }

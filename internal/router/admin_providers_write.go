@@ -13,6 +13,7 @@ type providerPayload struct {
 	Name              string          `json:"name"`
 	Type              string          `json:"type"`
 	BaseURL           string          `json:"base_url"`
+	PriceCurrency     string          `json:"price_currency"`
 	ProxyPoolID       *int64          `json:"proxy_pool_id"`
 	KillSwitch        bool            `json:"kill_switch"`
 	KeyRotation       string          `json:"key_rotation"`
@@ -22,6 +23,7 @@ type providerPayload struct {
 	APIProtocol       string          `json:"api_protocol"`
 	SupportsResponses *bool           `json:"supports_responses"`
 	Compat            json.RawMessage `json:"compat"`
+	BalanceProbe      json.RawMessage `json:"balance_probe"`
 }
 
 func (p providerPayload) input() (store.ProviderInput, error) {
@@ -45,6 +47,10 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 	if err != nil {
 		return store.ProviderInput{}, err
 	}
+	balanceProbe, err := domain.ParseBalanceProbe(string(p.BalanceProbe))
+	if err != nil {
+		return store.ProviderInput{}, err
+	}
 	protocol := domain.DefaultAPIProtocol(p.Type)
 	if p.APIProtocol != "" {
 		parsed, err := domain.ParseAPIProtocol(p.APIProtocol)
@@ -57,6 +63,7 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		Name:              p.Name,
 		Type:              p.Type,
 		BaseURL:           p.BaseURL,
+		PriceCurrency:     p.PriceCurrency,
 		ProxyPoolID:       p.ProxyPoolID,
 		KillSwitch:        p.KillSwitch,
 		KeyRotation:       rotation,
@@ -66,6 +73,7 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		APIProtocol:       protocol,
 		SupportsResponses: p.SupportsResponses,
 		Compat:            compat,
+		BalanceProbe:      balanceProbe,
 	}, nil
 }
 
@@ -84,6 +92,14 @@ func (s *Server) handleAdminProviderCreate(w http.ResponseWriter, r *http.Reques
 	}
 	id, err := store.CreateProvider(r.Context(), s.writeDB(), input)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidCurrency) {
+			writeError(w, http.StatusBadRequest, "invalid_currency", err.Error())
+			return
+		}
+		if errors.Is(err, store.ErrInvalidBalanceProbe) {
+			writeError(w, http.StatusBadRequest, "invalid_balance_probe", err.Error())
+			return
+		}
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
 			writeError(w, http.StatusBadRequest, "kill_switch_requires_pool", err.Error())
 			return
@@ -116,6 +132,14 @@ func (s *Server) handleAdminProviderUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	updated, err := store.UpdateProvider(r.Context(), s.writeDB(), id, input)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidCurrency) {
+			writeError(w, http.StatusBadRequest, "invalid_currency", err.Error())
+			return
+		}
+		if errors.Is(err, store.ErrInvalidBalanceProbe) {
+			writeError(w, http.StatusBadRequest, "invalid_balance_probe", err.Error())
+			return
+		}
 		if errors.Is(err, store.ErrKillSwitchRequiresPool) {
 			writeError(w, http.StatusBadRequest, "kill_switch_requires_pool", err.Error())
 			return

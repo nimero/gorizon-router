@@ -63,6 +63,11 @@ func newUpstreamClient(transport http.RoundTripper) *http.Client {
 	}
 }
 
+// CurrencySyncer refreshes the configured rate source on demand.
+type CurrencySyncer interface {
+	SyncOnce(context.Context) error
+}
+
 // Deps are the router's collaborators.
 type Deps struct {
 	Cache                 *cache.Cache
@@ -118,6 +123,7 @@ type Server struct {
 	budget              *budget.Ledger
 	logs                *requestlog.Writer
 	money               *currency.Converter
+	currencySync        CurrencySyncer
 	video               *videotask.Store
 	routes              *customroute.Registry
 	live                *livetail.Hub
@@ -132,6 +138,7 @@ type Server struct {
 	corsOrigins         []string
 	db                  *sql.DB
 	dbWrite             *sql.DB
+	handler             http.Handler
 	started             time.Time
 
 	skippedRows atomic.Int64
@@ -168,7 +175,7 @@ func serverHeader(next http.Handler) http.Handler {
 }
 
 // New builds the HTTP handler.
-func New(d Deps) http.Handler {
+func New(d Deps) *Server {
 	s := &Server{
 		cache:               d.Cache,
 		keys:                d.Keys,
@@ -270,6 +277,8 @@ func New(d Deps) http.Handler {
 	mux.Get("/admin/logs", s.handleAdminLogs)
 	mux.Get("/admin/providers", s.handleAdminProviders)
 	mux.Get("/admin/compat-presets", s.handleAdminCompatPresets)
+	mux.Get("/admin/balance-probe/presets", s.handleAdminBalanceProbePresets)
+	mux.Post("/admin/currency/sync", s.handleAdminCurrencySync)
 	mux.Post("/admin/providers", s.handleAdminProviderCreate)
 	mux.Put("/admin/providers/{providerID}", s.handleAdminProviderUpdate)
 	mux.Patch("/admin/providers/{providerID}", s.handleAdminProviderPatch)
@@ -283,6 +292,8 @@ func New(d Deps) http.Handler {
 	mux.Put("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelUpdate)
 	mux.Delete("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelDelete)
 	mux.Post("/admin/providers/{providerID}/models/sync", s.handleAdminModelSync)
+	mux.Post("/admin/providers/{providerID}/models/reset-currency", s.handleAdminModelCurrencyReset)
+	mux.Post("/admin/providers/{providerID}/balance-probe/test", s.handleAdminBalanceProbeTest)
 	mux.Get("/admin/quotas", s.handleAdminQuotas)
 	mux.Get("/admin/client-keys", s.handleAdminClientKeys)
 	mux.Post("/admin/client-keys", s.handleAdminClientKeyCreate)
@@ -314,7 +325,34 @@ func New(d Deps) http.Handler {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})
 	mux.Handle("/admin/*", http.StripPrefix("/admin/", webui.Handler()))
-	return s.corsMiddleware(s.resolveClientIP(mux))
+	s.handler = s.corsMiddleware(s.resolveClientIP(mux))
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+// SetCurrency swaps the billing converter without a restart.
+func (s *Server) SetCurrency(converter *currency.Converter) {
+	s.moneyMu.Lock()
+	s.money = converter
+	s.moneyMu.Unlock()
+}
+
+// CurrencyBase returns the current billing base currency.
+func (s *Server) CurrencyBase() string {
+	s.moneyMu.RLock()
+	defer s.moneyMu.RUnlock()
+	if s.money == nil {
+		return "USD"
+	}
+	return s.money.Base()
+}
+
+// SetCurrencySync installs the on-demand rate refresh worker.
+func (s *Server) SetCurrencySync(syncer CurrencySyncer) {
+	s.currencySync = syncer
 }
 
 // writeDB returns the dedicated write pool when configured, so admin writes
@@ -342,6 +380,9 @@ func (s *Server) reload(ctx context.Context) error {
 	}
 	s.cache.Replace(cache.NewSnapshot(cfg.Models, cfg.ClientKeys, cfg.ProviderKeys, cfg.Providers, cfg.Combos))
 	s.skippedRows.Store(int64(cfg.Skipped))
+	if converter, err := store.LoadCurrency(ctx, s.db); err == nil {
+		s.SetCurrency(converter)
+	}
 	if s.keys != nil {
 		s.keys.Sync(cfg.Providers, cfg.ProviderKeys)
 	}

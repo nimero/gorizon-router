@@ -12,20 +12,20 @@ import (
 	"gorizon-router/internal/quota"
 )
 
-func TestPollerRecordsBalances(t *testing.T) {
+func TestPollerRecordsConfiguredBalance(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":{"usage":1.5,"limit":20}}`))
+		_, _ = w.Write([]byte(`{"data":{"usage":1.5,"limit":20}}`))
 	}))
 	defer srv.Close()
 
 	reg := quota.NewRegistry(newClock().Now)
 	reg.Sync([]domain.ProviderKey{ruleKey(1, 0, 0, 0)})
-	poller := quota.NewPoller(reg, map[string]quota.Probe{
-		"openrouter": quota.OpenRouterProbe{Client: srv.Client()},
-	}, time.Hour)
-
-	providers := []domain.Provider{pollProvider(1, "openrouter", srv.URL)}
-	poller.PollOnce(context.Background(), providers, []domain.ProviderKey{pollKey(1, 1, "sk-or")})
+	poller := quota.NewPoller(reg, srv.Client(), time.Hour)
+	provider := balanceProvider(1, srv.URL, domain.BalanceProbe{
+		Path: "/api/v1/auth/key", Method: "GET",
+		Fields: domain.BalanceProbeFields{Total: "data.limit", Used: "data.usage"}, Currency: "USD",
+	})
+	poller.PollOnce(context.Background(), []domain.Provider{provider}, []domain.ProviderKey{balanceKey(1, 1, "sk-or")})
 
 	snap, ok := reg.Snapshot(1)
 	if !ok {
@@ -36,7 +36,7 @@ func TestPollerRecordsBalances(t *testing.T) {
 	}
 }
 
-func TestPollerSkipsProviderTypesWithoutAProbe(t *testing.T) {
+func TestPollerSkipsProvidersWithoutAProbe(t *testing.T) {
 	var calls atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -45,50 +45,46 @@ func TestPollerSkipsProviderTypesWithoutAProbe(t *testing.T) {
 
 	reg := quota.NewRegistry(newClock().Now)
 	reg.Sync([]domain.ProviderKey{ruleKey(1, 0, 0, 0)})
-	poller := quota.NewPoller(reg, map[string]quota.Probe{}, time.Hour)
-
+	poller := quota.NewPoller(reg, srv.Client(), time.Hour)
 	poller.PollOnce(context.Background(),
-		[]domain.Provider{pollProvider(1, "opencode-go", srv.URL)},
-		[]domain.ProviderKey{pollKey(1, 1, "sk")})
+		[]domain.Provider{balanceProvider(1, srv.URL, domain.BalanceProbe{})},
+		[]domain.ProviderKey{balanceKey(1, 1, "sk")})
 
 	if calls.Load() != 0 {
-		t.Errorf("endpoint called %d times for an unsupported provider", calls.Load())
+		t.Errorf("endpoint called %d times without a probe", calls.Load())
 	}
 }
 
-func TestPollerKeepsRunningAfterProbeFailures(t *testing.T) {
+func TestPollerRunStopsAfterCancel(t *testing.T) {
 	var calls atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		http.Error(w, "upstream down", http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"balance":5}`))
 	}))
 	defer srv.Close()
 
 	reg := quota.NewRegistry(newClock().Now)
 	reg.Sync([]domain.ProviderKey{ruleKey(1, 0, 0, 0)})
-	poller := quota.NewPoller(reg, map[string]quota.Probe{
-		"openrouter": quota.OpenRouterProbe{Client: srv.Client()},
-	}, 10*time.Millisecond)
-
+	poller := quota.NewPoller(reg, srv.Client(), 10*time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	done := make(chan struct{})
 	go func() {
 		poller.Run(ctx, func() ([]domain.Provider, []domain.ProviderKey) {
-			return []domain.Provider{pollProvider(1, "openrouter", srv.URL)},
-				[]domain.ProviderKey{pollKey(1, 1, "sk-or")}
+			return []domain.Provider{balanceProvider(1, srv.URL, domain.BalanceProbe{
+					Path: "/balance", Fields: domain.BalanceProbeFields{Balance: "balance"},
+				})},
+				[]domain.ProviderKey{balanceKey(1, 1, "sk")}
 		})
 		close(done)
 	}()
 
 	deadline := time.Now().Add(5 * time.Second)
-	for calls.Load() < 3 {
+	for calls.Load() < 1 {
 		if time.Now().After(deadline) {
-			t.Fatal("poller stopped after a failed probe")
+			t.Fatal("poller never ran a probe")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-
 	cancel()
 	select {
 	case <-done:

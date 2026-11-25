@@ -19,11 +19,20 @@ var ErrKillSwitchRequiresPool = errors.New("kill switch requires a proxy pool")
 // ErrPoolInUseByKillSwitch protects a pool that enforces strict IP locking.
 var ErrPoolInUseByKillSwitch = errors.New("proxy pool is assigned to a kill-switch provider")
 
+// ErrInvalidCurrency reports a currency code that is neither empty nor three
+// Latin letters.
+var ErrInvalidCurrency = errors.New("invalid currency")
+
+// ErrInvalidBalanceProbe reports a malformed or unsafe balance probe.
+var ErrInvalidBalanceProbe = errors.New("invalid balance probe")
+
 // ProviderInput is a full provider row from the admin drawer.
 type ProviderInput struct {
 	Name              string
 	Type              string
 	BaseURL           string
+	PriceCurrency     string
+	BalanceProbe      domain.BalanceProbe
 	ProxyPoolID       *int64
 	KillSwitch        bool
 	KeyRotation       domain.RotationStrategy
@@ -73,6 +82,13 @@ func validateProviderInput(in *ProviderInput) error {
 			return err
 		}
 	}
+	in.PriceCurrency = domain.NormalizeCurrency(in.PriceCurrency)
+	if !domain.ValidCurrency(in.PriceCurrency) {
+		return ErrInvalidCurrency
+	}
+	if err := in.BalanceProbe.Validate(in.BaseURL); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidBalanceProbe, err)
+	}
 	if err := in.Compat.Validate(); err != nil {
 		return err
 	}
@@ -104,6 +120,17 @@ func providerCompatJSON(cfg domain.CompatConfig) (string, error) {
 	}
 	if len(raw) == 0 || string(raw) == "null" {
 		return "{}", nil
+	}
+	return string(raw), nil
+}
+
+func providerBalanceProbeJSON(probe domain.BalanceProbe) (any, error) {
+	if probe.Empty() {
+		return nil, nil
+	}
+	raw, err := json.Marshal(probe)
+	if err != nil {
+		return nil, fmt.Errorf("store: encode balance probe: %w", err)
 	}
 	return string(raw), nil
 }
@@ -140,13 +167,17 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	if err != nil {
 		return 0, err
 	}
+	balanceProbe, err := providerBalanceProbeJSON(in.BalanceProbe)
+	if err != nil {
+		return 0, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO providers (
-			name, type, base_url, proxy_pool_id, kill_switch, key_rotation_strategy,
-			auto_sync_models, custom_headers_json, compat_json, api_protocol, supports_responses, is_enabled
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
-		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
+			name, type, base_url, price_currency, proxy_pool_id, kill_switch, key_rotation_strategy,
+			auto_sync_models, custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses, is_enabled
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), in.PriceCurrency, nullableID(in.ProxyPoolID),
+		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, balanceProbe,
 		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider: %w", err)
@@ -169,14 +200,18 @@ func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInpu
 	if err != nil {
 		return false, err
 	}
+	balanceProbe, err := providerBalanceProbeJSON(in.BalanceProbe)
+	if err != nil {
+		return false, err
+	}
 	result, err := conn.ExecContext(ctx, `
 		UPDATE providers SET
-			name = ?, type = ?, base_url = ?, proxy_pool_id = ?, kill_switch = ?,
+			name = ?, type = ?, base_url = ?, price_currency = ?, proxy_pool_id = ?, kill_switch = ?,
 			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?,
-			compat_json = ?, api_protocol = ?, supports_responses = ?, is_enabled = ?
+			compat_json = ?, balance_probe_json = ?, api_protocol = ?, supports_responses = ?, is_enabled = ?
 		WHERE id = ?
-	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), nullableID(in.ProxyPoolID),
-		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat,
+	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), in.PriceCurrency, nullableID(in.ProxyPoolID),
+		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, balanceProbe,
 		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled), id)
 	if err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)

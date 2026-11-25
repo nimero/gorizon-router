@@ -64,11 +64,9 @@ func prepareModelInput(in *ModelInput) error {
 	if in.ContextLength < 0 {
 		return fmt.Errorf("context length must not be negative")
 	}
-	if in.Currency == "" {
-		in.Currency = "USD"
-	}
-	if len(in.Currency) != 3 {
-		return fmt.Errorf("currency must be a three-letter code")
+	in.Currency = domain.NormalizeCurrency(in.Currency)
+	if !domain.ValidCurrency(in.Currency) {
+		return ErrInvalidCurrency
 	}
 	return nil
 }
@@ -99,7 +97,7 @@ func CreateModel(ctx context.Context, conn *sql.DB, providerID int64, in ModelIn
 		INSERT INTO models (provider_id, model_id, alias, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, upstream_config_json, price_source)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')
 	`, providerID, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
-		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream)
+		in.Currency, in.ContextLength, boolInt(in.Enabled), upstream)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert model: %w", err)
 	}
@@ -124,7 +122,7 @@ func UpdateModel(ctx context.Context, conn *sql.DB, providerID, modelRowID int64
 			currency = ?, context_length = ?, is_enabled = ?, upstream_config_json = ?, price_source = 'manual'
 		WHERE id = ? AND provider_id = ?
 	`, in.ModelID, nullString(in.Alias), string(in.Modality), modalities, in.InputPrice, in.OutputPrice,
-		strings.ToUpper(in.Currency), in.ContextLength, boolInt(in.Enabled), upstream, modelRowID, providerID)
+		in.Currency, in.ContextLength, boolInt(in.Enabled), upstream, modelRowID, providerID)
 	if err != nil {
 		return false, fmt.Errorf("store: update model: %w", err)
 	}
@@ -167,7 +165,6 @@ type SyncedModel struct {
 	Modalities    []domain.Modality
 	InputPrice    float64
 	OutputPrice   float64
-	Currency      string
 	ContextLength int
 }
 
@@ -185,8 +182,9 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 }
 
 // SyncModels applies one synchronization pass. Full mode explicitly overwrites
-// prices, currency, context length and modalities on existing rows, including
-// rows marked manual. Missing upstream values never erase a stored value.
+// prices, context length and modalities on existing rows, including rows marked
+// manual. Missing upstream values never erase a stored value, and the stored
+// currency is never touched.
 func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel, full bool) (SyncResult, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -196,7 +194,7 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO models (provider_id, model_id, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, price_source)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'sync')
+		VALUES (?, ?, ?, ?, ?, ?, '', ?, 1, 'sync')
 		ON CONFLICT(provider_id, model_id) DO NOTHING
 	`)
 	if err != nil {
@@ -220,7 +218,6 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		UPDATE models
 		SET input_price = CASE WHEN input_price = 0 AND ? > 0 THEN ? ELSE input_price END,
 		    output_price = CASE WHEN output_price = 0 AND ? > 0 THEN ? ELSE output_price END,
-		    currency = CASE WHEN input_price = 0 AND output_price = 0 AND ? = 1 THEN ? ELSE currency END,
 		    context_length = CASE WHEN (context_length IS NULL OR context_length = 0) AND ? > 0 THEN ? ELSE context_length END
 		WHERE provider_id = ? AND model_id = ?
 		  AND price_source = 'sync'
@@ -234,7 +231,6 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		UPDATE models
 		SET input_price = CASE WHEN ? > 0 THEN ? ELSE input_price END,
 		    output_price = CASE WHEN ? > 0 THEN ? ELSE output_price END,
-		    currency = CASE WHEN ? > 0 OR ? > 0 THEN ? ELSE currency END,
 		    context_length = CASE WHEN ? > 0 THEN ? ELSE context_length END,
 		    modality = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
 		                    THEN ? ELSE modality END,
@@ -277,16 +273,12 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		if contextLength < 0 {
 			contextLength = 0
 		}
-		currency := strings.ToUpper(strings.TrimSpace(model.Currency))
-		if currency == "" {
-			currency = "USD"
-		}
 		var contextValue any
 		if contextLength > 0 {
 			contextValue = contextLength
 		}
 		insert, err := stmt.ExecContext(ctx, providerID, modelID, string(normalized[0]), encoded,
-			inputPrice, outputPrice, currency, contextValue)
+			inputPrice, outputPrice, contextValue)
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}
@@ -296,8 +288,7 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		}
 		if full {
 			updated, err := fullRefresh.ExecContext(ctx,
-				inputPrice, inputPrice, outputPrice, outputPrice,
-				inputPrice, outputPrice, currency, contextLength, contextLength,
+				inputPrice, inputPrice, outputPrice, outputPrice, contextLength, contextLength,
 				string(normalized[0]), encoded, inputPrice, outputPrice,
 				providerID, modelID)
 			if err != nil {
@@ -312,13 +303,8 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("store: refresh modalities for %q: %w", modelID, err)
 		}
-		hasPrice := 0
-		if inputPrice > 0 || outputPrice > 0 {
-			hasPrice = 1
-		}
 		pricesUpdated, err := priceRefresh.ExecContext(ctx,
-			inputPrice, inputPrice, outputPrice, outputPrice,
-			hasPrice, currency, contextLength, contextLength,
+			inputPrice, inputPrice, outputPrice, outputPrice, contextLength, contextLength,
 			providerID, modelID)
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("store: refresh price for %q: %w", modelID, err)
@@ -333,4 +319,26 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		return SyncResult{}, fmt.Errorf("store: commit model sync: %w", err)
 	}
 	return result, nil
+}
+
+// ResetProviderModelsCurrency clears stored model currencies so they inherit
+// the provider or base currency. Scope "sync" keeps manual overrides.
+func ResetProviderModelsCurrency(ctx context.Context, conn *sql.DB, providerID int64, scope string) (int64, error) {
+	query := `UPDATE models SET currency = '' WHERE provider_id = ?`
+	switch scope {
+	case "all":
+	case "sync":
+		query += ` AND price_source = 'sync'`
+	default:
+		return 0, fmt.Errorf("currency reset scope must be all or sync")
+	}
+	result, err := conn.ExecContext(ctx, query, providerID)
+	if err != nil {
+		return 0, fmt.Errorf("store: reset model currency: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: reset model currency rows: %w", err)
+	}
+	return affected, nil
 }

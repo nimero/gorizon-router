@@ -19,6 +19,9 @@ type ProviderAdmin struct {
 	Name              string
 	Type              string
 	BaseURL           string
+	PriceCurrency     string
+	BalanceProbe      domain.BalanceProbe
+	BalanceProbeJSON  string
 	ProxyPoolID       *int64
 	KillSwitch        bool
 	KeyRotation       string
@@ -53,17 +56,18 @@ type ProviderKeyAdmin struct {
 
 // ModelAdmin is one model row as configured.
 type ModelAdmin struct {
-	ID            int64
-	ModelID       string
-	Alias         string
-	Modality      string
-	Modalities    []domain.Modality
-	InputPrice    float64
-	OutputPrice   float64
-	Currency      string
-	ContextLength int
-	Enabled       bool
-	Upstream      domain.UpstreamConfig
+	ID                int64
+	ModelID           string
+	Alias             string
+	Modality          string
+	Modalities        []domain.Modality
+	InputPrice        float64
+	OutputPrice       float64
+	Currency          string
+	EffectiveCurrency string
+	ContextLength     int
+	Enabled           bool
+	Upstream          domain.UpstreamConfig
 }
 
 // ClientKeyAdmin is one client key without its hash.
@@ -114,8 +118,8 @@ type Setting struct {
 // ListProviders returns every provider, enabled or not, with its keys and models.
 func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, type, base_url, proxy_pool_id, kill_switch,
-		       key_rotation_strategy, custom_headers_json, compat_json, api_protocol,
+		SELECT id, name, type, base_url, price_currency, proxy_pool_id, kill_switch,
+		       key_rotation_strategy, custom_headers_json, compat_json, balance_probe_json, api_protocol,
 		       supports_responses, auto_sync_models, is_enabled,
 		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
 		FROM providers
@@ -134,12 +138,13 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			poolID  sql.NullInt64
 			headers sql.NullString
 			compat  string
+			probe   sql.NullString
 			kill    int
 			auto    int
 			enabled int
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &kill,
-			&p.KeyRotation, &headers, &compat, &p.APIProtocol, &p.SupportsResponses, &auto, &enabled, &p.ModelCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.PriceCurrency, &poolID, &kill,
+			&p.KeyRotation, &headers, &compat, &probe, &p.APIProtocol, &p.SupportsResponses, &auto, &enabled, &p.ModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
 		plainHeaders, err := decryptNullable(headers)
@@ -153,6 +158,15 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 		p.Compat, err = domain.ParseCompat(compat)
 		if err != nil {
 			return nil, fmt.Errorf("store: provider %d: %w", p.ID, err)
+		}
+		if probe.Valid && probe.String != "" {
+			p.BalanceProbeJSON = probe.String
+			parsed, err := domain.ParseBalanceProbe(probe.String)
+			if err != nil {
+				slog.Warn("store: ignoring invalid balance probe", "provider_id", p.ID, "error", err)
+			} else {
+				p.BalanceProbe = parsed
+			}
 		}
 		p.AuthScheme = string(scheme)
 		p.KillSwitch = kill == 1
@@ -172,7 +186,7 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 	if err := attachProviderKeys(ctx, conn, providers, byID); err != nil {
 		return nil, err
 	}
-	if err := attachProviderModels(ctx, conn, providers, byID); err != nil {
+	if err := attachProviderModels(ctx, conn, providers, byID, loadCurrencyBase(ctx, conn)); err != nil {
 		return nil, err
 	}
 	return providers, nil
@@ -241,7 +255,7 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 	return nil
 }
 
-func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int) error {
+func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int, baseCurrency string) error {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, provider_id, model_id, alias, modality, modalities_json, input_price,
 		       output_price, currency, context_length, is_enabled, upstream_config_json
@@ -271,6 +285,15 @@ func attachProviderModels(ctx context.Context, conn *sql.DB, providers []Provide
 		m.ContextLength = int(context.Int64)
 		m.Enabled = enabled == 1
 		m.Modalities = modelModalities(m.Modality, modsJSON)
+		if i, ok := byID[provider]; ok {
+			m.EffectiveCurrency = m.Currency
+			if m.EffectiveCurrency == "" {
+				m.EffectiveCurrency = providers[i].PriceCurrency
+			}
+			if m.EffectiveCurrency == "" {
+				m.EffectiveCurrency = baseCurrency
+			}
+		}
 		if upstreamJS.Valid && upstreamJS.String != "" {
 			cfg, err := domain.ParseUpstreamConfig(upstreamJS.String)
 			if err != nil {

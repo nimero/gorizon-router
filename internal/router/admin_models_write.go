@@ -1,6 +1,7 @@
 package router
 
 import (
+	"errors"
 	"net/http"
 
 	"gorizon-router/internal/domain"
@@ -76,6 +77,10 @@ func (s *Server) handleAdminModelCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	id, err := store.CreateModel(r.Context(), s.writeDB(), providerID, input)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidCurrency) {
+			writeError(w, http.StatusBadRequest, "invalid_currency", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "model_create_failed", err.Error())
 		return
 	}
@@ -108,6 +113,10 @@ func (s *Server) handleAdminModelUpdate(w http.ResponseWriter, r *http.Request) 
 	}
 	updated, err := store.UpdateModel(r.Context(), s.writeDB(), providerID, modelID, input)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidCurrency) {
+			writeError(w, http.StatusBadRequest, "invalid_currency", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "model_update_failed", err.Error())
 		return
 	}

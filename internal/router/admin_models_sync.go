@@ -66,6 +66,35 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleAdminModelCurrencyReset(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	providerID, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	var payload struct {
+		Scope string `json:"scope"`
+	}
+	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	if payload.Scope != "all" && payload.Scope != "sync" {
+		writeError(w, http.StatusBadRequest, "invalid_scope", "scope must be all or sync")
+		return
+	}
+	updated, err := store.ResetProviderModelsCurrency(r.Context(), s.writeDB(), providerID, payload.Scope)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "currency_reset_failed", "could not reset model currency")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
+}
+
 func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provider, key domain.ProviderKey) ([]store.SyncedModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -110,7 +139,6 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			ContextLength    int             `json:"context_length"`
 			InputPricePer1M  float64         `json:"input_price_per_1m"`
 			OutputPricePer1M float64         `json:"output_price_per_1m"`
-			PriceCurrency    string          `json:"price_currency"`
 			PricingBasis     string          `json:"pricing_basis"`
 			Pricing          struct {
 				Prompt     json.RawMessage `json:"prompt"`
@@ -199,14 +227,10 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 		if contextLength == 0 {
 			contextLength = entry.Limit.Context
 		}
-		currency := strings.ToUpper(strings.TrimSpace(entry.PriceCurrency))
-		if currency == "" {
-			currency = "USD"
-		}
 		models = append(models, store.SyncedModel{
 			ModelID: id, Modalities: canonicalModalities(set),
 			InputPrice: inputPrice, OutputPrice: outputPrice,
-			Currency: currency, ContextLength: contextLength,
+			ContextLength: contextLength,
 		})
 	}
 	for _, entry := range payload.Models {

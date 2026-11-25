@@ -26,6 +26,31 @@ func adminJSONRequest(t *testing.T, srv string, method, path, body string, cooki
 	return resp.StatusCode, readBody(t, resp)
 }
 
+func TestAdminProviderCurrencyValidation(t *testing.T) {
+	_, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers",
+		`{"name":"cur","type":"custom","base_url":"https://cur.example","price_currency":"rubles"}`, cookie)
+	if status != http.StatusBadRequest || !strings.Contains(body, "invalid_currency") {
+		t.Fatalf("invalid currency = %d %s", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers",
+		`{"name":"cur","type":"custom","base_url":"https://cur.example","price_currency":"rub"}`, cookie)
+	if status != http.StatusCreated {
+		t.Fatalf("valid currency = %d %s", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodGet, "/admin/providers", ``, cookie)
+	if status != http.StatusOK || !strings.Contains(body, `"PriceCurrency":"RUB"`) {
+		t.Errorf("providers = %d %s", status, body)
+	}
+	status, body = adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers/1/models",
+		`{"model_id":"bad-currency","modality":"chat","currency":"US"}`, cookie)
+	if status != http.StatusBadRequest || !strings.Contains(body, "invalid_currency") {
+		t.Errorf("invalid model currency = %d %s", status, body)
+	}
+}
+
 func TestAdminProviderCRUDAndInlinePatch(t *testing.T) {
 	_, srv := adminResourceFixture(t)
 	cookie := loginCookie(t, srv)

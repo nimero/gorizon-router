@@ -29,6 +29,12 @@ func TestSettingsCreateDeleteAndValidation(t *testing.T) {
 	if err := store.ValidateSetting("ui_language", "de"); err == nil {
 		t.Error("invalid language accepted")
 	}
+	if err := store.ValidateSetting("currency_sync", `{"url":"https://www.cbr.ru/scripts/XML_daily.asp","format":"cbr"}`); err != nil {
+		t.Errorf("valid currency source rejected: %v", err)
+	}
+	if err := store.ValidateSetting("currency_sync", `{"url":"https://example.com/rates.xml","format":"xml"}`); err == nil {
+		t.Error("xml currency source without a mapping was accepted")
+	}
 	if deleted, err := store.DeleteSetting(ctx, conn, "cache_ttl_seconds"); err != nil || !deleted {
 		t.Errorf("DeleteSetting = %v, %v", deleted, err)
 	}

@@ -239,6 +239,16 @@ func validCompatPath(path string) bool {
 	return true
 }
 
+// ValidHeaderName reports whether a custom header may be sent upstream.
+func ValidHeaderName(name string) bool {
+	return validHeaderName(name) && !compatForbiddenHeader(name)
+}
+
+// ValidHeaderValue rejects control characters in a custom header value.
+func ValidHeaderValue(value string) bool {
+	return validHeaderValue(value)
+}
+
 // CompatPreset is a named compatibility profile offered by the admin UI.
 type CompatPreset struct {
 	ID          string       `json:"id"`

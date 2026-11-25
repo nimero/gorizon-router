@@ -50,7 +50,7 @@ gorizon-router/
 | Rotation | Стратегия выбора ключа внутри провайдера: `round_robin` (взвешенный, smooth), `least_used`, `failover` (первый по id — основной). |
 | Passive sniffing | Чтение остатков из заголовков ответа провайдера (`x-ratelimit-*`, `anthropic-ratelimit-*`) на лету, без задержки стрима. |
 | Rolling window | Локальный счётчик запросов/токенов за окно (`quota_config_json`: `{"requests":45,"window":"5h"}`) для подписок без точных заголовков. |
-| Quota poller | Фоновый опрос балансовых эндпоинтов: OpenRouter `/api/v1/auth/key`, DeepSeek `/user/balance`. Ошибка одного провайдера не останавливает остальные. |
+| Quota poller | Фоновый опрос балансов по `providers.balance_probe_json` для каждого активного ключа. Интервал задаётся в конфиге (1 минута–24 часа), ошибки повторяются с экспоненциальной задержкой до 1 часа и не меняют статус ключа. |
 | Combo | Виртуальное имя модели с цепочкой целей. `fallback` идёт по порядку, `weighted_round_robin` выбирает по весам, `cheapest_first` сортирует по цене, `least_latency` — по EWMA задержки провайдера. |
 | TTFT | Время до первого байта ответа. В комбо-цепочке молчащий апстрим отменяется через `FirstByteTimeout` (по умолчанию 3 с) и запрос уходит следующей цели. |
 | RPM / TPM / RPD | Лимиты клиентского ключа: запросы в минуту, запросы за скользящие 24 часа и токены в минуту. RPM/RPD проверяются до запроса; TPM пополняется токенами из `usage` non-stream JSON и SSE-чанков (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`), а без `usage` — оценкой `bytes/4`. `0` — без лимита. |
@@ -58,16 +58,18 @@ gorizon-router/
 | Upstream routing | `models.upstream_config_json`: `order`, `ignore`, `allow_fallbacks`, `quantizations`, `sort`, `extra_body`, `extra_headers`. Для агрегаторов объект `"provider"` инжектится в JSON-тело, а фактический хостер из ответа (`provider` или заголовок) пишется в `request_logs.sub_provider`. |
 | Budget | Финансовый лимит ключа в базовой валюте. Расход начисляется в памяти, сбрасывается в SQLite раз в 15 с и учитывает `reset_period` (daily/monthly); исчерпанный бюджет отвечает 402 до обращения к провайдеру. |
 | Async writer | `requestlog.Writer`: буферизированный канал + пакетная запись в `request_logs`; при переполнении событие дропается (счётчик `Dropped`), HTTP-ответ не ждёт SQLite. При shutdown очередь дочищается. |
-| Cost | Стоимость = `prompt*input_price + completion*output_price` за 1M токенов, конвертируется в базовую валюту из `settings["currency"]`. Попадание в кэш пишется с cost 0. |
+| Cost | Стоимость = `prompt*input_price + completion*output_price` за 1M токенов. Валюта: явная `models.currency`, иначе `providers.price_currency`, иначе базовая из `settings["currency"]`; конвертация в базу идёт по этой эффективной валюте. |
+| Price currency | `providers.price_currency` задаёт валюту цен провайдера. Пустая `models.currency` наследует её, `POST /admin/providers/{id}/models/reset-currency` с `{"scope":"all"\|"sync"}` очищает явные валюты моделей. |
+| Balance probe | `providers.balance_probe_json`: путь, метод, JSON-пути полей, валюта, делитель, интервал и переопределение auth. Пресеты OpenRouter и DeepSeek, проверка через `POST /admin/providers/{id}/balance-probe/test`. |
 | Video task | `POST /v1/video/generations` возвращает id и сохраняет маппинг id -> provider + provider key (миграция `0008` с каскадным удалением). `GET` поллит только владелец ключа ровно тем ключом, который создал задачу; маппинги живут 30 дней и ограничены 1000 на ключ. |
 | Custom route | Префикс из `settings["custom_routes"]` (`{"routes":[{"prefix":"/custom/x","provider_id":1}]}`) проксируется как есть: тот же метод, тело, query; auth, лимиты и прокси-пулы применяет Gorizon. Ключ с непустым `allowed_models` получает маршрут только явным разрешением `custom:<prefix>`. |
 | Compression | `compression_config_json` ключа: обрезка tool-выводов в середине и скользящее окно (system-промпт и последние N сообщений). Оценка токенов — `bytes/4`. |
 | Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
 | Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
-| Currency sync | Воркер `currency.Syncer` раз в сутки забирает `{"base","rates"}` с настроенного URL и сохраняет в `settings["currency"]`; ручные курсы работают без воркера. |
+| Currency sync | Воркер `currency.Syncer` забирает курсы из `settings["currency_sync"]` (JSON, CBR XML, ECB XML или свой XML-маппинг) и атомарно заменяет живой конвертер; ручные курсы работают без воркера. |
 | Admin UI | `/admin/` — встроенная через `embed` админка по локальной UI-спецификации: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage, локализация EN/RU в `settings["ui_language"]`. Интерактивный CRUD: action headers с поиском, правый drawer 460px, пресеты провайдеров, inline-ключи и квоты, редактор комбо, массовый импорт прокси и ping. |
 | Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`, `/admin/quotas`: только с admin-сессией. Ключи отдаются маской, proxy URL без credentials, секреты settings как `[redacted]`. |
-| Admin CRUD | `POST/PUT/PATCH/DELETE /admin/providers`, `/admin/providers/{id}/keys`, `/admin/providers/{id}/models`, `/admin/combos`, `/admin/client-keys`, `/admin/proxy-pools`, `/admin/proxy-pools/{id}/proxies`, `/admin/settings`; `POST /admin/providers/{id}/models/sync`; `PUT /admin/password`. После записи hot snapshot и keypool/quota перезагружаются без рестарта. |
+| Admin CRUD | `POST/PUT/PATCH/DELETE /admin/providers`, `/admin/providers/{id}/keys`, `/admin/providers/{id}/models`, `/admin/combos`, `/admin/client-keys`, `/admin/proxy-pools`, `/admin/proxy-pools/{id}/proxies`, `/admin/settings`; `POST /admin/providers/{id}/models/sync`, `/admin/providers/{id}/models/reset-currency`, `/admin/providers/{id}/balance-probe/test`, `/admin/currency/sync`; `PUT /admin/password`. После записи hot snapshot и keypool/quota перезагружаются без рестарта. |
 | Admin language | `PUT /admin/settings/ui_language` с `{"value":"en|ru"}`: сохраняет язык в `settings`, `/admin/session` возвращает его для начальной загрузки. |
 | Admin quotas | `GET /admin/quotas`: runtime-окна по каждому provider key (requests/tokens, reset) и последнее upstream-наблюдение (balance, remaining, reset). Данные из памяти `quota.Registry`, без SQLite на горячем пути. |
 | Provider key reset | `POST /admin/providers/{providerID}/keys/{keyID}/reset`: снимает cooldown/exhausted, пишет `status='active'` в SQLite и сразу обновляет живой pool, без рестарта. |
@@ -121,9 +123,9 @@ gorizon-router/
 
 - Runtime-состояние ключей и квот пишется фоновым `runtimepersist.Writer` раз в 15 секунд. Рестарт восстанавливает статусы/cooldown и суммарные окна запросов/токенов; точная история событий окна не сохраняется.
 - Панель квот после рестарта восстанавливает суммарное окно и последнее upstream-наблюдение из `provider_keys.quota_state_json`.
-- У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Поллер поддерживает OpenRouter и DeepSeek; новый провайдер добавляется реализацией `quota.Probe`.
+- У сессионных подписок (OpenCode Go, Claude, ChatGPT) нет публичного контракта quota-эндпоинта, поэтому выдуманных адаптеров нет: их покрывают header sniffing и rolling window. Баланс остальных провайдеров описывается `balance_probe_json`, без нового Go-кода.
 - Web UI: все разделы работают на реальных данных и поддержаны интерактивным CRUD с немедленным hot reload.
-- Синхронизатор курсов сохраняет новые ставки в `settings`; CRUD настроек перезагружает конвертер и custom routes сразу. Живой конвертер обновится после следующей загрузки конфигурации или рестарта, если курс пришёл от syncer.
+- Синхронизатор курсов сохраняет новые ставки в `settings` и сразу заменяет живой конвертер; CRUD настроек также перезагружает конвертер и custom routes без рестарта.
 - TPM учитывает токены non-stream JSON-ответов, SSE-чанков с `usage` и кэш-хитов; если провайдер не прислал `usage`, применяется оценка `bytes/4`.
 - TTL response cache читается из `cache_ttl_seconds` при старте; изменение настройки применяется после рестарта. Суммарный бюджет кэша задают `cache_max_bytes` (по умолчанию 512 МиБ) и `cache_max_rows` (10000): при переполнении вытесняются самые старые записи.
 - Автосинхронизация моделей по расписанию пока не включена: синхронизация запускается кнопкой `[ СИНХР. С API ]` в карточке провайдера.
@@ -212,7 +214,8 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | `GORIZON_TRUSTED_ORIGINS` | пусто | дополнительные Origin для admin-мутаций и live-логов; same-host разрешён всегда |
 | `GORIZON_CORS_ALLOWED_ORIGINS` | `*` | Origin для браузерных вызовов `/v1/*` и `/custom/*`; запросы без `Origin` не блокируются |
 | `GORIZON_PPROF_ADDR` | пусто | loopback-адрес для Go-профилей (`127.0.0.1:6061`); внешний адрес отклоняется |
-| `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint `{"base","rates"}` для суточного syncer |
+| `GORIZON_CURRENCY_SYNC_URL` | пусто | endpoint JSON/XML для суточного syncer; запасной вариант, если `settings["currency_sync"]` не задан |
+| `GORIZON_CURRENCY_SYNC_FORMAT` | `json` | формат запасного источника: `json`, `cbr`, `ecb` или `xml` |
 | `GORIZON_MAX_CUSTOM_BODY_MB` | `512` | предел тела для `/custom/*` |
 | `GORIZON_MAX_INFLIGHT_BODY_MB` | `512` | общий бюджет памяти для буферизованных JSON-тел; сверх него ответ 503 `server_busy` с `Retry-After: 1` |
 | `GORIZON_DEFAULT_MAX_TOKENS` | `4096` | `max_tokens` для OpenAI-запроса без лимита, когда он уходит в Anthropic |

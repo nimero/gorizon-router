@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -42,9 +43,9 @@ func TestAdminModelSyncImportsPricesAndContext(t *testing.T) {
 		}
 	}
 
-	assertModel("nace-ai/drex-v1.5", 0.04, 0, "USD", 131072)
-	assertModel("deepseek-v4.1-flash", 0.15, 0.6, "USD", 1000000)
-	assertModel("openrouter/model", 2.5, 10, "USD", 128000)
+	assertModel("nace-ai/drex-v1.5", 0.04, 0, "", 131072)
+	assertModel("deepseek-v4.1-flash", 0.15, 0.6, "", 1000000)
+	assertModel("openrouter/model", 2.5, 10, "", 128000)
 
 	var modalities string
 	if err := f.db.QueryRow(`SELECT modalities_json FROM models WHERE provider_id = 1 AND model_id = 'deepseek-v4.1-flash'`).
@@ -53,5 +54,42 @@ func TestAdminModelSyncImportsPricesAndContext(t *testing.T) {
 	}
 	if modalities != `["chat","image"]` {
 		t.Errorf("modalities = %s", modalities)
+	}
+}
+
+func TestAdminModelCurrencyResetScopes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	f, srv := modelFixture(t, upstream.URL)
+	cookie := loginCookie(t, srv)
+	if _, err := f.db.Exec(`INSERT INTO models (id, provider_id, model_id, modality, currency, price_source)
+		VALUES (2, 1, 'manual', 'chat', 'EUR', 'manual')`); err != nil {
+		t.Fatalf("seed manual model: %v", err)
+	}
+	if _, err := f.db.Exec(`UPDATE models SET currency = 'RUB', price_source = 'sync' WHERE id = 1`); err != nil {
+		t.Fatalf("seed synced model: %v", err)
+	}
+
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers/1/models/reset-currency", `{"scope":"sync"}`, cookie)
+	if status != http.StatusOK || !strings.Contains(body, `"updated":1`) {
+		t.Fatalf("sync reset = %d %s", status, body)
+	}
+	var synced, manual string
+	if err := f.db.QueryRow(`SELECT currency FROM models WHERE id = 1`).Scan(&synced); err != nil {
+		t.Fatalf("read synced: %v", err)
+	}
+	if err := f.db.QueryRow(`SELECT currency FROM models WHERE id = 2`).Scan(&manual); err != nil {
+		t.Fatalf("read manual: %v", err)
+	}
+	if synced != "" || manual != "EUR" {
+		t.Errorf("after sync reset synced=%q manual=%q", synced, manual)
+	}
+
+	if status, _ := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers/1/models/reset-currency", `{"scope":"bogus"}`, cookie); status != http.StatusBadRequest {
+		t.Errorf("invalid scope = %d, want 400", status)
 	}
 }

@@ -216,7 +216,7 @@ func run() error {
 		corsOrigins = settingList(signalCtx, conn, "cors_allowed_origins")
 	}
 
-	handler := router.New(router.Deps{
+	routerServer := router.New(router.Deps{
 		Cache:   hot,
 		Keys:    keys,
 		Quotas:  quotas,
@@ -250,6 +250,7 @@ func run() error {
 		DB:                   conn,
 		DBWrite:              writeConn,
 	})
+	handler := http.Handler(routerServer)
 
 	workCtx, stopWork := context.WithCancel(context.Background())
 	defer stopWork()
@@ -267,22 +268,23 @@ func run() error {
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 
 	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second, CheckRedirect: netguard.SameOriginRedirect}
-	probes := map[string]quota.Probe{
-		"openrouter": quota.OpenRouterProbe{Client: probeClient},
-		"deepseek":   quota.DeepSeekProbe{Client: probeClient},
-	}
-	poller := quota.NewPoller(quotas, probes, 0)
+	poller := quota.NewPoller(quotas, probeClient, time.Minute)
 	start(func(ctx context.Context) {
 		poller.Run(ctx, func() ([]domain.Provider, []domain.ProviderKey) {
 			return hot.ListProviders(), hot.ListProviderKeys()
 		})
 	})
-	if syncURL := currencySyncURL(signalCtx, conn); syncURL != "" {
-		syncer := currency.NewSyncer(netguard.Client(10*time.Second), syncURL, 0, func(ctx context.Context, converter *currency.Converter) error {
-			return store.SaveCurrency(ctx, writeConn, converter)
-		})
-		start(syncer.Run)
-	}
+	syncer := currency.NewSyncer(netguard.Client(15*time.Second), func(ctx context.Context) (currency.SyncConfig, error) {
+		return currencySyncConfig(ctx, conn)
+	}, 0, routerServer.CurrencyBase, func(ctx context.Context, converter *currency.Converter, at time.Time) error {
+		if err := store.SaveCurrencySync(ctx, writeConn, converter, at); err != nil {
+			return err
+		}
+		routerServer.SetCurrency(converter)
+		return nil
+	})
+	routerServer.SetCurrencySync(syncer)
+	start(syncer.Run)
 
 	srv := &http.Server{
 		Addr:              ":" + env("GORIZON_PORT", "8080"),
@@ -479,15 +481,26 @@ func settingInt64(ctx context.Context, conn *sql.DB, key string, fallback int64)
 	return value
 }
 
-func currencySyncURL(ctx context.Context, conn *sql.DB) string {
-	if value := os.Getenv("GORIZON_CURRENCY_SYNC_URL"); value != "" {
-		return value
+func currencySyncConfig(ctx context.Context, conn *sql.DB) (currency.SyncConfig, error) {
+	if raw, err := store.GetSetting(ctx, conn, "currency_sync"); err == nil && strings.TrimSpace(raw) != "" {
+		return currency.ParseSyncConfig(raw)
 	}
-	value, err := store.GetSetting(ctx, conn, "currency_sync_url")
-	if err != nil {
-		return ""
+	url := os.Getenv("GORIZON_CURRENCY_SYNC_URL")
+	if url == "" {
+		url, _ = store.GetSetting(ctx, conn, "currency_sync_url")
 	}
-	return value
+	if url == "" {
+		return currency.SyncConfig{}, nil
+	}
+	format := os.Getenv("GORIZON_CURRENCY_SYNC_FORMAT")
+	if format == "" {
+		format = "json"
+	}
+	cfg := currency.SyncConfig{URL: url, Format: format}
+	if err := cfg.Validate(); err != nil {
+		return currency.SyncConfig{}, err
+	}
+	return cfg, nil
 }
 func envInt64(key string, fallback int64) int64 {
 	value, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64)

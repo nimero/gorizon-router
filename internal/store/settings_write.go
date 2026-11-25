@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+
+	"gorizon-router/internal/currency"
 )
 
 var settingKeyPattern = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
@@ -29,6 +31,10 @@ func ValidateSetting(key, value string) error {
 		}
 	case "custom_routes":
 		if _, err := ParseCustomRoutes(value); err != nil {
+			return err
+		}
+	case "currency_sync":
+		if _, err := currency.ParseSyncConfig(value); err != nil {
 			return err
 		}
 	case "ui_language":

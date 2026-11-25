@@ -61,7 +61,7 @@ func TestModelCRUDAndSync(t *testing.T) {
 		{ModelID: "gpt-4o-2026"},
 		{ModelID: "gpt-4o-mini", Modalities: []domain.Modality{domain.ModalityImage, domain.ModalityChat}},
 		{ModelID: "gpt-4.1", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
-			InputPrice: 0.3, OutputPrice: 2.5, Currency: "USD", ContextLength: 32000},
+			InputPrice: 0.3, OutputPrice: 2.5, ContextLength: 32000},
 		{ModelID: ""},
 	})
 	if err != nil || added != 1 {
@@ -130,9 +130,9 @@ func TestSyncKeepsManualPricesAndModalities(t *testing.T) {
 
 	if _, err := store.UpsertSyncedModels(ctx, conn, 1, []store.SyncedModel{
 		{ModelID: "manual-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
-			InputPrice: 3, OutputPrice: 9, Currency: "USD", ContextLength: 128000},
+			InputPrice: 3, OutputPrice: 9, ContextLength: 128000},
 		{ModelID: "synced-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
-			InputPrice: 1, OutputPrice: 2, Currency: "USD", ContextLength: 32000},
+			InputPrice: 1, OutputPrice: 2, ContextLength: 32000},
 	}); err != nil {
 		t.Fatalf("UpsertSyncedModels: %v", err)
 	}
@@ -180,9 +180,9 @@ func TestFullSyncUpdatesExistingManualMetadata(t *testing.T) {
 
 	result, err := store.SyncModels(ctx, conn, 1, []store.SyncedModel{
 		{ModelID: "old-model", Modalities: []domain.Modality{domain.ModalityChat, domain.ModalityImage},
-			InputPrice: 1.5, OutputPrice: 6, Currency: "eur", ContextLength: 200000},
+			InputPrice: 1.5, OutputPrice: 6, ContextLength: 200000},
 		{ModelID: "manual-modalities", Modalities: []domain.Modality{domain.ModalityChat},
-			InputPrice: 2, OutputPrice: 3, Currency: "USD", ContextLength: 32000},
+			InputPrice: 2, OutputPrice: 3, ContextLength: 32000},
 	}, true)
 	if err != nil {
 		t.Fatalf("SyncModels full: %v", err)
@@ -204,7 +204,7 @@ func TestFullSyncUpdatesExistingManualMetadata(t *testing.T) {
 	if alias != "keep-alias" || enabled != 0 {
 		t.Errorf("full sync changed alias or enabled: %s %d", alias, enabled)
 	}
-	if source != "sync" || modalities != `["chat","image"]` || input != 1.5 || output != 6 || currency != "EUR" ||
+	if source != "sync" || modalities != `["chat","image"]` || input != 1.5 || output != 6 || currency != "USD" ||
 		!context.Valid || context.Int64 != 200000 {
 		t.Errorf("old model = source=%s modalities=%s price=%v/%v %s context=%v",
 			source, modalities, input, output, currency, context)

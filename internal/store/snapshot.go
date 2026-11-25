@@ -26,6 +26,7 @@ type HotConfig struct {
 // queryer is implemented by both *sql.DB and *sql.Tx.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // LoadHotConfig reads all hot-path configuration in one read-only transaction,
@@ -58,6 +59,7 @@ func LoadHotConfig(ctx context.Context, conn *sql.DB) (HotConfig, error) {
 	if cfg.Combos, err = loadCombos(ctx, tx); err != nil {
 		return HotConfig{}, err
 	}
+	applyEffectiveCurrency(cfg.Models, cfg.Providers, loadCurrencyBase(ctx, tx))
 	if err := tx.Commit(); err != nil {
 		return HotConfig{}, fmt.Errorf("store: commit config snapshot: %w", err)
 	}
@@ -75,8 +77,8 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 
 func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, error) {
 	rows, err := conn.QueryContext(ctx, `
-		SELECT id, name, type, base_url, proxy_pool_id, key_rotation_strategy,
-		       custom_headers_json, compat_json, api_protocol, supports_responses
+		SELECT id, name, type, base_url, price_currency, proxy_pool_id, key_rotation_strategy,
+		       custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -94,10 +96,11 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 			rotation  string
 			headers   sql.NullString
 			compat    string
+			probe     sql.NullString
 			protocol  string
 			responses int
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &poolID, &rotation, &headers, &compat, &protocol, &responses); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.PriceCurrency, &poolID, &rotation, &headers, &compat, &probe, &protocol, &responses); err != nil {
 			return nil, 0, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)
@@ -131,6 +134,20 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 			slog.Warn("store: skipping provider with invalid compat", "provider_id", p.ID, "error", err)
 			skipped++
 			continue
+		}
+		if probe.Valid && probe.String != "" {
+			balanceProbe, err := domain.ParseBalanceProbe(probe.String)
+			if err != nil {
+				slog.Warn("store: skipping provider with invalid balance probe", "provider_id", p.ID, "error", err)
+				skipped++
+				continue
+			}
+			if err := balanceProbe.Validate(p.BaseURL); err != nil {
+				slog.Warn("store: skipping provider with invalid balance probe", "provider_id", p.ID, "error", err)
+				skipped++
+				continue
+			}
+			p.BalanceProbe = balanceProbe
 		}
 		p.APIProtocol, err = domain.ParseAPIProtocol(protocol)
 		if err != nil {

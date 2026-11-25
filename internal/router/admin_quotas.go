@@ -30,6 +30,8 @@ type adminQuota struct {
 	ResetsAt          *time.Time `json:"resets_at,omitempty"`
 	Balance           *float64   `json:"balance,omitempty"`
 	Currency          string     `json:"currency,omitempty"`
+	BalanceBase       *float64   `json:"balance_base,omitempty"`
+	BaseCurrency      string     `json:"base_currency,omitempty"`
 	ObservedAt        *time.Time `json:"observed_at,omitempty"`
 }
 
@@ -63,6 +65,7 @@ func (s *Server) quotaViews(providers []store.ProviderAdmin) []adminQuota {
 					applyQuotaSnapshot(&view, snapshot)
 				}
 			}
+			s.convertQuotaBalance(&view)
 			views = append(views, view)
 		}
 	}
@@ -98,4 +101,25 @@ func applyQuotaSnapshot(view *adminQuota, snapshot quota.Snapshot) {
 		at := obs.At
 		view.ObservedAt = &at
 	}
+}
+
+func (s *Server) convertQuotaBalance(view *adminQuota) {
+	if view.Balance == nil || view.Currency == "" {
+		return
+	}
+	s.moneyMu.RLock()
+	money := s.money
+	s.moneyMu.RUnlock()
+	if money == nil {
+		return
+	}
+	view.BaseCurrency = money.Base()
+	if view.Currency == money.Base() {
+		return
+	}
+	if _, ok := money.Rate(view.Currency); !ok {
+		return
+	}
+	base := money.Convert(*view.Balance, view.Currency)
+	view.BalanceBase = &base
 }
