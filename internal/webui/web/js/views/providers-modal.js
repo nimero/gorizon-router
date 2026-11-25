@@ -252,6 +252,7 @@ export function openProviderDrawer(provider) {
       })
     })
     testProbe.id = 'provider-balance-test'
+    testProbe.disabled = !editing || !probeKeys.length
     const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
     const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
     const kill = makeCheckbox(t('providers.killSwitch'), provider ? provider.KillSwitch : false)
