@@ -646,6 +646,23 @@ async function main() {
       dropdownOpen.background !== 'rgb(255, 255, 255)' && dropdownOpen.options >= 4, JSON.stringify(dropdownOpen))
     check('custom currency dropdown selects an option',
       dropdownPick.value === 'cbr' && dropdownPick.closed === 'false', JSON.stringify(dropdownPick))
+    const dropdownKeys = await evaluate(cdp, `(() => {
+      const control = document.getElementById('currency-sync-format')
+      control.value = 'json'
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+      control.focus()
+      control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      const open = control.getAttribute('aria-expanded')
+      control.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      const value = control.value
+      const closed = control.getAttribute('aria-expanded')
+      control.value = 'json'
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+      return { open, value, closed }
+    })()`)
+    check('custom currency dropdown works from the keyboard',
+      dropdownKeys.open === 'true' && dropdownKeys.value === 'cbr' && dropdownKeys.closed === 'false', JSON.stringify(dropdownKeys))
 
     await evaluate(cdp, `document.getElementById('settings-password').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'password drawer')
