@@ -115,7 +115,7 @@ body {
 
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-a, button, summary, select, input[type="checkbox"] { cursor: pointer; }
+a, button, summary, select, .tselect, .tselect-option, input[type="checkbox"] { cursor: pointer; }
 button:disabled, .nav.disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -151,7 +151,7 @@ button:disabled, .nav.disabled { cursor: not-allowed; }
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
   background: var(--bg-elevated); color: var(--text-main);
   border: 1.5px solid var(--border-color);
-  padding: 6px 12px; min-height: 32px; cursor: pointer; text-transform: uppercase;
+  padding: 5px 10px; min-height: 28px; cursor: pointer; text-transform: uppercase;
 }
 .btn:hover { border-color: var(--accent-ink); }
 .btn:active { transform: translate(1px, 1px); }
@@ -191,7 +191,7 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .action-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 
 .search {
-  font-family: var(--mono); font-size: 12px; padding: 6px 9px; min-height: 32px; min-width: 200px;
+  font-family: var(--mono); font-size: 12px; padding: 5px 9px; min-height: 28px; min-width: 200px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
 }
 .search:focus { outline: 2px solid var(--focus); outline-offset: -3px; border-color: var(--accent-ink); }
@@ -239,12 +239,12 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .language-status.error { color: var(--danger-color); }
 
 .btn.mini { padding: 3px 6px; min-height: 24px; font-size: 10px; }
-.chips .btn.mini { min-height: 32px; }
+.chips .btn.mini { min-height: 28px; }
 .btn.danger { border-color: var(--danger-color); color: var(--danger-color); }
 .toggle {
   font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
   background: transparent; color: var(--text-muted); border: 1.5px solid var(--border-color);
-  padding: 2px 6px; min-height: 24px;
+  padding: 3px 6px; min-height: 28px;
 }
 .toggle.on { color: var(--ok-color); border-color: currentColor; }
 .toggle.danger { color: var(--danger-color); border-color: currentColor; }
@@ -253,9 +253,8 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
   padding: 2px 4px; min-height: 32px;
 }
-.chips .chip { min-height: 32px; height: 32px; padding: 0 6px; }
-.chips .chip select { border: 0; background: transparent; min-height: 30px; padding: 0 2px; }
-.chips .action-menu-toggle { width: 32px; height: 32px; min-height: 32px; }
+.chips .chip { min-height: 28px; height: 28px; padding: 0 6px; }
+.chips .action-menu-toggle { width: 28px; height: 28px; min-height: 28px; }
 
 .drawer-scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); }
 .drawer {
@@ -274,7 +273,7 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .drawer-body { display: flex; flex-direction: column; gap: 14px; padding: 14px; overflow: auto; }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.form-grid .check { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px; font-family: var(--mono); font-size: 11px; color: var(--text-main); text-transform: uppercase; }
+.form-grid .check { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 28px; font-family: var(--mono); font-size: 11px; color: var(--text-main); text-transform: uppercase; }
 .form-field { display: flex; flex-direction: column; gap: 4px; }
 .form-field.wide, .wide { grid-column: 1 / -1; }
 .form-section-title {
@@ -284,9 +283,9 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
   color: var(--accent-ink); text-transform: uppercase;
 }
 .form-field label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
-.form-field > span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
+.form-field > span:not(.tselect) { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
 .form-field input, .form-field select, .form-field textarea {
-  font-family: var(--mono); font-size: 12px; padding: 7px 8px; min-height: 32px;
+  font-family: var(--mono); font-size: 12px; padding: 5px 8px; min-height: 28px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
 }
 .form-field textarea { min-height: 110px; resize: vertical; }
@@ -300,7 +299,7 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .model-picker { position: relative; }
 .model-picker-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
-  font-family: var(--mono); font-size: 12px; padding: 7px 8px; min-height: 32px; text-align: left;
+  font-family: var(--mono); font-size: 12px; padding: 5px 8px; min-height: 28px; text-align: left;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color); text-transform: uppercase;
 }
 .model-picker-toggle:hover { border-color: var(--accent-ink); }
@@ -336,13 +335,12 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .inline-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; padding: 6px 0; }
 .inline-form .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .inline-form .field label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
-.inline-form input, .inline-form select, .inline-form .tselect-native {
+.inline-form input, .inline-form select {
   width: 100%; min-width: 0;
   font-family: var(--mono); font-size: 11px; padding: 5px 6px; min-height: 28px;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
 }
-.inline-form .tselect-native { display: flex; padding: 0; }
-.inline-form .tselect-native select { min-height: 26px; padding: 4px 6px; border: 0; font-size: 11px; }
+.inline-form .tselect { width: 100%; min-height: 28px; padding: 4px 6px; font-size: 11px; }
 .inline-form .actions { display: flex; gap: 4px; }
 .inline-form .actions .btn { min-height: 28px; }
 .actions-cell { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -479,32 +477,51 @@ td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920p
   background: var(--bg-surface); border: 1.5px solid var(--border-color);
 }
 .filters label { display: flex; flex-direction: column; gap: 4px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; color: var(--text-muted); text-transform: uppercase; }
-.filters label.check { flex-direction: row; align-items: center; gap: 8px; min-height: 32px; }
-.filters input[type="text"], .filters input[type="number"], .filters select {
-  font-family: var(--mono); font-size: 12px; padding: 6px 8px; min-height: 32px;
+.filters label.check { flex-direction: row; align-items: center; gap: 8px; min-height: 28px; }
+.filters input[type="text"], .filters input[type="number"], .filters select, .filters .tselect {
+  font-family: var(--mono); font-size: 12px; padding: 5px 8px; min-height: 28px;
   background: var(--bg-main); color: var(--text-main);
   border: 1.5px solid var(--border-color);
 }
 .filters input:focus, .filters select:focus { outline: 2px solid var(--focus); outline-offset: -3px; border-color: var(--accent-ink); }
 .filters input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent-ink); }
 
-.tselect-native { position: relative; display: inline-flex; min-width: 0; }
-.form-field .tselect-native, .filters .tselect-native { display: flex; width: 100%; }
-.tselect-native select {
-  width: 100%; min-height: 32px; padding: 6px 8px;
+.tselect {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 0; min-height: 28px; padding: 5px 8px;
   font-family: var(--mono); font-size: 12px; text-transform: uppercase;
   background: var(--bg-main); color: var(--text-main); border: 1.5px solid var(--border-color);
+  cursor: pointer; user-select: none;
 }
-.tselect-native select:hover { border-color: var(--accent-ink); }
-.tselect-native select:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.chips .tselect-native select { min-height: 32px; border: 0; background: transparent; padding: 0 2px; font-size: 10px; }
-.chips .chip > .tselect-native {
-  align-self: stretch; display: flex; align-items: center;
-  margin: 0 -6px 0 2px;
-  border-left: 1.5px solid var(--border-color);
-  background: var(--bg-elevated);
+.form-field .tselect, .filters .tselect { display: flex; width: 100%; }
+.tselect:hover, .tselect[aria-expanded="true"] { border-color: var(--accent-ink); }
+.tselect:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tselect[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.tselect-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tselect-arrow {
+  flex: 0 0 auto; width: 6px; height: 6px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
 }
-.chips .chip > .tselect-native select { min-height: 29px; height: 29px; padding: 0 6px; }
+.tselect[aria-expanded="true"] .tselect-arrow { transform: translateY(2px) rotate(225deg); }
+.chips .chip > .tselect {
+  align-self: stretch; height: 25px; min-height: 0; padding: 0 6px; margin: 0 -6px 0 2px;
+  border: 0; border-left: 1.5px solid var(--border-color);
+  background: var(--bg-elevated); font-size: 10px;
+}
+.tselect-menu {
+  position: fixed; z-index: 80; display: flex; flex-direction: column;
+  min-width: 120px; max-width: min(420px, calc(100vw - 16px));
+  max-height: min(320px, calc(100vh - 16px)); overflow: auto;
+  background: var(--bg-surface); border: 1.5px solid var(--border-color); box-shadow: var(--shadow);
+}
+.tselect-option {
+  display: flex; align-items: center; min-height: 28px; padding: 6px 10px;
+  font-family: var(--mono); font-size: 11px; color: var(--text-main);
+  text-transform: uppercase; white-space: normal; word-break: break-word; cursor: pointer;
+}
+.tselect-option.active, .tselect-option:hover { background: var(--bg-elevated); }
+.tselect-option[aria-selected="true"] { color: var(--accent-ink); }
 
 
 .empty {
@@ -559,7 +576,7 @@ details.models-toggle summary:hover { background: var(--bg-elevated); }
 }
 .login-panel label { font-family: var(--mono); font-size: 11px; color: var(--text-muted); letter-spacing: 0.06em; }
 .login-panel input {
-  font-family: var(--mono); font-size: 13px; padding: 9px;
+  font-family: var(--mono); font-size: 13px; padding: 6px 9px; min-height: 28px;
   background: var(--bg-main); color: var(--text-main);
   border: 1.5px solid var(--border-color);
 }
@@ -595,8 +612,7 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
   .panel-head .chips { justify-content: flex-start; width: 100%; }
   .chips { min-width: 0; }
   .chips .chip { min-width: 0; max-width: 100%; }
-  .chips .tselect-native { min-width: 0; max-width: 100%; }
-  .chips .tselect-native select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  .chips .tselect { min-width: 0; max-width: 100%; }
   .filters { grid-template-columns: 1fr; }
   .filters button { min-height: 44px; }
   .action-tools { width: 100%; }
@@ -609,7 +625,10 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 @media (pointer: coarse) {
-  .btn, .nav, .filters input, .filters select, details.models-toggle summary, .toggle { min-height: 44px; }
+  .btn, .nav, .filters input, .filters .tselect, details.models-toggle summary, .toggle { min-height: 44px; }
+  .chips .btn.mini, .chips .chip { height: 44px; min-height: 44px; }
+  .chips .chip > .tselect { height: 41px; }
+  .chips .action-menu-toggle { width: 44px; height: 44px; min-height: 44px; }
   .action-menu-toggle { width: 44px; height: 44px; }
-  .action-menu-item { min-height: 44px; }
+  .action-menu-item, .tselect-option { min-height: 44px; }
 }

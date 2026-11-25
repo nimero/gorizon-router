@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
-import { requestCloseDrawer, makeSelect, renderStoredSection } from './ui.js'
+import { requestCloseDrawer, makeSelect, refreshSelectLabels, renderStoredSection } from './ui.js'
 import { loadQuotas } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
@@ -35,6 +35,10 @@ export let languageStatusError = false
 
 export const root = document.documentElement
 
+let staticSelectSeq = 0
+
+upgradeAllSelects()
+
 export const savedMode = localStorage.getItem('gorizon-theme')
 if (savedMode === 'light' || savedMode === 'dark') root.dataset.mode = savedMode
 $('theme').addEventListener('click', () => {
@@ -65,6 +69,7 @@ export function applyLanguage(next, options) {
   })
   updateLanguageButtons()
   updateDynamicLabels()
+  refreshSelectLabels()
   if (!options || options.rerender !== false) rerenderCurrentSection()
 }
 
@@ -312,7 +317,7 @@ document.addEventListener('keydown', (event) => {
     return
   }
   if (event.key !== 'Tab' || $('drawer').hidden) return
-  const focusable = Array.from($('drawer').querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+  const focusable = Array.from($('drawer').querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [data-select]:not([aria-disabled="true"])'))
   if (!focusable.length) return
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
@@ -446,19 +451,29 @@ document.querySelectorAll('.nav[data-section]').forEach((button) => {
   })
 })
 
-export function upgradeNativeSelect(id) {
-  const native = $(id)
+function upgradeSelect(native) {
   if (!native || native.tagName !== 'SELECT') return
   const options = [...native.options].map((option) => ({
     value: option.value,
-    label: option.dataset.i18n ? t(option.dataset.i18n) : option.textContent,
+    label: option.textContent,
+    i18n: option.dataset.i18n || '',
   }))
   const control = makeSelect(options, native.value)
-  control.id = id
+  if (native.id) control.id = native.id
+  control.setAttribute('aria-disabled', String(native.disabled))
+  const label = native.closest('label')
+  const caption = label ? label.querySelector(':scope > span') : null
+  if (caption) {
+    if (!caption.id) caption.id = 'select-label-' + (++staticSelectSeq)
+    control.setAttribute('aria-labelledby', caption.id)
+    caption.addEventListener('click', () => control.focus())
+  }
   native.replaceWith(control)
 }
 
-;['filter-limit', 'live-filter-status', 'live-filter-client', 'currency-base'].forEach(upgradeNativeSelect)
+function upgradeAllSelects() {
+  document.querySelectorAll('select').forEach(upgradeSelect)
+}
 
 window.addEventListener('gorizon:unauthorized', showLogin)
 window.addEventListener('gorizon:refresh-status', () => {

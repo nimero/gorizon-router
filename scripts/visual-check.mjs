@@ -386,7 +386,7 @@ const AUDIT = String.raw`
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.05) continue
     const rect = element.getBoundingClientRect()
     if (rect.width < 2 || rect.height < 2) continue
-    const interactive = element.matches('button, a[href], input:not([type="hidden"]), select, textarea, summary')
+    const interactive = element.matches('button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="combobox"]')
     if (interactive) {
       const target = element.labels && element.labels.length ? element.labels[0].getBoundingClientRect() : rect
       if (target.width < 24 || target.height < 24) {
@@ -617,6 +617,35 @@ async function main() {
     })`)
     check('settings load the saved rate source after login',
       rateSourceValues.url === RATE_URL && rateSourceValues.format === 'cbr', JSON.stringify(rateSourceValues))
+    const dropdownOpen = await evaluate(cdp, `(() => {
+      const control = document.getElementById('currency-sync-format')
+      control.click()
+      const menu = document.querySelector('.tselect-menu')
+      return {
+        controlRole: control.getAttribute('role'),
+        open: control.getAttribute('aria-expanded'),
+        parentIsBody: menu ? menu.parentElement === document.body : false,
+        background: menu ? getComputedStyle(menu).backgroundColor : '',
+        options: menu ? [...menu.querySelectorAll('.tselect-option')].length : 0,
+      }
+    })()`)
+    screenshots.push(await capture(cdp, 'dark-settings-rate-source-menu'))
+    const dropdownPick = await evaluate(cdp, `(() => {
+      const control = document.getElementById('currency-sync-format')
+      const menu = document.querySelector('.tselect-menu')
+      const option = menu && [...menu.querySelectorAll('.tselect-option')].find((node) => node.textContent.trim() === 'CBR XML')
+      if (option) option.click()
+      const value = control.value
+      const closed = control.getAttribute('aria-expanded')
+      control.value = 'json'
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+      return { value, closed }
+    })()`)
+    check('custom currency dropdown opens in the theme layer',
+      dropdownOpen.controlRole === 'combobox' && dropdownOpen.open === 'true' && dropdownOpen.parentIsBody &&
+      dropdownOpen.background !== 'rgb(255, 255, 255)' && dropdownOpen.options >= 4, JSON.stringify(dropdownOpen))
+    check('custom currency dropdown selects an option',
+      dropdownPick.value === 'cbr' && dropdownPick.closed === 'false', JSON.stringify(dropdownPick))
 
     await evaluate(cdp, `document.getElementById('settings-password').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'password drawer')
@@ -749,9 +778,9 @@ async function main() {
       Object.values(providerFields).every(Boolean), JSON.stringify(providerFields))
     const priceCurrency = await evaluate(cdp, `(() => {
       const select = document.getElementById('provider-price-currency')
-      return { tag: select ? select.tagName : '', options: select ? [...select.options].map((option) => option.value) : [] }
+      return { role: select ? select.getAttribute('role') : '', options: select ? [...select.options].map((option) => option.value) : [] }
     })()`)
-    check('price currency uses a currency dropdown', priceCurrency.tag === 'SELECT' &&
+    check('price currency uses a currency dropdown', priceCurrency.role === 'combobox' &&
       ['', 'USD', 'EUR', 'RUB', 'CNY', 'KZT'].every((code) => priceCurrency.options.includes(code)), JSON.stringify(priceCurrency))
     const drawerAudit = await evaluate(cdp, `(() => {
       const drawer = document.getElementById('drawer')
@@ -806,7 +835,7 @@ async function main() {
       edit.click()
       const form = card.querySelector('.inline-form')
       const input = form && form.querySelector('input')
-      const sticky = form && form.querySelector('.tselect-native')
+      const sticky = form && form.querySelector('.tselect')
       return {
         found: Boolean(form && input && sticky),
         input: input ? Math.round(input.getBoundingClientRect().height) : 0,

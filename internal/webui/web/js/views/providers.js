@@ -117,13 +117,13 @@ export function renderProvider(provider) {
 
   const chips = el('div', 'chips mono')
   const rotationWrap = el('label', 'chip', t('providers.rotationLabel') + ' ')
-  const rotation = makeSelect(rotationOptions(), provider.KeyRotation)
+  const rotation = makeSelect(rotationOptions(), provider.KeyRotation, { label: t('providers.rotationLabel') })
   rotation.addEventListener('change', () => patchProvider(provider, { key_rotation: rotation.value }))
   rotationWrap.append(rotation)
   chips.append(rotationWrap)
 
   const poolWrap = el('label', 'chip', t('providers.proxyPool') + ' ')
-  const pool = makeSelect(poolOptions(provider.ProxyPoolID), provider.ProxyPoolID || 0)
+  const pool = makeSelect(poolOptions(provider.ProxyPoolID), provider.ProxyPoolID || 0, { label: t('providers.proxyPool') })
   pool.addEventListener('change', () => patchProvider(provider, { proxy_pool_id: Number(pool.value) }))
   poolWrap.append(pool)
   chips.append(poolWrap)
@@ -249,9 +249,19 @@ export async function patchKeyActive(providerID, keyID, active) {
   loadProviders()
 }
 
+let inlineFieldSeq = 0
+
 export function inlineField(label, control) {
   const field = el('div', 'field')
-  field.append(el('label', '', label), control)
+  const caption = el('label', '', label)
+  if (!control.id) control.id = 'inline-field-' + (++inlineFieldSeq)
+  if (control.matches('[data-select]')) {
+    caption.id = control.id + '-label'
+    control.setAttribute('aria-labelledby', caption.id)
+  } else {
+    caption.htmlFor = control.id
+  }
+  field.append(caption, control)
   return field
 }
 
@@ -457,7 +467,7 @@ export function renderModels(provider) {
       const scope = makeSelect([
         { value: 'sync', label: t('providers.resetScopeSync') },
         { value: 'all', label: t('providers.resetScopeAll') },
-      ], 'all')
+      ], 'all', { label: t('providers.resetScope') })
       const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
       wrap.append(scope)
       const button = twoStepButton('providers.resetCurrency', 'providers.resetCurrencyConfirm', async () => {

@@ -75,13 +75,13 @@ export function openDrawer(title, build, onClose, returnFocus) {
   body.textContent = ''
   build(body)
   drawerBaseline = drawerFormState()
-  drawerHasForm = body.querySelector('input, textarea, select') !== null
+  drawerHasForm = body.querySelector('input, textarea, select, [data-select]') !== null
   drawerGuard = null
   drawerCloseArmed = false
   $('drawer').hidden = false
   $('drawer-scrim').hidden = false
   $('drawer').setAttribute('aria-hidden', 'false')
-  const focusable = body.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')
+  const focusable = body.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [data-select]:not([aria-disabled="true"]), button:not([disabled])')
   if (focusable) focusable.focus()
   else $('drawer-close').focus()
 }
@@ -109,9 +109,12 @@ export function setDrawerGuard(guard) {
 }
 
 function drawerFormState() {
-  const nodes = $('drawer-body').querySelectorAll('input, textarea, select')
+  const nodes = $('drawer-body').querySelectorAll('input, textarea, select, [data-select]')
   return Array.from(nodes)
-    .map((node) => (node.type === 'checkbox' || node.type === 'radio' ? (node.checked ? '1' : '0') : node.value))
+    .map((node) => {
+      if (node.matches('[data-select]')) return node.value
+      return node.type === 'checkbox' || node.type === 'radio' ? (node.checked ? '1' : '0') : node.value
+    })
     .join('\u0000')
 }
 
@@ -151,15 +154,26 @@ export function keyStatus(status) {
   }
 }
 
+export function makeButton(label, opts = {}) {
+  const classes = ['btn']
+  if (opts.size === 'mini') classes.push('mini')
+  if (opts.variant) classes.push(opts.variant)
+  if (opts.className) classes.push(...String(opts.className).split(/\s+/).filter(Boolean))
+  const button = el('button', classes.join(' '), label)
+  button.type = 'button'
+  if (opts.title) button.title = opts.title
+  if (opts.ariaLabel) button.setAttribute('aria-label', opts.ariaLabel)
+  if (opts.disabled) button.disabled = true
+  if (opts.onClick) button.addEventListener('click', opts.onClick)
+  return button
+}
+
 // drawerForm returns the nodes; callers decide where to append them.
 export function drawerForm(saveLabelKey) {
   const form = el('div', 'form-grid')
   const actions = el('div', 'form-actions')
-  const save = el('button', 'btn accent', t(saveLabelKey || 'common.save'))
-  save.type = 'button'
-  const cancel = el('button', 'btn', t('common.cancel'))
-  cancel.type = 'button'
-  cancel.addEventListener('click', requestCloseDrawer)
+  const save = makeButton(t(saveLabelKey || 'common.save'), { variant: 'accent' })
+  const cancel = makeButton(t('common.cancel'), { onClick: requestCloseDrawer })
   actions.append(save, cancel)
   return { form, actions, save, cancel }
 }
@@ -182,8 +196,18 @@ let fieldSeq = 0
 
 export function formField(label, control, wide) {
   const field = el('div', 'form-field' + (wide ? ' wide' : ''))
-  const controls = control.matches('input, select, textarea') ? [control] : [...control.querySelectorAll('input, select, textarea')]
+  const controls = control.matches('input, select, textarea, [data-select]')
+    ? [control]
+    : [...control.querySelectorAll('input, select, textarea, [data-select]')]
   const target = controls.length === 1 ? controls[0] : null
+  if (target && target.matches('[data-select]')) {
+    if (!target.id) target.id = 'field-' + (++fieldSeq)
+    const caption = el('span', '', label)
+    caption.id = 'field-label-' + (++fieldSeq)
+    target.setAttribute('aria-labelledby', caption.id)
+    field.append(caption, control)
+    return field
+  }
   let caption
   if (target) {
     if (!target.id) target.id = 'field-' + (++fieldSeq)
@@ -212,58 +236,280 @@ export function makeTextarea(value, placeholder) {
   return area
 }
 
-// makeSelect wraps a native select: the browser owns keyboard and popup behavior.
-export function makeSelect(rawOptions, value) {
-  const wrap = el('div', 'tselect-native')
-  const select = el('select', 'tselect')
+let selectSeq = 0
+let mountedSelectControl = null
+let mountedSelectClose = null
+
+// makeSelect renders the app's listbox. Native select popups cannot use the
+// theme tokens and are clipped by the table and drawer scrollers.
+export function makeSelect(rawOptions, value, opts = {}) {
+  const control = el('span', 'tselect')
+  control.dataset.select = ''
+  control.tabIndex = 0
+  control.id = 'select-' + (++selectSeq)
+  control.setAttribute('role', 'combobox')
+  control.setAttribute('aria-haspopup', 'listbox')
+  control.setAttribute('aria-expanded', 'false')
+  if (opts.label) control.setAttribute('aria-label', opts.label)
+  if (opts.className) control.classList.add(...String(opts.className).split(/\s+/).filter(Boolean))
+  const valueNode = el('span', 'tselect-value')
+  const arrow = el('span', 'tselect-arrow')
+  arrow.setAttribute('aria-hidden', 'true')
+  control.append(valueNode, arrow)
+
   let options = normalizeOptions(rawOptions)
+  let current = initialSelectValue(options, value)
+  let menu = null
+  let active = -1
+  let typed = ''
+  let typedTimer = null
 
-  const rebuild = () => {
-    select.textContent = ''
-    for (const option of options) select.append(optionNode(option))
+  const labelFor = (option) => option.i18n ? t(option.i18n) : option.label
+  const render = () => {
+    const selected = options.find((option) => option.value === current)
+    valueNode.textContent = selected ? labelFor(selected) : ''
+    control.title = selected ? labelFor(selected) : ''
   }
-  const choose = (next) => {
-    if (next === undefined || next === null) return
-    select.value = String(next)
+  const selectedIndex = () => options.findIndex((option) => option.value === current)
+  const choose = (next, notify) => {
+    const text = next === undefined || next === null ? '' : String(next)
+    const found = options.find((option) => option.value === text)
+    const resolved = found ? found.value : ''
+    if (resolved === current) {
+      render()
+      return false
+    }
+    current = resolved
+    render()
+    if (notify) {
+      control.dispatchEvent(new Event('input', { bubbles: true }))
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    return true
+  }
+  const updateActive = () => {
+    if (!menu) return
+    const nodes = [...menu.querySelectorAll('.tselect-option')]
+    nodes.forEach((node, index) => node.classList.toggle('active', index === active))
+    const node = nodes[active]
+    if (node) {
+      control.setAttribute('aria-activedescendant', node.id)
+      node.scrollIntoView({ block: 'nearest' })
+    } else {
+      control.removeAttribute('aria-activedescendant')
+    }
+  }
+  const move = (delta) => {
+    if (!menu) return
+    active = (active + delta + options.length) % options.length
+    updateActive()
+  }
+  const selectActive = () => {
+    if (!menu || active < 0 || active >= options.length) return
+    choose(options[active].value, true)
+    close(true)
+  }
+  const typeahead = (key) => {
+    typed += key.toLowerCase()
+    if (typedTimer) clearTimeout(typedTimer)
+    typedTimer = setTimeout(() => {
+      typed = ''
+    }, 600)
+    const index = options.findIndex((option) => labelFor(option).toLowerCase().startsWith(typed))
+    if (index >= 0) {
+      active = index
+      updateActive()
+    }
   }
 
-  rebuild()
-  choose(value)
-  wrap.append(select)
+  const onOutside = (event) => {
+    if (!menu) return
+    if (menu.contains(event.target) || control.contains(event.target)) return
+    close(false)
+  }
+  const closeOnWindow = (event) => {
+    if (event && event.type === 'scroll' && menu && (event.target === menu || menu.contains(event.target))) return
+    close(false)
+  }
 
-  Object.defineProperty(wrap, 'value', {
-    get: () => select.value,
+  const close = (refocus) => {
+    if (!menu) return
+    const node = menu
+    menu = null
+    node.remove()
+    control.setAttribute('aria-expanded', 'false')
+    control.removeAttribute('aria-controls')
+    control.removeAttribute('aria-activedescendant')
+    document.removeEventListener('mousedown', onOutside, true)
+    window.removeEventListener('resize', closeOnWindow)
+    window.removeEventListener('scroll', closeOnWindow, true)
+    if (mountedSelectControl === control) {
+      mountedSelectControl = null
+      mountedSelectClose = null
+    }
+    if (refocus && control.isConnected) control.focus()
+  }
+
+  const isDisabled = () => control.getAttribute('aria-disabled') === 'true'
+  const open = () => {
+    if (isDisabled() || menu || !options.length) return
+    if (mountedSelectControl && mountedSelectControl !== control) mountedSelectClose(false)
+    active = Math.max(0, selectedIndex())
+    menu = el('div', 'tselect-menu')
+    menu.id = control.id + '-menu'
+    menu.setAttribute('role', 'listbox')
+    for (let index = 0; index < options.length; index++) {
+      const option = options[index]
+      const node = el('div', 'tselect-option')
+      node.id = control.id + '-opt-' + index
+      node.setAttribute('role', 'option')
+      node.setAttribute('aria-selected', String(option.value === current))
+      node.textContent = labelFor(option)
+      node.addEventListener('mousedown', (event) => event.preventDefault())
+      node.addEventListener('click', (event) => {
+        event.stopPropagation()
+        choose(option.value, true)
+        close(true)
+      })
+      menu.append(node)
+    }
+    control.setAttribute('aria-expanded', 'true')
+    control.setAttribute('aria-controls', menu.id)
+    document.body.append(menu)
+    menu.style.minWidth = control.getBoundingClientRect().width + 'px'
+    positionSelectMenu(menu, control)
+    updateActive()
+    mountedSelectControl = control
+    mountedSelectClose = close
+    document.addEventListener('mousedown', onOutside, true)
+    window.addEventListener('resize', closeOnWindow)
+    window.addEventListener('scroll', closeOnWindow, true)
+  }
+
+  const onKeyDown = (event) => {
+    if (event.key === 'Escape' && menu) {
+      event.preventDefault()
+      event.stopPropagation()
+      close(true)
+      return
+    }
+    if (!menu) {
+      if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault()
+        open()
+        if (event.key === 'ArrowUp' && menu) {
+          active = options.length - 1
+          updateActive()
+        }
+      }
+      return
+    }
+    if (event.key === 'Tab') {
+      close(false)
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      move(event.key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      active = event.key === 'Home' ? 0 : options.length - 1
+      updateActive()
+      return
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopPropagation()
+      selectActive()
+      return
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) typeahead(event.key)
+  }
+
+  control.addEventListener('click', (event) => {
+    event.stopPropagation()
+    if (isDisabled()) return
+    if (menu) close(false)
+    else open()
+  })
+  control.addEventListener('keydown', (event) => {
+    if (isDisabled()) return
+    onKeyDown(event)
+  })
+
+  Object.defineProperty(control, 'value', {
+    get: () => current,
     set: (next) => {
-      select.value = String(next)
+      current = initialSelectValue(options, next)
+      render()
     },
   })
-  wrap.setOptions = (nextOptions, nextValue) => {
-    const keep = nextValue === undefined ? select.value : nextValue
+  Object.defineProperty(control, 'options', {
+    get: () => options.map(({ value: optionValue, label }) => ({ value: optionValue, label })),
+  })
+  control.setOptions = (nextOptions, nextValue) => {
+    const keep = nextValue === undefined ? current : nextValue
     options = normalizeOptions(nextOptions)
-    rebuild()
-    choose(keep)
+    current = initialSelectValue(options, keep)
+    render()
+    if (menu) {
+      close(false)
+      open()
+    }
   }
-  wrap.addOption = (option) => {
-    const next = { value: String(option.value), label: String(option.label) }
+  control.addOption = (option) => {
+    const next = { value: String(option.value), label: String(option.label), i18n: option.i18n || '' }
     if (options.some((item) => item.value === next.value)) return
     options.push(next)
-    select.append(optionNode(next))
+    if (menu) {
+      close(false)
+      open()
+    }
   }
-  wrap.focus = () => select.focus()
-  return wrap
+  control.refreshLabels = () => {
+    render()
+    if (menu) {
+      close(false)
+      open()
+    }
+  }
+
+  render()
+  return control
+}
+
+export function refreshSelectLabels() {
+  document.querySelectorAll('[data-select]').forEach((control) => control.refreshLabels?.())
 }
 
 function normalizeOptions(options) {
   return (options || []).map((option) => ({
     value: String(option.value),
     label: String(option.label),
+    i18n: option.i18n || '',
   }))
 }
 
-function optionNode(option) {
-  const node = el('option', '', option.label)
-  node.value = option.value
-  return node
+function initialSelectValue(options, value) {
+  const text = value === undefined || value === null ? '' : String(value)
+  if (options.some((option) => option.value === text)) return text
+  if (text === '' && options.length) return options[0].value
+  return ''
+}
+
+function positionSelectMenu(menu, control) {
+  const rect = control.getBoundingClientRect()
+  const bounds = menu.getBoundingClientRect()
+  const gap = 4
+  const edge = 8
+  let left = rect.left
+  if (left + bounds.width > window.innerWidth - edge) left = Math.max(edge, rect.right - bounds.width)
+  let top = rect.bottom + gap
+  if (top + bounds.height > window.innerHeight - edge) top = Math.max(edge, rect.top - bounds.height - gap)
+  menu.style.left = left + 'px'
+  menu.style.top = top + 'px'
 }
 
 export function makeCheckbox(label, checked) {
@@ -277,15 +523,11 @@ export function makeCheckbox(label, checked) {
 }
 
 export function smallButton(label, action, className) {
-  const button = el('button', 'btn mini ' + (className || ''), label)
-  button.type = 'button'
-  button.addEventListener('click', action)
-  return button
+  return makeButton(label, { size: 'mini', className, onClick: action })
 }
 
 export function twoStepButton(labelKey, confirmKey, action, className) {
-  const button = el('button', 'btn mini ' + (className || ''), t(labelKey))
-  button.type = 'button'
+  const button = makeButton(t(labelKey), { size: 'mini', className })
   let armed = false
   let timer = null
   const reset = () => {

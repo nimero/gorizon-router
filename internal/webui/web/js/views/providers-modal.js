@@ -76,7 +76,7 @@ export function openModelDrawer(provider, model) {
     inputPrice.step = outputPrice.step = '0.01'
     const currencyValue = model ? String(model.Currency || '').toUpperCase() : ''
     const currency = makeSelect(currencyOptions(currencyValue), currencyValue)
-    currency.querySelector('select').id = 'model-currency'
+    currency.id = 'model-currency'
     const context = makeInput('number', model ? model.ContextLength : '')
     const enabled = makeCheckbox(t('providers.modelEnabled'), model ? model.Enabled : true)
 
@@ -194,7 +194,7 @@ export function openProviderDrawer(provider) {
     const base = makeInput('url', provider ? provider.BaseURL : '')
     const priceCurrencyValue = provider ? String(provider.PriceCurrency || '').toUpperCase() : ''
     const priceCurrency = makeSelect(currencyOptions(priceCurrencyValue), priceCurrencyValue)
-    priceCurrency.querySelector('select').id = 'provider-price-currency'
+    priceCurrency.id = 'provider-price-currency'
     const auth = makeSelect(authOptions(), provider && provider.AuthScheme ? provider.AuthScheme : defaultAuthForType(provider ? provider.Type : 'custom'))
     const protocol = makeSelect([
       { value: 'openai', label: 'OPENAI' },

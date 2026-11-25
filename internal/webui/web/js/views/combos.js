@@ -180,14 +180,17 @@ export function openComboDrawer(combo) {
         const stepBody = el('div', 'step-body')
         const row = el('div', 'step-row')
         const providerSelect = makeSelect(adminProviders.map((provider) => ({ value: provider.ID, label: provider.Name })), step.providerID)
+        providerSelect.setAttribute('aria-label', t('combos.provider'))
         const models = modelsForProvider(step.providerID)
         const modelOptions = models.map((model) => ({ value: modelPublicName(model), label: modelPublicName(model) }))
         if (step.model && !modelOptions.some((option) => option.value === step.model)) {
           modelOptions.unshift({ value: step.model, label: step.model })
         }
         const modelSelect = makeSelect(modelOptions, step.model)
+        modelSelect.setAttribute('aria-label', t('combos.model'))
         const weight = makeInput('number', step.weight, '1')
         weight.min = '1'
+        weight.setAttribute('aria-label', t('combos.weightLabel'))
         providerSelect.addEventListener('change', () => {
           step.providerID = Number(providerSelect.value)
           const first = modelsForProvider(step.providerID)[0]
