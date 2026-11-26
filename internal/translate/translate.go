@@ -34,6 +34,14 @@ func IsUnsupported(err error) bool {
 	return ok
 }
 
+// PromptCompletion folds one usage report into billable totals. Anthropic
+// reports cache reads and cache writes apart from input tokens; for billing
+// they are prompt tokens. Both the native path and the translators use this so
+// a cached prompt is charged the same way either way.
+func PromptCompletion(input, output, cacheRead, cacheCreation int64) (int64, int64) {
+	return input + cacheRead + cacheCreation, output
+}
+
 func decodeObject(raw []byte) (map[string]any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()

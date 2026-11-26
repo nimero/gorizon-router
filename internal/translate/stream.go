@@ -367,11 +367,12 @@ func (s *AnthropicToOpenAIStream) addUsage(raw any) {
 	output, _ := intValue(usage["output_tokens"])
 	read, _ := intValue(usage["cache_read_input_tokens"])
 	created, _ := intValue(usage["cache_creation_input_tokens"])
-	if total := input + read + created; total > s.prompt {
-		s.prompt = total
+	prompt, completion := PromptCompletion(input, output, read, created)
+	if prompt > s.prompt {
+		s.prompt = prompt
 	}
-	if output > s.completion {
-		s.completion = output
+	if completion > s.completion {
+		s.completion = completion
 	}
 }
 

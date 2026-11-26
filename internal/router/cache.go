@@ -135,23 +135,10 @@ func subProviderOf(body []byte) string {
 
 func usageTokens(body []byte) (int64, int64) {
 	var payload struct {
-		Usage struct {
-			PromptTokens     int64 `json:"prompt_tokens"`
-			CompletionTokens int64 `json:"completion_tokens"`
-			InputTokens      int64 `json:"input_tokens"`
-			OutputTokens     int64 `json:"output_tokens"`
-		} `json:"usage"`
+		Usage usageBlock `json:"usage"`
 	}
 	_ = json.Unmarshal(body, &payload)
-	prompt := payload.Usage.PromptTokens
-	if prompt == 0 {
-		prompt = payload.Usage.InputTokens
-	}
-	completion := payload.Usage.CompletionTokens
-	if completion == 0 {
-		completion = payload.Usage.OutputTokens
-	}
-	return prompt, completion
+	return usageTotals(payload.Usage)
 }
 
 // estimateUsage is the last-resort bytes/4 estimate. It measures the generated
@@ -282,8 +269,7 @@ func usageTokensFromTail(tail []byte) (int64, int64) {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return 0, 0
 	}
-	return maxInt64(payload.Usage.PromptTokens, payload.Usage.InputTokens),
-		maxInt64(payload.Usage.CompletionTokens, payload.Usage.OutputTokens)
+	return usageTotals(payload.Usage)
 }
 
 func jsonObject(raw []byte) ([]byte, bool) {

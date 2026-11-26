@@ -155,14 +155,13 @@ func openAIUsageFromAnthropic(raw any) map[string]any {
 	output, _ := intValue(usage["output_tokens"])
 	read, _ := intValue(usage["cache_read_input_tokens"])
 	created, _ := intValue(usage["cache_creation_input_tokens"])
-	cached := read + created
-	prompt := input + cached
+	prompt, completion := PromptCompletion(input, output, read, created)
 	out := map[string]any{
 		"prompt_tokens":     prompt,
-		"completion_tokens": output,
-		"total_tokens":      prompt + output,
+		"completion_tokens": completion,
+		"total_tokens":      prompt + completion,
 	}
-	if cached > 0 {
+	if cached := read + created; cached > 0 {
 		out["prompt_tokens_details"] = map[string]any{"cached_tokens": cached}
 	}
 	return out

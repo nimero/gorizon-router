@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"sync"
+
+	"gorizon-router/internal/translate"
 )
 
 // usageReader observes SSE frames as they pass through and keeps the largest
@@ -99,10 +101,22 @@ type sseUsage struct {
 }
 
 type usageBlock struct {
-	PromptTokens     int64 `json:"prompt_tokens"`
-	CompletionTokens int64 `json:"completion_tokens"`
-	InputTokens      int64 `json:"input_tokens"`
-	OutputTokens     int64 `json:"output_tokens"`
+	PromptTokens             int64 `json:"prompt_tokens"`
+	CompletionTokens         int64 `json:"completion_tokens"`
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+}
+
+// usageTotals folds one reported usage block into billable totals. A native
+// Anthropic response reports cached prompt tokens apart from input tokens, so
+// the shared helper adds them back the same way the translators do.
+func usageTotals(usage usageBlock) (int64, int64) {
+	input := maxInt64(usage.PromptTokens, usage.InputTokens)
+	completion := maxInt64(usage.CompletionTokens, usage.OutputTokens)
+	return translate.PromptCompletion(input, completion,
+		usage.CacheReadInputTokens, usage.CacheCreationInputTokens)
 }
 
 func (u *usageReader) observeLine(line string) {
@@ -120,12 +134,12 @@ func (u *usageReader) observeLine(line string) {
 	if usage.Provider != "" {
 		u.provider = usage.Provider
 	}
-	prompt := maxInt64(usage.Usage.PromptTokens, usage.Usage.InputTokens)
-	prompt = maxInt64(prompt, usage.Message.Usage.InputTokens)
-	prompt = maxInt64(prompt, usage.Response.Usage.InputTokens)
-	completion := maxInt64(usage.Usage.CompletionTokens, usage.Usage.OutputTokens)
-	completion = maxInt64(completion, usage.Message.Usage.OutputTokens)
-	completion = maxInt64(completion, usage.Response.Usage.OutputTokens)
+	var prompt, completion int64
+	for _, block := range []usageBlock{usage.Usage, usage.Message.Usage, usage.Response.Usage} {
+		reportedPrompt, reportedCompletion := usageTotals(block)
+		prompt = maxInt64(prompt, reportedPrompt)
+		completion = maxInt64(completion, reportedCompletion)
+	}
 	u.prompt = maxInt64(u.prompt, prompt)
 	u.completion = maxInt64(u.completion, completion)
 	for _, choice := range usage.Choices {
