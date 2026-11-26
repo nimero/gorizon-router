@@ -35,6 +35,8 @@ type ProviderAdmin struct {
 	AutoSyncModels    bool
 	Enabled           bool
 	ModelCount        int
+	SyncModelCount    int
+	ManualModelCount  int
 	Keys              []ProviderKeyAdmin
 	Models            []ModelAdmin
 }
@@ -121,7 +123,9 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 		SELECT id, name, type, base_url, price_currency, proxy_pool_id, kill_switch,
 		       key_rotation_strategy, custom_headers_json, compat_json, balance_probe_json, api_protocol,
 		       supports_responses, auto_sync_models, is_enabled,
-		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id)
+		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id),
+		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id AND m.price_source = 'sync'),
+		       (SELECT COUNT(*) FROM models m WHERE m.provider_id = providers.id AND m.price_source = 'manual')
 		FROM providers
 		ORDER BY name
 	`)
@@ -144,7 +148,8 @@ func ListProviders(ctx context.Context, conn *sql.DB) ([]ProviderAdmin, error) {
 			enabled int
 		)
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.PriceCurrency, &poolID, &kill,
-			&p.KeyRotation, &headers, &compat, &probe, &p.APIProtocol, &p.SupportsResponses, &auto, &enabled, &p.ModelCount); err != nil {
+			&p.KeyRotation, &headers, &compat, &probe, &p.APIProtocol, &p.SupportsResponses, &auto, &enabled,
+			&p.ModelCount, &p.SyncModelCount, &p.ManualModelCount); err != nil {
 			return nil, fmt.Errorf("store: scan provider for admin: %w", err)
 		}
 		plainHeaders, err := decryptNullable(headers)

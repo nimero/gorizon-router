@@ -220,3 +220,23 @@ func TestListSettingsSkipsReservedKeysAndKeepsKeyOrder(t *testing.T) {
 		t.Errorf("settings = %+v, want only the editable currency row", settings)
 	}
 }
+
+func TestListProvidersCountsPriceSources(t *testing.T) {
+	conn := logDB(t)
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+	exec(t, conn, `INSERT INTO models (provider_id, model_id, modality, price_source) VALUES (1, 'a', 'chat', 'sync')`)
+	exec(t, conn, `INSERT INTO models (provider_id, model_id, modality, price_source) VALUES (1, 'b', 'chat', 'sync')`)
+	exec(t, conn, `INSERT INTO models (provider_id, model_id, modality, price_source) VALUES (1, 'c', 'chat', 'manual')`)
+
+	providers, err := store.ListProviders(context.Background(), conn)
+	if err != nil {
+		t.Fatalf("ListProviders: %v", err)
+	}
+	if len(providers) != 1 {
+		t.Fatalf("providers = %d, want 1", len(providers))
+	}
+	p := providers[0]
+	if p.ModelCount != 3 || p.SyncModelCount != 2 || p.ManualModelCount != 1 {
+		t.Errorf("counts = total %d sync %d manual %d, want 3/2/1", p.ModelCount, p.SyncModelCount, p.ManualModelCount)
+	}
+}

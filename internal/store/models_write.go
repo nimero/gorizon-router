@@ -182,9 +182,10 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 }
 
 // SyncModels applies one synchronization pass. Full mode explicitly overwrites
-// prices, context length and modalities on existing rows, including rows marked
-// manual. Missing upstream values never erase a stored value, and the stored
-// currency is never touched.
+// prices, context length and modalities on existing rows. A row whose price was
+// set by hand keeps both its price and its price_source: only an explicit edit
+// changes them. Missing upstream values never erase a stored value, and the
+// stored currency is never touched.
 func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel, full bool) (SyncResult, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -229,14 +230,17 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 
 	fullRefresh, err := tx.PrepareContext(ctx, `
 		UPDATE models
-		SET input_price = CASE WHEN ? > 0 THEN ? ELSE input_price END,
-		    output_price = CASE WHEN ? > 0 THEN ? ELSE output_price END,
+		SET input_price = CASE WHEN price_source = 'manual' THEN input_price
+		                       WHEN ? > 0 THEN ? ELSE input_price END,
+		    output_price = CASE WHEN price_source = 'manual' THEN output_price
+		                        WHEN ? > 0 THEN ? ELSE output_price END,
 		    context_length = CASE WHEN ? > 0 THEN ? ELSE context_length END,
 		    modality = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
 		                    THEN ? ELSE modality END,
 		    modalities_json = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
 		                           THEN ? ELSE modalities_json END,
-		    price_source = CASE WHEN ? > 0 OR ? > 0 THEN 'sync' ELSE price_source END
+		    price_source = CASE WHEN price_source = 'manual' THEN 'manual'
+		                        WHEN ? > 0 OR ? > 0 THEN 'sync' ELSE price_source END
 		WHERE provider_id = ? AND model_id = ?
 	`)
 	if err != nil {

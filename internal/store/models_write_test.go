@@ -204,7 +204,7 @@ func TestFullSyncUpdatesExistingManualMetadata(t *testing.T) {
 	if alias != "keep-alias" || enabled != 0 {
 		t.Errorf("full sync changed alias or enabled: %s %d", alias, enabled)
 	}
-	if source != "sync" || modalities != `["chat","image"]` || input != 1.5 || output != 6 || currency != "USD" ||
+	if source != "manual" || modalities != `["chat","image"]` || input != 0 || output != 0 || currency != "USD" ||
 		!context.Valid || context.Int64 != 200000 {
 		t.Errorf("old model = source=%s modalities=%s price=%v/%v %s context=%v",
 			source, modalities, input, output, currency, context)
@@ -216,10 +216,37 @@ func TestFullSyncUpdatesExistingManualMetadata(t *testing.T) {
 	`, manualID).Scan(&source, &modalities, &input, &output, &context); err != nil {
 		t.Fatalf("read manual model: %v", err)
 	}
-	if source != "sync" || modalities != `["embedding"]` || input != 2 || output != 3 ||
+	if source != "manual" || modalities != `["embedding"]` || input != 5 || output != 5 ||
 		!context.Valid || context.Int64 != 32000 {
-		t.Errorf("manual modalities were overwritten: source=%s modalities=%s price=%v/%v context=%v",
+		t.Errorf("full sync touched a hand-set price: source=%s modalities=%s price=%v/%v context=%v",
 			source, modalities, input, output, context)
+	}
+}
+
+// A model priced by hand keeps its price through a full sync: only an explicit
+// edit in the UI may change it.
+func TestFullSyncKeepsHandSetPrices(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality, modalities_json, input_price, output_price, price_source)
+		VALUES (1, 1, 'priced-by-hand', 'chat', '["chat"]', 7.5, 11, 'manual')`)
+
+	if _, err := store.SyncModels(ctx, conn, 1, []store.SyncedModel{
+		{ModelID: "priced-by-hand", Modalities: []domain.Modality{domain.ModalityChat},
+			InputPrice: 0.1, OutputPrice: 0.2, ContextLength: 8000},
+	}, true); err != nil {
+		t.Fatalf("SyncModels full: %v", err)
+	}
+
+	var source string
+	var input, output float64
+	if err := conn.QueryRow(`SELECT price_source, input_price, output_price FROM models WHERE id = 1`).
+		Scan(&source, &input, &output); err != nil {
+		t.Fatalf("read model: %v", err)
+	}
+	if source != "manual" || input != 7.5 || output != 11 {
+		t.Errorf("model = %s %v/%v, want the hand-set price and source", source, input, output)
 	}
 }
 

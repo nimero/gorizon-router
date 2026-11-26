@@ -468,6 +468,10 @@ export function renderModels(provider) {
         { value: 'sync', label: t('providers.resetScopeSync') },
         { value: 'all', label: t('providers.resetScopeAll') },
       ], 'all', { label: t('providers.resetScope') })
+      const counts = el('span', 'chip', t('providers.modelSources', {
+        sync: provider.SyncModelCount || 0,
+        manual: provider.ManualModelCount || 0,
+      }))
       const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
       wrap.append(scope)
       const button = twoStepButton('providers.resetCurrency', 'providers.resetCurrencyConfirm', async () => {
@@ -483,7 +487,7 @@ export function renderModels(provider) {
         loadProviders()
       }, 'danger')
       const group = el('span', 'chips')
-      group.append(wrap, button)
+      group.append(counts, wrap, button)
       return group
     })(),
   )
