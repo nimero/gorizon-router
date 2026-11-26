@@ -210,7 +210,6 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
 		s.quotas.Observe(key.ID, quota.ParseHeaders(resp.Header, s.now()))
 		s.recordTTFT(provider.ID, time.Since(start))
-		s.breakerSuccess(provider.ID)
 
 		if shape.Stream {
 			resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
@@ -233,6 +232,9 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
 			}
 		}
+		// Headers prove the provider is reachable but not that it answers. When
+		// the first byte is guarded, the timeout above must keep counting.
+		s.breakerSuccess(provider.ID)
 		return &delivery{
 			resp:             resp,
 			first:            first,

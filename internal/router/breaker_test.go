@@ -1,6 +1,7 @@
 package router_test
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -98,6 +99,66 @@ func TestBreakerTripsAndGrowsThePenalty(t *testing.T) {
 	}
 	if got := resp.Header.Get("Retry-After"); got != "60" {
 		t.Errorf("second Retry-After = %q, want 60", got)
+	}
+}
+
+func TestFirstByteTimeoutTripsTheBreaker(t *testing.T) {
+	var silentCalls atomic.Int64
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		silentCalls.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer silent.Close()
+	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, "data: fast\n\n")
+	}))
+	defer fast.Close()
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", silent.URL), provider(2, "openai", fast.URL)},
+		models:    []domain.Model{model(1, 1, "silent-model", 1), model(2, 2, "fast-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "key-1"), key(2, 2, "key-2")},
+		combos: []domain.Combo{{
+			ID: 1, Name: "smart", Strategy: domain.ComboFallback,
+			Targets: []domain.ComboTarget{{Model: "silent-model", Weight: 1}, {Model: "fast-model", Weight: 1}},
+		}},
+		firstByte: 50 * time.Millisecond,
+		breaker: breaker.New(breaker.Config{
+			Failures: 2,
+			Window:   time.Minute,
+			Base:     30 * time.Second,
+			Max:      10 * time.Minute,
+		}, time.Now),
+	})
+	srv := f.server(t)
+
+	for i := 0; i < 2; i++ {
+		resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
+			strings.NewReader(`{"model":"smart","stream":true}`), "application/json")
+		body := readBody(t, resp)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "fast") {
+			t.Fatalf("request %d: status = %d body = %q, want the fast target", i+1, resp.StatusCode, body)
+		}
+	}
+	if got := silentCalls.Load(); got != 2 {
+		t.Fatalf("silent upstream calls = %d, want 2", got)
+	}
+
+	// The provider answers 200 and then goes quiet. Headers alone must not
+	// reset the failure counter, or the breaker never opens.
+	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"smart","stream":true}`), "application/json")
+	readBody(t, resp)
+	if got := silentCalls.Load(); got != 2 {
+		t.Errorf("silent upstream calls = %d, want the tripped breaker to skip it", got)
+	}
+	if snapshot := f.breaker.Snapshot(1); snapshot.State != breaker.StateOpen {
+		t.Errorf("breaker = %s after repeated first-byte timeouts, want open", snapshot.State)
 	}
 }
 
