@@ -303,7 +303,7 @@ jobs:
   publish:
     name: Publish image
     if: github.event_name != 'pull_request'
-    needs: [test, vuln, docker-smoke, visual]
+    needs: [test, vuln, docker-smoke, visual, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
