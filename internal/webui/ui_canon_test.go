@@ -144,3 +144,18 @@ func TestUIOffersOnlyTheCanonSurface(t *testing.T) {
 		}
 	}
 }
+
+var confirmLabelPattern = regexp.MustCompile(`confirmLabel: t\('([^']+)'\)`)
+
+// A dangerous action asks with the shared wording, so the operator never reads
+// a one-off sentence for the same risk.
+func TestDangerousActionsUseTheSharedConfirm(t *testing.T) {
+	allowed := map[string]bool{"common.confirmDelete": true, "common.confirmReplace": true}
+	for _, name := range migratedViews {
+		for _, match := range confirmLabelPattern.FindAllStringSubmatch(readView(t, name), -1) {
+			if !allowed[match[1]] {
+				t.Errorf("%s confirms with %q, use common.confirmDelete", name, match[1])
+			}
+		}
+	}
+}
