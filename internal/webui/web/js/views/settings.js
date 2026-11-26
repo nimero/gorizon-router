@@ -1,8 +1,7 @@
 import { t } from '../i18n.js'
 import { $, el, cell, badge, formatDateTime } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice } from '../ui.js'
-import { statusNoticeTimer, setStatusNoticeTimer } from '../state.js'
+import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice, statusLine } from '../ui.js'
 
 export function matchSettings(setting, term) {
   return String(setting.Key + ' ' + setting.Value).toLowerCase().includes(term)
@@ -149,14 +148,7 @@ export async function loadCurrencyPanel() {
 }
 
 export function showCurrencyStatus(key, isError) {
-  const status = $('currency-status')
-  status.textContent = t(key)
-  status.hidden = false
-  status.classList.toggle('error', isError)
-  if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
-  setStatusNoticeTimer(setTimeout(() => {
-    status.hidden = true
-  }, 4000))
+  statusLine('currency-status', key, { tone: isError ? 'bad' : 'ok' })
 }
 
 export async function saveCurrency() {
@@ -201,14 +193,7 @@ export async function saveCurrency() {
 }
 
 function showCurrencySyncStatus(key, isError, params) {
-  const status = $('currency-sync-status')
-  status.textContent = t(key, params)
-  status.hidden = false
-  status.classList.toggle('error', isError)
-  if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
-  setStatusNoticeTimer(setTimeout(() => {
-    status.hidden = true
-  }, 4000))
+  statusLine('currency-sync-status', key, { tone: isError ? 'bad' : 'ok', vars: params })
 }
 
 export function toggleCurrencySyncMapping() {

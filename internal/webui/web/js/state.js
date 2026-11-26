@@ -25,9 +25,6 @@ export function initialLanguage() {
 }
 
 
-export let statusNoticeTimer = null
-
-export function setStatusNoticeTimer(timer) { statusNoticeTimer = timer }
 
 export function setLang(next) { lang = next }
 

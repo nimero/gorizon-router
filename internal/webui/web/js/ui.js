@@ -878,6 +878,36 @@ export function cellNode(node) {
   return td
 }
 
+// statusLine reports the outcome of one settings panel. Each panel owns its
+// timer, a success clears itself, and an error stays until the next attempt so
+// the operator can read it.
+const statusLineTimers = new Map()
+
+export function statusLine(id, key, { tone = 'ok', vars } = {}) {
+  const node = $(id)
+  if (!node) return
+  const timer = statusLineTimers.get(id)
+  if (timer) {
+    clearTimeout(timer)
+    statusLineTimers.delete(id)
+  }
+  if (!key) {
+    node.hidden = true
+    node.textContent = ''
+    return
+  }
+  node.textContent = t(key, vars)
+  node.hidden = false
+  node.classList.toggle('error', tone === 'bad')
+  node.setAttribute('role', 'status')
+  if (!node.hasAttribute('aria-live')) node.setAttribute('aria-live', 'polite')
+  if (tone === 'bad') return
+  statusLineTimers.set(id, setTimeout(() => {
+    node.hidden = true
+    statusLineTimers.delete(id)
+  }, 4000))
+}
+
 // Formatters keep units in one place, so a view never glues them on by hand.
 
 export function formatMoney(value, currency, digits = 2) {

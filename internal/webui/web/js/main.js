@@ -1,9 +1,9 @@
-import { lang, setLang, statusNoticeTimer, setStatusNoticeTimer } from './state.js'
+import { lang, setLang } from './state.js'
 import { t } from './i18n.js'
 import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
-import { requestCloseDrawer, makeSelect, refreshSelectLabels, renderStoredSection } from './ui.js'
+import { requestCloseDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
 import { loadQuotas } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
@@ -251,14 +251,7 @@ export function loginErrorKeyFor(status) {
 export function showLanguageStatus(key, isError) {
   languageStatusKey = key
   languageStatusError = isError
-  const status = $('language-status')
-  status.textContent = t(key)
-  status.hidden = false
-  status.classList.toggle('error', isError)
-  if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
-  setStatusNoticeTimer(setTimeout(() => {
-    status.hidden = true
-  }, 4000))
+  statusLine('language-status', key, { tone: isError ? 'bad' : 'ok' })
 }
 
 export async function chooseLanguage(next) {

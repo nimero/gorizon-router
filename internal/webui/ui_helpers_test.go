@@ -32,4 +32,27 @@ func TestUICanonHelpersExist(t *testing.T) {
 	if !strings.Contains(ui, "armConfirm(button,") {
 		t.Error("twoStepButton must go through armConfirm so there is one confirm mechanism")
 	}
+	if !strings.Contains(ui, "export function statusLine(") {
+		t.Error("ui.js must export statusLine for the settings panels")
+	}
+}
+
+// Settings panels used to share one timer, so a second panel cancelled the
+// first panel's message and every message vanished after four seconds.
+func TestSettingsPanelsUseTheirOwnStatusLine(t *testing.T) {
+	for _, path := range []string{
+		"web/js/views/settings.js",
+		"web/js/main.js",
+	} {
+		source := readAsset(t, path)
+		if strings.Contains(source, "statusNoticeTimer") {
+			t.Errorf("%s still uses the shared status timer", path)
+		}
+		if !strings.Contains(source, "statusLine(") {
+			t.Errorf("%s does not report through statusLine", path)
+		}
+	}
+	if source := readAsset(t, "web/js/state.js"); strings.Contains(source, "statusNoticeTimer") {
+		t.Error("state.js still exports the shared status timer")
+	}
 }
