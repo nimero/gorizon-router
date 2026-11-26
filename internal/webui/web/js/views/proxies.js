@@ -1,13 +1,15 @@
 import { t } from '../i18n.js'
-import { el, cell, badge, chip, formatDateTime, grid } from '../utils.js'
+import { el, cell, chip, formatDateTime } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, cellNode, showNotice, twoStepButton } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, showNotice, dataTable, statusBadge, formatMs, armConfirm, makeButton } from '../ui.js'
 
 function confirmForceUnbind(path, done) {
   openDrawer(t('proxies.proxyDelete'), (body) => {
     body.append(el('p', 'notice-line', t('proxies.proxyForceUnbind')))
     const actions = el('div', 'form-actions')
-    const force = twoStepButton('proxies.forceUnbind', 'proxies.forceUnbindConfirm', async () => {
+    const force = makeButton(t('proxies.forceUnbind'), { variant: 'danger' })
+    armConfirm(force, { labelKey: 'proxies.forceUnbind', confirmKey: 'common.confirmDelete' })
+    force.addEventListener('click', async () => {
       const result = await api(path + '?force=true', { method: 'DELETE' })
       if (!result.ok) {
         showApiDrawerError(result)
@@ -15,7 +17,7 @@ function confirmForceUnbind(path, done) {
       }
       closeDrawer()
       done()
-    }, 'danger')
+    })
     actions.append(force, smallButton(t('common.cancel'), requestCloseDrawer))
     body.append(actions)
   })
@@ -51,8 +53,8 @@ export function renderPool(pool) {
   chips.append(actionMenu([
     { label: t('common.edit'), action: () => openProxyPoolDrawer(pool) },
     {
-      label: t('proxies.delete'),
-      confirmLabel: t('proxies.deleteConfirm'),
+      label: t('common.delete'),
+      confirmLabel: t('common.confirmDelete'),
       danger: true,
       action: async () => {
         const result = await api('/admin/proxy-pools/' + pool.ID, { method: 'DELETE' })
@@ -60,7 +62,7 @@ export function renderPool(pool) {
           showApiNotice('proxies', result)
           return
         }
-        showNotice('proxies', 'common.saved', false)
+        showNotice('proxies', 'common.deleted', false)
         loadProxies()
       },
     },
@@ -73,11 +75,10 @@ export function renderPool(pool) {
     return card
   }
   const wrap = el('div', 'table-wrap')
-  const table = grid([
+  const table = dataTable([
     t('proxies.id'), t('proxies.protocol'), t('proxies.endpoint'),
-    t('proxies.live'), t('proxies.latency'), t('proxies.lastCheck'), t('common.actions'),
-  ])
-  table.classList.add('compact')
+    t('proxies.lastCheck'), t('proxies.latency'), t('proxies.live'), t('common.actions'),
+  ], { compact: true })
   const body = el('tbody')
   for (const proxy of pool.Proxies) {
     const row = el('tr')
@@ -85,8 +86,8 @@ export function renderPool(pool) {
     actions.append(actionMenu([
       { label: t('proxies.proxyEdit'), action: () => openProxyDrawer(pool, proxy) },
       {
-        label: t('proxies.proxyDelete'),
-        confirmLabel: t('proxies.proxyDeleteConfirm'),
+        label: t('common.delete'),
+        confirmLabel: t('common.confirmDelete'),
         danger: true,
         action: async () => {
           const path = '/admin/proxy-pools/' + pool.ID + '/proxies/' + proxy.ID
@@ -99,6 +100,7 @@ export function renderPool(pool) {
             showApiNotice('proxies', result)
             return
           }
+          showNotice('proxies', 'common.deleted', false)
           loadProxies()
         },
       },
@@ -111,9 +113,9 @@ export function renderPool(pool) {
       cell(proxy.ID),
       cell(String(proxy.Protocol || '').toUpperCase()),
       endpoint,
-      cellNode(badge(proxy.Alive ? t('proxies.alive') : t('proxies.dead'), proxy.Alive ? 'status-ok' : 'status-bad')),
-      cell(proxy.Alive ? (proxy.LatencyMs || 0) + t('time.ms') : '-'),
       cell(formatDateTime(proxy.LastCheckedAt)),
+      cell(proxy.Alive ? formatMs(proxy.LatencyMs) : '-', 'num'),
+      cellNode(statusBadge(proxy.Alive ? 'ok' : 'bad', proxy.Alive ? 'proxies.alive' : 'proxies.dead')),
       actions,
     )
     body.append(row)
@@ -170,7 +172,7 @@ export function openProxyDrawer(pool, proxy) {
   const editing = !!proxy
   openDrawer(t(editing ? 'proxies.proxyEditTitle' : 'proxies.proxyCreateTitle'), (body) => {
     const defaults = proxyDefaults(proxy)
-    const { form, actions, save } = drawerForm('common.save')
+    const { form, actions, save } = drawerForm({ editing })
     const protocol = makeSelect([
       { value: 'http', label: 'HTTP' },
       { value: 'https', label: 'HTTPS' },
@@ -237,7 +239,7 @@ export function openProxyDrawer(pool, proxy) {
 export function openProxyPoolDrawer(pool) {
   const editing = !!pool
   openDrawer(t(editing ? 'proxies.editTitle' : 'proxies.createTitle'), (body) => {
-    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
+    const { form, actions, save } = drawerForm({ editing })
     const name = makeInput('text', pool ? pool.Name : '')
     const strategy = makeSelect([
       { value: 'round_robin', label: t('proxies.strategy.round_robin') },
@@ -252,9 +254,9 @@ export function openProxyPoolDrawer(pool) {
     form.append(
       formField(t('proxies.name'), name),
       formField(t('proxies.strategyLabel'), strategy),
-      formField(t('proxies.healthUrl'), health, true),
+      formField(t('proxies.healthUrl'), health, { wide: true }),
       formField(t('proxies.intervalLabel'), interval),
-      formField(t('proxies.import'), importArea, true),
+      formField(t('proxies.import'), importArea, { wide: true }),
     )
     body.append(form)
     body.append(el('p', 'note', t('proxies.healthHint')))

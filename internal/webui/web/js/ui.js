@@ -191,8 +191,13 @@ export function makeButton(label, opts = {}) {
   return button
 }
 
-// drawerForm returns the nodes; callers decide where to append them.
-export function drawerForm(saveLabelKey) {
+// drawerForm returns the nodes; callers decide where to append them. The submit
+// label follows from the mode, so a create form cannot say SAVE and an edit
+// form cannot say CREATE.
+export function drawerForm(options = {}) {
+  const object = typeof options === 'object' && options !== null
+  const editing = object ? !!options.editing : options === 'common.save'
+  const saveLabelKey = object ? (editing ? 'common.save' : 'common.create') : options
   const form = el('div', 'form-grid')
   const actions = el('div', 'form-actions')
   const save = makeButton(t(saveLabelKey || 'common.save'), { variant: 'accent' })
@@ -217,8 +222,9 @@ export function usageBar(used, limit, label) {
 
 let fieldSeq = 0
 
-export function formField(label, control, wide) {
-  const field = el('div', 'form-field' + (wide ? ' wide' : ''))
+export function formField(label, control, options = {}) {
+  const opts = typeof options === 'object' && options !== null ? options : { wide: !!options }
+  const field = el('div', 'form-field' + (opts.wide ? ' wide' : ''))
   const controls = control.matches('input, select, textarea, [data-select]')
     ? [control]
     : [...control.querySelectorAll('input, select, textarea, [data-select]')]
@@ -240,6 +246,7 @@ export function formField(label, control, wide) {
     caption = el('span', '', label)
   }
   field.append(caption, control)
+  if (opts.hint) field.append(el('span', 'note', opts.hint))
   return field
 }
 
