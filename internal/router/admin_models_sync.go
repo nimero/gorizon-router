@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -86,6 +87,10 @@ func (s *Server) handleAdminModelCurrencyReset(w http.ResponseWriter, r *http.Re
 		return
 	}
 	updated, err := store.ResetProviderModelsCurrency(r.Context(), s.writeDB(), providerID, payload.Scope)
+	if errors.Is(err, store.ErrProviderNotFound) {
+		writeError(w, http.StatusNotFound, "provider_not_found", "provider not found")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "currency_reset_failed", "could not reset model currency")
 		return

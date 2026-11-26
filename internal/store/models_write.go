@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -325,6 +326,9 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 	return result, nil
 }
 
+// ErrProviderNotFound reports an id no provider owns.
+var ErrProviderNotFound = errors.New("provider not found")
+
 // ResetProviderModelsCurrency clears stored model currencies so they inherit
 // the provider or base currency. Scope "sync" keeps manual overrides.
 func ResetProviderModelsCurrency(ctx context.Context, conn *sql.DB, providerID int64, scope string) (int64, error) {
@@ -335,6 +339,13 @@ func ResetProviderModelsCurrency(ctx context.Context, conn *sql.DB, providerID i
 		query += ` AND price_source = 'sync'`
 	default:
 		return 0, fmt.Errorf("currency reset scope must be all or sync")
+	}
+	var exists int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM providers WHERE id = ?`, providerID).Scan(&exists); err != nil {
+		return 0, fmt.Errorf("store: check provider: %w", err)
+	}
+	if exists == 0 {
+		return 0, ErrProviderNotFound
 	}
 	result, err := conn.ExecContext(ctx, query, providerID)
 	if err != nil {
