@@ -203,3 +203,64 @@ func TestAnthropicModelsShape(t *testing.T) {
 		t.Errorf("has_more = true")
 	}
 }
+
+func TestTranslatedStreamDoesNotLeakTheFirstChunk(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, "event: message_start\n")
+		io.WriteString(w, `data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[],"usage":{"input_tokens":3,"output_tokens":0}}}`+"\n\n")
+		io.WriteString(w, "event: content_block_start\n")
+		io.WriteString(w, `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`+"\n\n")
+		io.WriteString(w, "event: content_block_delta\n")
+		io.WriteString(w, `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}`+"\n\n")
+		io.WriteString(w, "event: message_delta\n")
+		io.WriteString(w, `data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}`+"\n\n")
+		io.WriteString(w, "event: message_stop\n")
+		io.WriteString(w, `data: {"type":"message_stop"}`+"\n\n")
+	}))
+	defer upstream.Close()
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"choices\":[]}\n\n")
+	}))
+	defer fallback.Close()
+
+	anthropic := provider(1, "anthropic", upstream.URL)
+	anthropic.APIProtocol = domain.ProtocolAnthropic
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{anthropic, provider(2, "openai", fallback.URL)},
+		models:    []domain.Model{model(1, 1, "anthropic-model", 1), model(2, 2, "openai-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "anthropic-key"), key(2, 2, "openai-key")},
+		combos: []domain.Combo{{
+			ID: 1, Name: "combo", Strategy: domain.ComboFallback,
+			Targets: []domain.ComboTarget{{Model: "anthropic-model", Weight: 1}, {Model: "openai-model", Weight: 1}},
+		}},
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
+		strings.NewReader(`{"model":"combo","stream":true,"messages":[{"role":"user","content":"hi"}]}`), "application/json")
+	body := readBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d body = %s", resp.StatusCode, body)
+	}
+	if strings.Contains(body, "message_start") {
+		t.Fatalf("the client received a raw Anthropic frame before the translated ones: %s", body)
+	}
+	for _, frame := range strings.Split(body, "\n\n") {
+		payload := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(frame), "data:"))
+		if payload == "" || payload == "[DONE]" {
+			continue
+		}
+		var chunk struct {
+			Object string `json:"object"`
+		}
+		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+			t.Fatalf("frame %q is not JSON: %v", payload, err)
+		}
+		if chunk.Object != "chat.completion.chunk" {
+			t.Fatalf("frame %q is not an OpenAI chunk", payload)
+		}
+	}
+}

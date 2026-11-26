@@ -149,7 +149,7 @@ func (s *Server) translateResponse(delivery *delivery, shape requestShape) error
 	}
 
 	if shape.Stream || strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "text/event-stream") {
-		body := newTranslatingBody(delivery.resp.Body)
+		body := newTranslatingBody(delivery.takeFirst())
 		var translator translate.StreamTranslator
 		if providerProtocol == domain.ProtocolAnthropic {
 			translator = translate.NewAnthropicToOpenAIStream(body, shape.Model)
@@ -232,7 +232,7 @@ func (s *Server) translateResponses(delivery *delivery, shape requestShape) erro
 	}
 
 	if shape.Stream || strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "text/event-stream") {
-		body := newTranslatingBody(delivery.resp.Body)
+		body := newTranslatingBody(delivery.takeFirst())
 		responses := translate.NewOpenAIToResponsesStream(body, shape.Model)
 		var stream translate.StreamTranslator = responses
 		if path == "/v1/messages" {
@@ -272,6 +272,21 @@ func (s *Server) translateResponses(delivery *delivery, shape requestShape) erro
 	delivery.resp.Header.Set("Content-Type", "application/json")
 	delivery.resp.Header.Set("Content-Length", fmt.Sprint(len(translated)))
 	return nil
+}
+
+// takeFirst hands the bytes read for the first-byte guard to the translator.
+// Serving them directly puts one untranslated frame in front of the translated
+// stream and keeps that frame away from the translator.
+func (d *delivery) takeFirst() io.ReadCloser {
+	if len(d.first) == 0 {
+		return d.resp.Body
+	}
+	first := d.first
+	d.first = nil
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(first), d.resp.Body), d.resp.Body}
 }
 
 // translatingBody feeds upstream bytes through a translator and serves the
