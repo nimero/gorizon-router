@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -130,6 +132,21 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	s.keys.Report(provider.ID, upstreamKey.ID, resp.StatusCode, resp.Header)
 	s.quotas.Observe(upstreamKey.ID, quota.ParseHeaders(resp.Header, s.now()))
 	s.quotas.Record(upstreamKey.ID, 0)
+
+	// Custom routes mirror the main path: a throttle needs a Retry-After for
+	// the client and counts against the provider, like any other upstream fault.
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		if resp.Header.Get("Retry-After") == "" {
+			wait := s.keyRetryAfter(provider.ID, map[int64]bool{upstreamKey.ID: true})
+			resp.Header.Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		}
+		s.breakerFailure(provider.ID)
+	case resp.StatusCode >= http.StatusInternalServerError:
+		s.breakerFailure(provider.ID)
+	default:
+		s.breakerSuccess(provider.ID)
+	}
 
 	fake := &delivery{provider: provider, key: upstreamKey, model: domain.Model{ModelID: "custom:" + route.Prefix}}
 	_ = writeResponse(w, resp, nil)

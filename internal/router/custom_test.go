@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"gorizon-router/internal/breaker"
 	"gorizon-router/internal/customroute"
 	"gorizon-router/internal/domain"
 )
@@ -225,5 +226,37 @@ func TestUnknownCustomRouteIs404(t *testing.T) {
 	resp := f.request(t, http.MethodPost, srv.URL+"/custom/other/x", strings.NewReader("x"), "application/json")
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", resp.StatusCode)
+	}
+}
+
+// A 429 from a custom route must reach the client with a Retry-After and must
+// count against the provider breaker, or a throttled provider looks healthy.
+func TestCustomRouteForwardsA429WithRetryAfter(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":"slow down"}`))
+	}))
+	defer upstream.Close()
+
+	routes := customroute.NewRegistry()
+	routes.Sync([]customroute.Route{{Prefix: "/custom/limited", ProviderID: 1}})
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		keys:      []domain.ProviderKey{key(1, 1, "custom-key")},
+		routes:    routes,
+		breaker:   breaker.New(breaker.Config{Failures: 1, Window: time.Minute, Base: time.Second, Max: time.Minute}, time.Now),
+	})
+	srv := f.server(t)
+
+	resp := f.request(t, http.MethodGet, srv.URL+"/custom/limited/v1/models", nil, "")
+	readBody(t, resp)
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want the upstream 429", resp.StatusCode)
+	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Error("429 without Retry-After: the client cannot back off")
+	}
+	if snapshot := f.breaker.Snapshot(1); snapshot.State != breaker.StateOpen {
+		t.Errorf("breaker = %s after a 429, want it counted as a failure", snapshot.State)
 	}
 }

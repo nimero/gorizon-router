@@ -98,6 +98,17 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }
 
+// videoStatusPath swaps the public task id for the upstream one. Only the last
+// segment carries the task: a first-match replacement rewrites the prefix when
+// a short id such as "vid" also appears inside "/v1/video/".
+func videoStatusPath(path, taskID, upstreamID string) string {
+	index := strings.LastIndexByte(path, '/')
+	if index < 0 || path[index+1:] != taskID {
+		return path
+	}
+	return path[:index+1] + url.PathEscape(upstreamID)
+}
+
 // handleVideoStatus polls the provider that owns the task, with the exact key
 // that created it. Ownership is checked before any upstream call.
 func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
@@ -134,7 +145,7 @@ func (s *Server) handleVideoStatus(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	path := strings.Replace(r.URL.Path, taskID, url.PathEscape(task.UpstreamTaskID), 1)
+	path := videoStatusPath(r.URL.Path, taskID, task.UpstreamTaskID)
 	target := endpoint.Join(provider.BaseURL, provider.Compat.UpstreamPath(path))
 	ctx, cancel := context.WithTimeout(r.Context(), s.upstream)
 	defer cancel()
