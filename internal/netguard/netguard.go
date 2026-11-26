@@ -17,17 +17,14 @@ var ErrMetadataAddress = errors.New("netguard: cloud metadata endpoint blocked")
 
 var (
 	metadataIPv6 = netip.MustParseAddr("fd00:ec2::254")
-	// 0.0.0.0/8 reaches localhost on Linux and 100.64.0.0/10 carries the
-	// Alibaba metadata address 100.100.100.200.
-	blockedIPv4 = []netip.Prefix{
-		netip.MustParsePrefix("0.0.0.0/8"),
-		netip.MustParsePrefix("100.64.0.0/10"),
-	}
+	// Alibaba Cloud answers on a CGNAT address. The rest of 100.64.0.0/10 is
+	// Tailscale and carrier NAT, where local models usually listen.
+	metadataIPv4 = netip.MustParseAddr("100.100.100.200")
 )
 
 // Control rejects link-local unicast, which covers 169.254.0.0/16 and
-// fe80::/10, the unspecified address, 0.0.0.0/8, CGNAT 100.64.0.0/10 and the
-// AWS IPv6 metadata address. A zone suffix such as fe80::1%eth0 is handled.
+// fe80::/10, the unspecified address, the AWS and Alibaba metadata addresses.
+// A zone suffix such as fe80::1%eth0 is handled.
 func Control(network, address string, _ syscall.RawConn) error {
 	switch network {
 	case "tcp", "tcp4", "tcp6":
@@ -43,15 +40,8 @@ func Control(network, address string, _ syscall.RawConn) error {
 		return nil
 	}
 	addr = addr.Unmap().WithZone("")
-	if addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr == metadataIPv6 {
+	if addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr == metadataIPv6 || addr == metadataIPv4 {
 		return fmt.Errorf("%w: %s", ErrMetadataAddress, addr)
-	}
-	if addr.Is4() {
-		for _, prefix := range blockedIPv4 {
-			if prefix.Contains(addr) {
-				return fmt.Errorf("%w: %s", ErrMetadataAddress, addr)
-			}
-		}
 	}
 	return nil
 }

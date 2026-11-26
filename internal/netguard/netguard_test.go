@@ -42,7 +42,6 @@ func TestControlBlocksMetadataAndKeepsLocalTraffic(t *testing.T) {
 		"[fe80::1%eth0]:80",
 		"[fd00:ec2::254]:80",
 		"0.0.0.0:80",
-		"0.1.2.3:80",
 		"100.100.100.200:80",
 		"[::]:80",
 	}
@@ -56,7 +55,9 @@ func TestControlBlocksMetadataAndKeepsLocalTraffic(t *testing.T) {
 		"10.0.0.5:8080",
 		"192.168.1.10:443",
 		"[::1]:8080",
+		"0.1.2.3:80",
 		"100.63.255.255:80",
+		"100.64.0.1:11434",
 		"100.128.0.0:80",
 		"203.0.113.5:443",
 	}
