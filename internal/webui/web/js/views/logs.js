@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, formatClock, formatDateTime, formatNumber, formatDecimal, detailValue, nameWithID, statusClass, tokenSummary, latencySummary, cost } from '../utils.js'
+import { $, el, cell, badge, formatClock, formatDateTime, formatNumber, detailValue, nameWithID, tokenSummary, latencySummary, cost } from '../utils.js'
 import { api } from '../api.js'
-import { openDrawer, smallButton } from '../ui.js'
+import { openDrawer, smallButton, statusCodeBadge, formatMs, formatMoney, cellNode } from '../ui.js'
 
 export let liveSeeding = false
 
@@ -49,7 +49,7 @@ export function addRow(entry) {
       rows.insertBefore(renderRow(entry), rows.firstChild)
     }
   }
-  $('empty').hidden = rows.children.length > 0
+  syncLiveEmpty()
 }
 
 export async function seedLiveRows() {
@@ -117,6 +117,17 @@ export function liveMatch(entry, filter) {
   return true
 }
 
+// The live table says which emptiness it is: a filter that hides every row is
+// not the same as a router that has not served a request yet.
+function syncLiveEmpty() {
+  const rows = rows
+  const empty = empty
+  const filter = liveFilters()
+  const active = Object.values(filter).some((value) => value !== '' && value !== false)
+  empty.textContent = active ? t('common.noMatches') : t('logs.liveEmpty')
+  empty.hidden = rows.children.length > 0
+}
+
 export function rerenderLiveRows() {
   const rows = $('rows')
   const filter = liveFilters()
@@ -124,7 +135,7 @@ export function rerenderLiveRows() {
   for (const entry of liveEvents) {
     if (liveMatch(entry, filter)) rows.append(renderRow(entry))
   }
-  $('empty').hidden = rows.children.length > 0
+  syncLiveEmpty()
 }
 
 export function renderRow(entry, withDetails) {
@@ -132,7 +143,7 @@ export function renderRow(entry, withDetails) {
   const time = formatClock(entry.CreatedAt)
   row.title = entry.CreatedAt ? formatDateTime(entry.CreatedAt) : time
 
-  const statusCell = cell(entry.StatusCode, statusClass(entry.StatusCode))
+  const statusCell = cellNode(statusCodeBadge(entry.StatusCode))
   if (entry.CacheHit) statusCell.append(' ', badge(t('logs.cacheHit'), 'cache'))
 
   row.append(
@@ -167,7 +178,7 @@ export function renderRow(entry, withDetails) {
 export function openLogDetail(entry, trigger) {
   openDrawer(t('logs.detailTitle', { id: entry.ID }), (body) => {
     const status = el('span', 'detail-status')
-    status.append(badge(String(entry.StatusCode), statusClass(entry.StatusCode)))
+    status.append(statusCodeBadge(entry.StatusCode))
     if (entry.CacheHit) status.append(' ', badge(t('logs.cacheHit'), 'cache'))
 
     const addSection = (titleKey, rows) => {
@@ -203,12 +214,12 @@ export function openLogDetail(entry, trigger) {
       [t('logs.proxyUsed'), entry.ProxyUsed || '-'],
     ])
     addSection('logs.sectionUsage', [
-      [t('logs.ttft'), entry.TTFTms ? entry.TTFTms + t('time.ms') : '-'],
-      [t('logs.duration'), (entry.DurationMs || 0) + t('time.ms')],
+      [t('logs.ttft'), entry.TTFTms ? formatMs(entry.TTFTms) : '-'],
+      [t('logs.duration'), formatMs(entry.DurationMs)],
       [t('logs.promptTokens'), formatNumber(entry.PromptTokens || 0)],
       [t('logs.completionTokens'), formatNumber(entry.CompletionTokens || 0)],
       [t('logs.savedTokens'), formatNumber(entry.SavedTokens || 0)],
-      [t('logs.cost'), formatDecimal(entry.Cost || 0, 6)],
+      [t('logs.cost'), formatMoney(entry.Cost, '', 6)],
     ])
     if (entry.ErrorMessage) {
       const section = el('section', 'detail-section')

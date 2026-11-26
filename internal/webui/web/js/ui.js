@@ -166,6 +166,17 @@ export function statusBadge(tone, labelKey) {
   return badge(t(labelKey), 'status-' + (STATUS_TONES.has(tone) ? tone : 'muted'))
 }
 
+// statusCodeBadge renders an HTTP status in the same badge family as the entity
+// states, so the logs table does not invent its own colour language.
+export function statusCodeBadge(code) {
+  const value = Number(code)
+  let tone = 'muted'
+  if (value >= 500) tone = 'bad'
+  else if (value >= 400) tone = 'warn'
+  else if (value >= 200 && value < 300) tone = 'ok'
+  return badge(value ? String(value) : '-', 'status-' + tone)
+}
+
 export function makeButton(label, opts = {}) {
   const classes = ['btn']
   if (opts.size === 'mini') classes.push('mini')
@@ -869,9 +880,9 @@ export function cellNode(node) {
 
 // Formatters keep units in one place, so a view never glues them on by hand.
 
-export function formatMoney(value, currency) {
+export function formatMoney(value, currency, digits = 2) {
   const amount = Number(value)
-  const text = Number.isFinite(amount) ? amount.toFixed(2) : '0.00'
+  const text = Number.isFinite(amount) ? amount.toFixed(digits) : (0).toFixed(digits)
   return currency ? text + ' ' + currency : text
 }
 
