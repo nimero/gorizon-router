@@ -7,6 +7,17 @@ import (
 	"strings"
 )
 
+// Origin returns scheme://host of a base URL without its path. Probe paths are
+// absolute: a provider that serves /v1 expects /user/balance, not
+// /v1/user/balance.
+func Origin(base string) string {
+	parsed, err := url.Parse(strings.TrimSpace(base))
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return ""
+	}
+	return parsed.Scheme + "://" + parsed.Host
+}
+
 // Join appends path to base without repeating a version prefix both share,
 // such as /v1.
 func Join(base, path string) string {

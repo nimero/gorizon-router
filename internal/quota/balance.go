@@ -48,7 +48,11 @@ func ProbeBalance(ctx context.Context, client *http.Client, provider domain.Prov
 	}
 	target := probe.Path
 	if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
-		target = endpoint.Join(provider.BaseURL, probe.Path)
+		origin := endpoint.Origin(provider.BaseURL)
+		if origin == "" {
+			return Observation{}, fmt.Errorf("quota: balance probe needs an absolute base url")
+		}
+		target = origin + "/" + strings.TrimLeft(strings.TrimSpace(probe.Path), "/")
 	}
 	parsed, err := url.Parse(target)
 	if err != nil {
