@@ -154,13 +154,55 @@ func usageTokens(body []byte) (int64, int64) {
 	return prompt, completion
 }
 
-// estimateUsage is the last-resort bytes/4 estimate. It only applies to text
-// chat; image, audio and video payloads carry bytes that are not tokens.
+// estimateUsage is the last-resort bytes/4 estimate. It measures the generated
+// text only: counting the whole envelope would charge a client for ids, model
+// names and timestamps. Image, audio and video payloads carry bytes that are
+// not tokens, so they get no estimate at all.
 func estimateUsage(body []byte, modality string) (int64, int64) {
 	if modality != "chat" || len(body) == 0 {
 		return 0, 0
 	}
-	return int64(len(body) / 4), 0
+	return 0, generatedText(body) / 4
+}
+
+// generatedText counts the completion text in the response shapes the router
+// proxies: Chat Completions, Anthropic Messages and the Responses API.
+func generatedText(body []byte) int64 {
+	var payload struct {
+		Choices []struct {
+			Text    string `json:"text"`
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+			Delta struct {
+				Content string `json:"content"`
+			} `json:"delta"`
+		} `json:"choices"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		Output []struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return 0
+	}
+	total := 0
+	for _, choice := range payload.Choices {
+		total += len(choice.Text) + len(choice.Message.Content) + len(choice.Delta.Content)
+	}
+	for _, block := range payload.Content {
+		total += len(block.Text)
+	}
+	for _, item := range payload.Output {
+		for _, block := range item.Content {
+			total += len(block.Text)
+		}
+	}
+	return int64(total)
 }
 
 // writeMeasured buffers a small JSON response to read its usage before

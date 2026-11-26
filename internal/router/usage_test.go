@@ -47,9 +47,9 @@ func TestUsageReaderEstimatesFromContentDeltas(t *testing.T) {
 	reader := newUsageReader(io.NopCloser(strings.NewReader("")), "chat")
 	reader.observe([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n"))
 	reader.observe([]byte("data: [DONE]\n\n"))
-	prompt, _ := reader.Tokens()
-	if prompt != int64(len("hello")/4) {
-		t.Errorf("estimate = %d, want %d", prompt, len("hello")/4)
+	prompt, completion := reader.Tokens()
+	if prompt != 0 || completion != int64(len("hello")/4) {
+		t.Errorf("tokens = %d/%d, want 0/%d", prompt, completion, len("hello")/4)
 	}
 }
 
@@ -149,10 +149,12 @@ func TestLargeResponsesReadUsageFromTheTail(t *testing.T) {
 	})
 }
 
+// An envelope without generated text has nothing to estimate: the id, model
+// and timestamps around it are not billable output.
 func TestEstimateUsageOnlyForChat(t *testing.T) {
 	body := []byte(`{"data":"` + strings.Repeat("x", 400) + `"}`)
-	if prompt, _ := estimateUsage(body, "chat"); prompt != int64(len(body)/4) {
-		t.Errorf("chat estimate = %d, want %d", prompt, len(body)/4)
+	if prompt, completion := estimateUsage(body, "chat"); prompt != 0 || completion != 0 {
+		t.Errorf("chat estimate = %d/%d, want 0/0 without generated text", prompt, completion)
 	}
 	for _, modality := range []string{"image", "tts", "stt", "video", "embedding"} {
 		if prompt, completion := estimateUsage(body, modality); prompt != 0 || completion != 0 {

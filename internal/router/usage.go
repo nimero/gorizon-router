@@ -45,7 +45,9 @@ func (u *usageReader) Tokens() (int64, int64) {
 		return u.prompt, u.completion
 	}
 	if u.modality == "chat" && u.contentBytes > 0 {
-		return u.contentBytes / 4, 0
+		// Only the generated text is measured: it is the completion, not the
+		// prompt the client already sent.
+		return 0, u.contentBytes / 4
 	}
 	return 0, 0
 }
