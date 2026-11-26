@@ -137,17 +137,16 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 		}
 		if probe.Valid && probe.String != "" {
 			balanceProbe, err := domain.ParseBalanceProbe(probe.String)
+			if err == nil {
+				err = balanceProbe.Validate(p.BaseURL)
+			}
 			if err != nil {
-				slog.Warn("store: skipping provider with invalid balance probe", "provider_id", p.ID, "error", err)
-				skipped++
-				continue
+				// A broken probe loses only the balance read. Dropping the
+				// provider would take its models and routing out of service.
+				slog.Warn("store: ignoring invalid balance probe", "provider_id", p.ID, "error", err)
+			} else {
+				p.BalanceProbe = balanceProbe
 			}
-			if err := balanceProbe.Validate(p.BaseURL); err != nil {
-				slog.Warn("store: skipping provider with invalid balance probe", "provider_id", p.ID, "error", err)
-				skipped++
-				continue
-			}
-			p.BalanceProbe = balanceProbe
 		}
 		p.APIProtocol, err = domain.ParseAPIProtocol(protocol)
 		if err != nil {

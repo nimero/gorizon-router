@@ -213,3 +213,25 @@ func TestLoadSnapshotEmptyDB(t *testing.T) {
 		t.Error("empty database produced models")
 	}
 }
+
+func TestBrokenBalanceProbeKeepsTheProviderInTheSnapshot(t *testing.T) {
+	conn := migrate(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url, balance_probe_json)
+		VALUES (1, 'p', 'custom', 'https://api.example.com', '{not json}')`)
+	exec(t, conn, `INSERT INTO models (id, provider_id, model_id, modality, is_enabled) VALUES (1, 1, 'm', 'chat', 1)`)
+
+	cfg, err := store.LoadHotConfig(ctx, conn)
+	if err != nil {
+		t.Fatalf("LoadHotConfig: %v", err)
+	}
+	if len(cfg.Providers) != 1 {
+		t.Fatalf("providers = %d, want the provider kept despite the probe", len(cfg.Providers))
+	}
+	if !cfg.Providers[0].BalanceProbe.Empty() {
+		t.Errorf("balance probe = %+v, want it cleared", cfg.Providers[0].BalanceProbe)
+	}
+	if len(cfg.Models) != 1 {
+		t.Errorf("models = %d, want the model to stay routable", len(cfg.Models))
+	}
+}
