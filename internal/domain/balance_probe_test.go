@@ -1,6 +1,8 @@
 package domain_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"gorizon-router/internal/domain"
@@ -68,5 +70,24 @@ func TestLookupBalancePath(t *testing.T) {
 	}
 	if _, ok := domain.LookupBalancePath(root, "data.missing"); ok {
 		t.Error("missing path resolved")
+	}
+}
+
+// low_balance belongs to a rule that was never implemented. A stored row may
+// still carry it: the probe must parse and the key must disappear on save.
+func TestBalanceProbeDropsTheRemovedLowBalance(t *testing.T) {
+	probe, err := domain.ParseBalanceProbe(`{"path":"/balance","fields":{"balance":"value"},"low_balance":5}`)
+	if err != nil {
+		t.Fatalf("ParseBalanceProbe: %v", err)
+	}
+	if probe.Path != "/balance" {
+		t.Errorf("path = %q", probe.Path)
+	}
+	encoded, err := json.Marshal(probe)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if strings.Contains(string(encoded), "low_balance") {
+		t.Errorf("encoded probe = %s, want the retired key dropped", encoded)
 	}
 }

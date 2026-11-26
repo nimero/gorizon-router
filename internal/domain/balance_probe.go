@@ -31,10 +31,17 @@ type BalanceProbe struct {
 	Currency     string             `json:"currency,omitempty"`
 	Divisor      float64            `json:"divisor,omitempty"`
 	Interval     string             `json:"interval,omitempty"`
-	LowBalance   float64            `json:"low_balance,omitempty"`
 	AuthHeader   string             `json:"auth_header,omitempty"`
 	AuthPrefix   *string            `json:"auth_prefix,omitempty"`
 	ExtraHeaders map[string]string  `json:"extra_headers,omitempty"`
+}
+
+// balanceProbeWire is the decoding shape. low_balance belonged to a rule that
+// was never implemented; stored rows may still carry it, so it is accepted and
+// dropped instead of failing the whole probe.
+type balanceProbeWire struct {
+	BalanceProbe
+	LowBalance json.RawMessage `json:"low_balance,omitempty"`
 }
 
 // Empty reports whether no probe is configured.
@@ -49,14 +56,14 @@ func ParseBalanceProbe(raw string) (BalanceProbe, error) {
 	}
 	dec := json.NewDecoder(strings.NewReader(text))
 	dec.DisallowUnknownFields()
-	var probe BalanceProbe
-	if err := dec.Decode(&probe); err != nil {
+	var wire balanceProbeWire
+	if err := dec.Decode(&wire); err != nil {
 		return BalanceProbe{}, fmt.Errorf("parse balance probe: %w", err)
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return BalanceProbe{}, fmt.Errorf("parse balance probe: unexpected trailing data")
 	}
-	return probe, nil
+	return wire.BalanceProbe, nil
 }
 
 // Validate normalizes the probe and checks paths against the provider origin.
@@ -121,9 +128,6 @@ func (p *BalanceProbe) Validate(baseURL string) error {
 		return fmt.Errorf("balance probe interval must be between 1m and 24h")
 	}
 	p.Interval = interval.String()
-	if p.LowBalance < 0 {
-		return fmt.Errorf("balance probe low_balance must not be negative")
-	}
 	if p.AuthHeader != "" && !ValidHeaderName(p.AuthHeader) {
 		return fmt.Errorf("balance probe auth header is not allowed")
 	}
