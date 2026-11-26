@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { el, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
-import { openDrawer, closeDrawer, drawerForm, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, twoStepButton, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
+import { openDrawer, closeDrawer, drawerForm, formField, makeInput, makeTextarea, makeSelect, makeCheckbox, smallButton, makeButton, armConfirm, showApiDrawerError, showDrawerError, showNotice } from '../ui.js'
 import { compatPresets, balanceProbePresets, rotationOptions, poolOptions, modalityOrder, modelModalities, modalityIcon, modalityLabel, reloadProviders } from './providers-shared.js'
 
 export const providerPresets = [
@@ -56,7 +56,7 @@ function roundPrice(value) {
 export function openModelDrawer(provider, model) {
   const editing = !!model
   openDrawer(t(editing ? 'providers.editModel' : 'providers.createModel'), (body) => {
-    const { form, actions, save } = drawerForm('common.save')
+    const { form, actions, save } = drawerForm({ editing })
     const modelID = makeInput('text', model ? model.ModelID : '')
     const alias = makeInput('text', model ? model.Alias : '')
     const selectedModalities = new Set(modelModalities(model))
@@ -188,7 +188,7 @@ export function openProviderDrawer(provider) {
   const editing = !!provider
   let createdID = editing ? provider.ID : 0
   openDrawer(t(editing ? 'providers.editTitle' : 'providers.createTitle'), (body) => {
-    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
+    const { form, actions, save } = drawerForm({ editing })
     const name = makeInput('text', provider ? provider.Name : '')
     const type = makeInput('text', provider ? provider.Type : 'custom')
     const base = makeInput('url', provider ? provider.BaseURL : '')
@@ -352,15 +352,21 @@ export function openProviderDrawer(provider) {
       body.append(keysField)
     }
 
-    const remove = editing ? twoStepButton('providers.deleteProvider', 'providers.deleteConfirm', async () => {
-      const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
-      if (!result.ok) {
-        showApiDrawerError(result)
-        return
-      }
-      closeDrawer()
-      reloadProviders()
-    }, 'danger') : null
+    let remove = null
+    if (editing) {
+      remove = makeButton(t('providers.deleteProvider'), { variant: 'danger' })
+      armConfirm(remove, { labelKey: 'providers.deleteProvider', confirmKey: 'common.confirmDelete' })
+      remove.addEventListener('click', async () => {
+        const result = await api('/admin/providers/' + createdID, { method: 'DELETE' })
+        if (!result.ok) {
+          showApiDrawerError(result)
+          return
+        }
+        closeDrawer()
+        reloadProviders()
+        showNotice('providers', 'common.deleted', false)
+      })
+    }
     if (remove) actions.append(remove)
     body.append(actions)
 

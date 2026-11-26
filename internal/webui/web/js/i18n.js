@@ -1,4 +1,4 @@
-﻿import { lang } from './state.js'
+import { lang } from './state.js'
 
 export const messages = {
   en: {
@@ -320,13 +320,12 @@ export const messages = {
     'providers.keyWeight': 'WEIGHT',
     'providers.keySticky': 'STICKY PROXY',
     'providers.keySecretKeep': 'leave empty to keep',
-    'providers.keyQuota': 'REQUESTS / 5H',
     'providers.keyQuotaWindow': 'WINDOW HOURS',
-    'providers.quotaAction': 'QUOTA',
-    'providers.pause': 'PAUSE',
-    'providers.activate': 'ACTIVATE',
+    'providers.keyAddTitle': 'New key',
+    'providers.keyEditTitle': 'Edit key',
+    'providers.keySaved': 'Key saved.',
+    'providers.keyQuotaHint': 'The window applies to both limits.',
     'providers.deleteProvider': 'DELETE PROVIDER',
-    'providers.deleteConfirm': 'DELETE PROVIDER?',
     'providers.syncModels': 'SYNC FROM API',
     'providers.fullSync': 'FULL SYNC',
     'providers.fullSyncConfirm': 'OVERWRITE PRICES?',
@@ -844,13 +843,12 @@ export const messages = {
     'providers.keyWeight': 'ВЕС',
     'providers.keySticky': 'STICKY-ПРОКСИ',
     'providers.keySecretKeep': 'оставьте пустым, чтобы сохранить',
-    'providers.keyQuota': 'ЗАПРОСОВ / 5Ч',
     'providers.keyQuotaWindow': 'ОКНО, ЧАСЫ',
-    'providers.quotaAction': 'КВОТА',
-    'providers.pause': 'ПАУЗА',
-    'providers.activate': 'АКТИВИРОВАТЬ',
+    'providers.keyAddTitle': 'Новый ключ',
+    'providers.keyEditTitle': 'Изменить ключ',
+    'providers.keySaved': 'Ключ сохранён.',
+    'providers.keyQuotaHint': 'Окно действует для обоих лимитов.',
     'providers.deleteProvider': 'УДАЛИТЬ ПРОВАЙДЕРА',
-    'providers.deleteConfirm': 'УДАЛИТЬ ПРОВАЙДЕРА?',
     'providers.syncModels': 'СИНХРОНИЗИРОВАТЬ С API',
     'providers.fullSync': 'ПОЛНЫЙ SYNC',
     'providers.fullSyncConfirm': 'ПЕРЕЗАПИСАТЬ ЦЕНЫ?',

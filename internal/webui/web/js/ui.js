@@ -166,6 +166,12 @@ export function statusBadge(tone, labelKey) {
   return badge(t(labelKey), 'status-' + (STATUS_TONES.has(tone) ? tone : 'muted'))
 }
 
+// statusPill renders already-translated text in the status family, for labels
+// that carry a value such as a retry countdown.
+export function statusPill(tone, text) {
+  return badge(String(text), 'status-' + (STATUS_TONES.has(tone) ? tone : 'muted'))
+}
+
 // statusCodeBadge renders an HTTP status in the same badge family as the entity
 // states, so the logs table does not invent its own colour language.
 export function statusCodeBadge(code) {

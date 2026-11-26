@@ -15,6 +15,8 @@ var migratedViews = []string{
 	"proxies.js",
 	"combos.js",
 	"keys.js",
+	"providers.js",
+	"providers-modal.js",
 }
 
 func readView(t *testing.T, name string) string {

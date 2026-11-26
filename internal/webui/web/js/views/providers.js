@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showDrawerError, keyStatus, cellNode, showNotice, twoStepButton } from '../ui.js'
+import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -72,46 +72,30 @@ export function renderProvider(provider) {
   const title = el('h2', 'provider-name')
   title.append(el('span', '', provider.Name))
 
-  const enabled = el('button', 'toggle ' + (provider.Enabled ? 'on' : ''), t(provider.Enabled ? 'status.enabled' : 'status.off'))
-  enabled.type = 'button'
-  enabled.setAttribute('aria-pressed', String(provider.Enabled))
-  enabled.addEventListener('click', () => patchProvider(provider, { enabled: !provider.Enabled }))
+  const enabled = toggleSwitch(provider.Enabled, (on) => patchProvider(provider, { enabled: on }))
   title.append(enabled)
 
-  const lock = el('button', 'toggle ' + (provider.KillSwitch ? 'danger' : ''), t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'))
-  lock.type = 'button'
+  const lock = makeButton(t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'), { className: 'toggle' })
+  if (provider.KillSwitch) lock.classList.add('danger')
   lock.setAttribute('aria-pressed', String(provider.KillSwitch))
-  let lockArmed = false
-  let lockTimer = null
-  const resetLock = () => {
-    lockArmed = false
-    if (lockTimer) clearTimeout(lockTimer)
-    lockTimer = null
-    lock.textContent = t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff')
-    lock.classList.toggle('danger', provider.KillSwitch)
-  }
+  armConfirm(lock, {
+    labelKey: provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff',
+    confirmKey: provider.KillSwitch ? 'providers.killSwitchResumeConfirm' : 'providers.killSwitchConfirm',
+  })
   lock.addEventListener('click', () => {
     if (!provider.KillSwitch && !provider.ProxyPoolID) {
       openProviderDrawer(provider)
       showDrawerError(t('providers.killSwitchNeedsPool'))
       return
     }
-    if (!lockArmed) {
-      lockArmed = true
-      lock.textContent = t(provider.KillSwitch ? 'providers.killSwitchResumeConfirm' : 'providers.killSwitchConfirm')
-      lock.classList.add('danger')
-      lockTimer = setTimeout(resetLock, 4000)
-      return
-    }
-    resetLock()
     patchProvider(provider, { kill_switch: !provider.KillSwitch })
   })
   title.append(lock)
   if (provider.BreakerState && provider.BreakerState !== 'closed') {
     const label = provider.BreakerState === 'open'
-      ? t('providers.breakerOpen', { value: provider.BreakerRetryAfter + 's' })
+      ? t('providers.breakerOpen', { value: formatMs(provider.BreakerRetryAfter * 1000) })
       : t('providers.breakerProbing')
-    title.append(badge(label, provider.BreakerState === 'open' ? 'danger' : 'warn'))
+    title.append(statusPill(provider.BreakerState === 'open' ? 'bad' : 'warn', label))
   }
   titleBlock.append(title, el('p', 'note mono', provider.Type + ' // ' + provider.BaseURL))
 
@@ -139,14 +123,8 @@ export function renderProvider(provider) {
     }))
   }
   chips.append(actionMenu([
-    {
-      label: t('providers.addKey'),
-      action: () => {
-        const body = card.querySelector('.provider-keys tbody')
-        if (body) openInlineKeyEditor(provider, body)
-      },
-    },
     { label: t('common.edit'), action: () => openProviderDrawer(provider) },
+    { label: t('providers.addKey'), action: () => openProviderKeyDrawer(provider, null) },
   ]))
   head.append(titleBlock, chips)
   card.append(head)
@@ -158,7 +136,7 @@ export function renderProvider(provider) {
 
 export function renderProviderKeys(keys, provider) {
   const wrap = el('div', 'table-wrap provider-keys')
-  const table = grid([
+  const table = dataTable([
     t('providers.key'), t('providers.hint'), t('providers.weight'), t('common.status'),
     t('providers.cooldown'), t('providers.stickyProxy'), t('providers.lastUsed'), t('common.actions'),
   ])
@@ -209,16 +187,12 @@ export function keyActionsCell(key, provider) {
     })
   }
   items.push({
-    label: t(key.Status === 'disabled' ? 'providers.activate' : 'providers.pause'),
-    action: () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
-  })
-  items.push({
     label: t('common.edit'),
-    action: () => openInlineKeyEdit(td.closest('tr'), provider, key),
+    action: () => openProviderKeyDrawer(provider, key),
   })
   items.push({
-    label: t('providers.quotaAction'),
-    action: () => toggleQuotaEditor(td.closest('tr'), provider, key),
+    label: t(key.Status === 'disabled' ? 'common.enable' : 'common.disable'),
+    action: () => patchKeyActive(provider.ID, key.ID, key.Status === 'disabled'),
   })
   items.push({
     label: t('common.delete'),
@@ -230,6 +204,7 @@ export function keyActionsCell(key, provider) {
         showApiNotice('providers', result)
         return
       }
+      showNotice('providers', 'common.deleted', false)
       loadProviders()
     },
   })
@@ -249,188 +224,65 @@ export async function patchKeyActive(providerID, keyID, active) {
   loadProviders()
 }
 
-let inlineFieldSeq = 0
-
-export function inlineField(label, control) {
-  const field = el('div', 'field')
-  const caption = el('label', '', label)
-  if (!control.id) control.id = 'inline-field-' + (++inlineFieldSeq)
-  if (control.matches('[data-select]')) {
-    caption.id = control.id + '-label'
-    control.setAttribute('aria-labelledby', caption.id)
-  } else {
-    caption.htmlFor = control.id
-  }
-  field.append(caption, control)
-  return field
-}
-
-export function openInlineKeyEditor(provider, tbody) {
-  const existing = tbody.querySelector('.key-add-editor')
-  if (existing) {
-    const input = existing.querySelector('input')
-    if (input) input.focus()
-    return
-  }
-  const row = el('tr', 'inline-editor key-add-editor')
-  const td = el('td')
-  td.colSpan = 8
-  const form = el('div', 'inline-form')
-  const name = makeInput('text', '', t('providers.keyName'))
-  const secret = makeInput('password', '', t('providers.keySecret'))
-  const weight = makeInput('number', '1', '1')
-  weight.min = '1'
-  const sticky = makeSelect(proxyOptions(), 0)
-  const quota = makeInput('number', '', '0')
-  quota.min = '0'
-  const actions = el('div', 'actions')
-  const cancel = smallButton(t('common.cancel'), () => row.remove())
-  const save = smallButton(t('common.save'), async () => {
-    save.disabled = true
-    const result = await api('/admin/providers/' + provider.ID + '/keys', {
-      method: 'POST',
-      body: JSON.stringify({
+export function openProviderKeyDrawer(provider, key) {
+  const editing = !!key
+  openDrawer(t(editing ? 'providers.keyEditTitle' : 'providers.keyAddTitle'), (body) => {
+    const { form, actions, save } = drawerForm({ editing })
+    const name = makeInput('text', key ? key.Name : '')
+    const secret = makeInput('password', '')
+    secret.placeholder = editing ? t('providers.keySecretKeep') : t('providers.keySecret')
+    const weight = makeInput('number', key ? key.Weight : '1', '1')
+    weight.min = '1'
+    const sticky = makeSelect(proxyOptions(), key ? (key.StickyProxyID || 0) : 0)
+    const requests = makeInput('number', key && key.QuotaRequests ? key.QuotaRequests : '', '0')
+    requests.min = '0'
+    const tokens = makeInput('number', key && key.QuotaTokens ? key.QuotaTokens : '', '0')
+    tokens.min = '0'
+    const hours = makeInput('number', key && key.QuotaWindow ? Math.round(key.QuotaWindow / 3600) : '5', '5')
+    hours.min = '1'
+    form.append(
+      formField(t('providers.keyName'), name),
+      formField(t('providers.keySecret'), secret, { hint: editing ? t('providers.keySecretKeep') : '' }),
+      formField(t('providers.keyWeight'), weight),
+      formField(t('providers.keySticky'), sticky),
+      formField(t('quotas.requests'), requests),
+      formField(t('quotas.tokens'), tokens),
+      formField(t('providers.keyQuotaWindow'), hours, { hint: t('providers.keyQuotaHint') }),
+    )
+    body.append(form, actions)
+    name.focus()
+    save.addEventListener('click', async () => {
+      const apiKey = secret.value.trim()
+      if (!editing && !apiKey) {
+        showDrawerError(t('providers.keySecret'))
+        return
+      }
+      save.disabled = true
+      const quotaRequests = Number(requests.value) || 0
+      const quotaTokens = Number(tokens.value) || 0
+      const payload = {
         name: name.value.trim(),
-        api_key: secret.value.trim(),
+        api_key: apiKey,
         weight: Number(weight.value) || 1,
         sticky_proxy_id: Number(sticky.value) || null,
-        quota_requests: Number(quota.value) || 0,
-        quota_window_seconds: Number(quota.value) > 0 ? 5 * 3600 : 0,
-      }),
+        quota_requests: quotaRequests,
+        quota_tokens: quotaTokens,
+        quota_window_seconds: quotaRequests || quotaTokens ? (Number(hours.value) || 5) * 3600 : 0,
+      }
+      const result = editing
+        ? await api('/admin/providers/' + provider.ID + '/keys/' + key.ID, { method: 'PUT', body: JSON.stringify(payload) })
+        : await api('/admin/providers/' + provider.ID + '/keys', { method: 'POST', body: JSON.stringify(payload) })
+      if (!result.ok) {
+        showApiDrawerError(result)
+        save.disabled = false
+        return
+      }
+      closeDrawer()
+      showNotice('providers', editing ? 'providers.keySaved' : 'providers.keyCreated', false)
+      loadProviders()
     })
-    if (!result.ok) {
-      showApiNotice('providers', result)
-      save.disabled = false
-      return
-    }
-    showNotice('providers', 'providers.keyCreated', false)
-    loadProviders()
   })
-  actions.append(save, cancel)
-  form.append(
-    inlineField(t('providers.keyName'), name),
-    inlineField(t('providers.keySecret'), secret),
-    inlineField(t('providers.keyWeight'), weight),
-    inlineField(t('providers.keySticky'), sticky),
-    inlineField(t('providers.keyQuota'), quota),
-    actions,
-  )
-  td.append(form)
-  row.append(td)
-  tbody.append(row)
-  name.focus()
 }
-
-export function openInlineKeyEdit(tr, provider, key) {
-  const tbody = tr.parentElement
-  tbody.querySelectorAll('.inline-editor').forEach((node) => node.remove())
-  const row = el('tr', 'inline-editor key-edit-editor')
-  const td = el('td')
-  td.colSpan = 8
-  const form = el('div', 'inline-form')
-  const name = makeInput('text', key.Name)
-  const secret = makeInput('password', '')
-  secret.placeholder = t('providers.keySecretKeep')
-  const weight = makeInput('number', key.Weight, '1')
-  weight.min = '1'
-  const sticky = makeSelect(proxyOptions(), key.StickyProxyID || 0)
-  const requests = makeInput('number', key.QuotaRequests || '', '0')
-  requests.min = '0'
-  const tokens = makeInput('number', key.QuotaTokens || '', '0')
-  tokens.min = '0'
-  const hours = makeInput('number', key.QuotaWindow ? Math.round(key.QuotaWindow / 3600) : 5, '5')
-  hours.min = '1'
-  const actions = el('div', 'actions')
-  const cancel = smallButton(t('common.cancel'), () => row.remove())
-  const save = smallButton(t('common.save'), async () => {
-    save.disabled = true
-    const result = await api('/admin/providers/' + provider.ID + '/keys/' + key.ID, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: name.value.trim(),
-        api_key: secret.value.trim(),
-        weight: Number(weight.value) || 1,
-        sticky_proxy_id: Number(sticky.value) || null,
-        quota_requests: Number(requests.value) || 0,
-        quota_tokens: Number(tokens.value) || 0,
-        quota_window_seconds: (Number(requests.value) || Number(tokens.value)) ? (Number(hours.value) || 5) * 3600 : 0,
-      }),
-    })
-    if (!result.ok) {
-      showApiNotice('providers', result)
-      save.disabled = false
-      return
-    }
-    showNotice('providers', 'providers.keyCreated', false)
-    loadProviders()
-  })
-  actions.append(save, cancel)
-  form.append(
-    inlineField(t('providers.keyName'), name),
-    inlineField(t('providers.keySecret'), secret),
-    inlineField(t('providers.keyWeight'), weight),
-    inlineField(t('providers.keySticky'), sticky),
-    inlineField(t('providers.keyQuota'), requests),
-    inlineField(t('quotas.tokens'), tokens),
-    inlineField(t('common.hours'), hours),
-    actions,
-  )
-  td.append(form)
-  row.append(td)
-  tr.after(row)
-  name.focus()
-}
-
-export function toggleQuotaEditor(tr, provider, key) {
-  if (!tr) return
-  const tbody = tr.parentElement
-  const existing = tbody.querySelector('.quota-editor')
-  if (existing) existing.remove()
-  if (existing && existing.dataset.keyID === String(key.ID)) return
-
-  const row = el('tr', 'inline-editor quota-editor')
-  row.dataset.keyID = String(key.ID)
-  const td = el('td')
-  td.colSpan = 8
-  const form = el('div', 'inline-form')
-  const requests = makeInput('number', key.QuotaRequests || '', '0')
-  requests.min = '0'
-  const tokens = makeInput('number', key.QuotaTokens || '', '0')
-  tokens.min = '0'
-  const hours = makeInput('number', key.QuotaWindow ? Math.round(key.QuotaWindow / 3600) : 5, '5')
-  hours.min = '1'
-  const actions = el('div', 'actions')
-  const cancel = smallButton(t('common.cancel'), () => row.remove())
-  const save = smallButton(t('common.save'), async () => {
-    save.disabled = true
-    const result = await api('/admin/providers/' + provider.ID + '/keys/' + key.ID + '/quota', {
-      method: 'PUT',
-      body: JSON.stringify({
-        requests: Number(requests.value) || 0,
-        tokens: Number(tokens.value) || 0,
-        window_seconds: (Number(requests.value) || Number(tokens.value)) ? (Number(hours.value) || 5) * 3600 : 0,
-      }),
-    })
-    if (!result.ok) {
-      showApiNotice('providers', result)
-      save.disabled = false
-      return
-    }
-    loadProviders()
-  })
-  actions.append(save, cancel)
-  form.append(
-    inlineField(t('quotas.requests'), requests),
-    inlineField(t('quotas.tokens'), tokens),
-    inlineField(t('common.hours'), hours),
-    actions,
-  )
-  td.append(form)
-  row.append(td)
-  tr.after(row)
-  requests.focus()
-}
-
 export function renderModels(provider) {
   const details = el('details', 'models-toggle')
   details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
@@ -450,19 +302,24 @@ export function renderModels(provider) {
       })
       loadProviders()
     }),
-    twoStepButton('providers.fullSync', 'providers.fullSyncConfirm', async () => {
-      const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
-      if (!result.ok) {
-        showApiNotice('providers', result)
-        return
-      }
-      showNotice('providers', 'providers.fullSyncDone', false, {
-        added: result.data.added,
-        updated: result.data.updated,
-        total: result.data.total,
+    (() => {
+      const button = makeButton(t('providers.fullSync'), { size: 'mini', variant: 'danger' })
+      armConfirm(button, { labelKey: 'providers.fullSync', confirmKey: 'providers.fullSyncConfirm' })
+      button.addEventListener('click', async () => {
+        const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
+        if (!result.ok) {
+          showApiNotice('providers', result)
+          return
+        }
+        showNotice('providers', 'providers.fullSyncDone', false, {
+          added: result.data.added,
+          updated: result.data.updated,
+          total: result.data.total,
+        })
+        loadProviders()
       })
-      loadProviders()
-    }, 'danger'),
+      return button
+    })(),
     (() => {
       const scope = makeSelect([
         { value: 'sync', label: t('providers.resetScopeSync') },
@@ -474,7 +331,9 @@ export function renderModels(provider) {
       }))
       const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
       wrap.append(scope)
-      const button = twoStepButton('providers.resetCurrency', 'providers.resetCurrencyConfirm', async () => {
+      const button = makeButton(t('providers.resetCurrency'), { size: 'mini', variant: 'danger' })
+      armConfirm(button, { labelKey: 'providers.resetCurrency', confirmKey: 'providers.resetCurrencyConfirm' })
+      button.addEventListener('click', async () => {
         const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
           method: 'POST',
           body: JSON.stringify({ scope: scope.value }),
@@ -485,7 +344,7 @@ export function renderModels(provider) {
         }
         showNotice('providers', 'providers.currencyResetDone', false, { updated: result.data.updated })
         loadProviders()
-      }, 'danger')
+      })
       const group = el('span', 'chips')
       group.append(counts, wrap, button)
       return group
@@ -500,7 +359,7 @@ export function renderModels(provider) {
     return details
   }
   const wrap = el('div', 'table-wrap')
-  const table = grid([
+  const table = dataTable([
     t('models.model'), t('models.alias'), t('models.modality'),
     t('models.input'), t('models.output'), t('models.currency'), t('models.context'), t('models.state'), t('common.actions'),
   ])
@@ -508,7 +367,7 @@ export function renderModels(provider) {
   const body = el('tbody')
   for (const model of models) {
     const row = el('tr', 'model-row')
-    const state = badge(t(model.Enabled ? 'status.enabled' : 'status.off'), model.Enabled ? 'status-ok' : 'status-muted')
+    const state = statusBadge(model.Enabled ? 'ok' : 'muted', model.Enabled ? 'status.enabled' : 'status.off')
     const effectiveCurrency = model.EffectiveCurrency || model.Currency || '-'
     const currencyLabel = effectiveCurrency + (model.Currency ? ' *' : '')
     const currencyCell = cell(currencyLabel)
