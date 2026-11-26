@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -111,11 +112,11 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 func (s *Syncer) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("currency: build sync request: %w", err)
+		return nil, fmt.Errorf("currency: build sync request for %s: %w", hostOf(rawURL), withoutURL(err))
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("currency: sync request: %w", err)
+		return nil, fmt.Errorf("currency: sync request to %s: %w", req.URL.Host, withoutURL(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -126,6 +127,26 @@ func (s *Syncer) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, fmt.Errorf("currency: read sync response: %w", err)
 	}
 	return body, nil
+}
+
+// hostOf names an endpoint without its path or query: a sync URL often carries
+// an API key in the query string.
+func hostOf(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return "the configured endpoint"
+	}
+	return parsed.Host
+}
+
+// withoutURL drops the *url.Error wrapper, whose message repeats the full URL
+// with its query string.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr.Err != nil {
+		return urlErr.Err
+	}
+	return err
 }
 
 func parseRates(cfg SyncConfig, body []byte) (string, map[string]float64, error) {

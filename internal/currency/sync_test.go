@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -103,5 +104,24 @@ func TestRunTicksAndStops(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("syncer did not stop")
+	}
+}
+
+// A sync URL often carries an API key in its query string; the error a log
+// records must not repeat it.
+func TestSyncErrorsKeepOnlyTheHost(t *testing.T) {
+	syncer := currency.NewSyncer(http.DefaultClient,
+		jsonSource("http://127.0.0.1:1/rates?app_id=top-secret"), time.Hour, nil,
+		func(context.Context, *currency.Converter, time.Time) error { return nil })
+
+	err := syncer.SyncOnce(context.Background())
+	if err == nil {
+		t.Fatal("SyncOnce reached a closed port and returned no error")
+	}
+	if strings.Contains(err.Error(), "top-secret") {
+		t.Fatalf("error %q leaks the query string", err)
+	}
+	if !strings.Contains(err.Error(), "127.0.0.1:1") {
+		t.Errorf("error %q no longer names the endpoint host", err)
 	}
 }
