@@ -47,23 +47,69 @@ func Apply(body []byte, cfg domain.CompressionConfig) ([]byte, error) {
 	return out, nil
 }
 
+// truncateToolOutputs shortens tool output in both wire formats: an OpenAI
+// tool message carries a string, an Anthropic tool_result block carries a
+// string or a list of text blocks.
 func truncateToolOutputs(messages []any, limit int) bool {
 	changed := false
 	for _, raw := range messages {
 		message, ok := raw.(map[string]any)
-		if !ok || message["role"] != "tool" {
+		if !ok {
 			continue
 		}
-		content, ok := message["content"].(string)
-		if !ok || len(content) <= limit {
+		if message["role"] == "tool" {
+			if content, ok := message["content"].(string); ok {
+				if trimmed, truncated := truncateText(content, limit); truncated {
+					message["content"] = trimmed
+					changed = true
+				}
+			}
 			continue
 		}
-		head := limit * 7 / 10
-		tail := limit - head
-		message["content"] = cutHead(content, head) + truncatedMarker + cutTail(content, tail)
-		changed = true
+		blocks, ok := message["content"].([]any)
+		if !ok {
+			continue
+		}
+		for _, rawBlock := range blocks {
+			block, ok := rawBlock.(map[string]any)
+			if !ok || block["type"] != "tool_result" {
+				continue
+			}
+			switch content := block["content"].(type) {
+			case string:
+				if trimmed, truncated := truncateText(content, limit); truncated {
+					block["content"] = trimmed
+					changed = true
+				}
+			case []any:
+				for _, rawPart := range content {
+					part, ok := rawPart.(map[string]any)
+					if !ok {
+						continue
+					}
+					text, ok := part["text"].(string)
+					if !ok {
+						continue
+					}
+					if trimmed, truncated := truncateText(text, limit); truncated {
+						part["text"] = trimmed
+						changed = true
+					}
+				}
+			}
+		}
 	}
 	return changed
+}
+
+// truncateText keeps the head and the tail of a long output around a marker.
+func truncateText(value string, limit int) (string, bool) {
+	if len(value) <= limit {
+		return value, false
+	}
+	head := limit * 7 / 10
+	tail := limit - head
+	return cutHead(value, head) + truncatedMarker + cutTail(value, tail), true
 }
 
 // cutHead keeps at most n bytes without splitting a UTF-8 rune.
@@ -152,14 +198,20 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 	return true
 }
 
-// groupMessages pairs every assistant tool-call turn with the tool results
-// that answer it. A stray tool message forms its own group.
+// groupMessages pairs every assistant tool-call turn with the results that
+// answer it. OpenAI sends them as tool messages, Anthropic as tool_result
+// blocks inside the next user turn. A stray result forms its own group.
 func groupMessages(conversation []any) [][]any {
 	groups := make([][]any, 0, len(conversation))
 	for i := 0; i < len(conversation); {
 		end := i + 1
-		if hasToolCalls(conversation[i]) || roleOf(conversation[i]) == "tool" {
+		switch {
+		case hasToolCalls(conversation[i]) || roleOf(conversation[i]) == "tool":
 			for end < len(conversation) && roleOf(conversation[end]) == "tool" {
+				end++
+			}
+		case hasBlockType(conversation[i], "tool_use"):
+			for end < len(conversation) && hasBlockType(conversation[end], "tool_result") {
 				end++
 			}
 		}
@@ -176,6 +228,24 @@ func hasToolCalls(message any) bool {
 	}
 	calls, ok := m["tool_calls"].([]any)
 	return ok && len(calls) > 0
+}
+
+// hasBlockType reports an Anthropic content block of the given type.
+func hasBlockType(message any, want string) bool {
+	m, ok := message.(map[string]any)
+	if !ok {
+		return false
+	}
+	blocks, ok := m["content"].([]any)
+	if !ok {
+		return false
+	}
+	for _, raw := range blocks {
+		if block, ok := raw.(map[string]any); ok && block["type"] == want {
+			return true
+		}
+	}
+	return false
 }
 
 func roleOf(message any) string {

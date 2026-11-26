@@ -147,3 +147,58 @@ func TestInvalidJSONIsAnError(t *testing.T) {
 		t.Fatal("invalid JSON accepted")
 	}
 }
+
+// Anthropic carries tool results as blocks inside a user turn, so the window
+// must keep an assistant tool_use and the user tool_result that answers it.
+func TestWindowNeverSplitsAnthropicToolUseFromItsResult(t *testing.T) {
+	body := []byte(`{"model":"m","messages":[
+		{"role":"user","content":"` + strings.Repeat("x", 600) + `"},
+		{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"f","input":{}}]},
+		{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"` + strings.Repeat("y", 600) + `"}]},
+		{"role":"user","content":"final"}
+	]}`)
+
+	out, err := compress.Apply(body, domain.CompressionConfig{MaxTokens: 50, KeepLast: 2})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	var uses, results int
+	for _, message := range messagesOf(t, out) {
+		blocks, _ := message["content"].([]any)
+		for _, raw := range blocks {
+			block, _ := raw.(map[string]any)
+			switch block["type"] {
+			case "tool_use":
+				uses++
+			case "tool_result":
+				results++
+			}
+		}
+	}
+	if uses != results {
+		t.Fatalf("tool_use = %d, tool_result = %d: the pair was split", uses, results)
+	}
+}
+
+// A tool_result block is the Anthropic form of tool output and obeys the same
+// character limit as an OpenAI tool message.
+func TestTruncatesAnthropicToolResults(t *testing.T) {
+	long := strings.Repeat("z", 4000)
+	body := []byte(`{"model":"m","messages":[
+		{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"` + long + `"}]}
+	]}`)
+
+	out, err := compress.Apply(body, domain.CompressionConfig{ToolChars: 200})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(out) >= len(body) {
+		t.Fatalf("body length %d did not shrink from %d", len(out), len(body))
+	}
+	if !strings.Contains(string(out), "[truncated]") {
+		t.Errorf("output = %s, want the truncation marker", out)
+	}
+	if strings.Contains(string(out), long) {
+		t.Error("the tool result survived untouched")
+	}
+}
