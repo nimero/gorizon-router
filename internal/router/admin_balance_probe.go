@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -66,13 +67,19 @@ func (s *Server) handleAdminBalanceProbeTest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	provider.BalanceProbe = probe
-	observation, err := quota.ProbeBalance(r.Context(), s.client, provider, key)
+	ctx, cancel := context.WithTimeout(r.Context(), s.probeTimeout)
+	defer cancel()
+	observation, err := quota.ProbeBalance(ctx, s.client, provider, key)
 	if err != nil {
 		var probeErr *quota.ProbeError
 		if errors.As(err, &probeErr) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": map[string]any{
 				"code": probeErr.Code, "message": probeErr.Error(), "keys": probeErr.Keys,
 			}})
+			return
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			writeError(w, http.StatusGatewayTimeout, "balance_probe_timeout", "the balance probe did not answer in time")
 			return
 		}
 		writeError(w, http.StatusBadGateway, "balance_probe_failed", "balance probe failed")

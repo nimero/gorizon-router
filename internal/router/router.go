@@ -51,6 +51,7 @@ const (
 	defaultUpstreamTimeout       = 5 * time.Minute
 	defaultUpstreamHeaderTimeout = 60 * time.Second
 	defaultStreamIdleTimeout     = 90 * time.Second
+	defaultProbeTimeout          = 10 * time.Second
 	defaultCustomBodyLimit       = 512 << 20
 	defaultInflightBodyBytes     = 512 << 20
 )
@@ -83,28 +84,30 @@ type Deps struct {
 	UpstreamTimeout       time.Duration
 	UpstreamHeaderTimeout time.Duration
 	StreamIdleTimeout     time.Duration
-	CustomBodyLimit       int64
-	MaxInflightBodyBytes  int64
-	Responses             *responsecache.Cache
-	Limits                *ratelimit.Registry
-	Budget                *budget.Ledger
-	Logs                  *requestlog.Writer
-	Money                 *currency.Converter
-	Video                 *videotask.Store
-	Routes                *customroute.Registry
-	Live                  *livetail.Hub
-	Admin                 *adminauth.Auth
-	Breaker               *breaker.Breaker
-	Metrics               *metrics.Registry
-	MetricsToken          string
-	DisableDiagnostics    bool
-	SkippedRows           int
-	CookieSecure          bool
-	ClientIP              *clientip.Resolver
-	TrustedOrigins        []string
-	CORSOrigins           []string
-	DB                    *sql.DB
-	DBWrite               *sql.DB
+	// ProbeTimeout bounds the admin balance-probe test; zero means 10s.
+	ProbeTimeout         time.Duration
+	CustomBodyLimit      int64
+	MaxInflightBodyBytes int64
+	Responses            *responsecache.Cache
+	Limits               *ratelimit.Registry
+	Budget               *budget.Ledger
+	Logs                 *requestlog.Writer
+	Money                *currency.Converter
+	Video                *videotask.Store
+	Routes               *customroute.Registry
+	Live                 *livetail.Hub
+	Admin                *adminauth.Auth
+	Breaker              *breaker.Breaker
+	Metrics              *metrics.Registry
+	MetricsToken         string
+	DisableDiagnostics   bool
+	SkippedRows          int
+	CookieSecure         bool
+	ClientIP             *clientip.Resolver
+	TrustedOrigins       []string
+	CORSOrigins          []string
+	DB                   *sql.DB
+	DBWrite              *sql.DB
 }
 
 // Server serves the /v1 API.
@@ -119,6 +122,7 @@ type Server struct {
 	upstream            time.Duration
 	headerTimeout       time.Duration
 	streamIdle          time.Duration
+	probeTimeout        time.Duration
 	customBody          int64
 	bodyLimiter         *bodyLimiter
 	responses           *responsecache.Cache
@@ -190,6 +194,7 @@ func New(d Deps) *Server {
 		upstream:            d.UpstreamTimeout,
 		headerTimeout:       d.UpstreamHeaderTimeout,
 		streamIdle:          d.StreamIdleTimeout,
+		probeTimeout:        d.ProbeTimeout,
 		customBody:          d.CustomBodyLimit,
 		bodyLimiter:         newBodyLimiter(defaultInflightBodyBytes),
 		responses:           d.Responses,
@@ -235,6 +240,9 @@ func New(d Deps) *Server {
 	}
 	if s.headerTimeout <= 0 {
 		s.headerTimeout = defaultUpstreamHeaderTimeout
+	}
+	if s.probeTimeout <= 0 {
+		s.probeTimeout = defaultProbeTimeout
 	}
 	if s.streamIdle <= 0 {
 		s.streamIdle = defaultStreamIdleTimeout

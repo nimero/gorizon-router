@@ -59,6 +59,9 @@ func (p *Poller) PollOnce(ctx context.Context, providers []domain.Provider, keys
 		if !ok || provider.BalanceProbe.Empty() {
 			continue
 		}
+		if key.Status != domain.KeyActive || p.store.Exhausted(key) {
+			continue
+		}
 		interval := provider.BalanceProbe.IntervalDuration()
 		if !p.due(key.ID, now) {
 			continue

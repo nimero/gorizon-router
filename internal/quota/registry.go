@@ -280,6 +280,23 @@ func snapshotLocked(state *keyState) Snapshot {
 }
 
 // Snapshots returns every key for the runtime-state writer, sorted by key id.
+// Exhausted reports a key whose local quota cannot serve another request in
+// the current window. The router skips such keys and the poller has no reason
+// to spend a probe on them.
+func (r *Registry) Exhausted(key domain.ProviderKey) bool {
+	if r == nil || !key.Quota.Valid() {
+		return false
+	}
+	snapshot, ok := r.Snapshot(key.ID)
+	if !ok {
+		return false
+	}
+	if key.Quota.Requests > 0 && snapshot.RequestsInWindow >= key.Quota.Requests {
+		return true
+	}
+	return key.Quota.Tokens > 0 && snapshot.TokensInWindow >= key.Quota.Tokens
+}
+
 func (r *Registry) Snapshots() []KeySnapshot {
 	now := r.now()
 	r.mu.Lock()

@@ -55,6 +55,7 @@ type fixtureOpts struct {
 	upstreamTimeout    time.Duration
 	headerTimeout      time.Duration
 	streamIdle         time.Duration
+	probeTimeout       time.Duration
 	responses          *responsecache.Cache
 	limits             *ratelimit.Registry
 	budget             *budget.Ledger
@@ -123,6 +124,7 @@ func newFixture(o fixtureOpts) *fixture {
 		UpstreamTimeout:       o.upstreamTimeout,
 		UpstreamHeaderTimeout: o.headerTimeout,
 		StreamIdleTimeout:     o.streamIdle,
+		ProbeTimeout:          o.probeTimeout,
 		CustomBodyLimit:       o.customBody,
 		MaxInflightBodyBytes:  o.maxInflightBody,
 		Responses:             o.responses,

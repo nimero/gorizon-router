@@ -306,17 +306,7 @@ func retryAfterDuration(err error) (time.Duration, bool) {
 }
 
 func (s *Server) quotaExhausted(key domain.ProviderKey) bool {
-	if s.quotas == nil || !key.Quota.Valid() {
-		return false
-	}
-	snapshot, ok := s.quotas.Snapshot(key.ID)
-	if !ok {
-		return false
-	}
-	if key.Quota.Requests > 0 && snapshot.RequestsInWindow >= key.Quota.Requests {
-		return true
-	}
-	return key.Quota.Tokens > 0 && snapshot.TokensInWindow >= key.Quota.Tokens
+	return s.quotas != nil && s.quotas.Exhausted(key)
 }
 
 func retriableKeyStatus(status int) bool {

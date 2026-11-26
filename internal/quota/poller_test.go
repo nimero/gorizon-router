@@ -124,3 +124,40 @@ func TestPollerRunStopsAfterCancel(t *testing.T) {
 		t.Fatal("poller did not stop after cancel")
 	}
 }
+
+// A key that cannot serve a request has no balance worth polling: disabled,
+// exhausted and locally spent keys are skipped.
+func TestPollerSkipsInactiveAndExhaustedKeys(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"value":5}`))
+	}))
+	defer srv.Close()
+
+	probe := domain.BalanceProbe{Path: "/balance", Method: "GET", Fields: domain.BalanceProbeFields{Balance: "value"}}
+
+	active := balanceKey(1, 1, "sk-active")
+	disabled := balanceKey(2, 1, "sk-disabled")
+	disabled.Status = domain.KeyDisabled
+	exhausted := balanceKey(3, 1, "sk-exhausted")
+	exhausted.Status = domain.KeyExhausted
+	spent := balanceKey(4, 1, "sk-spent")
+	spent.Quota = domain.QuotaRule{Requests: 1, Window: time.Hour}
+
+	reg := quota.NewRegistry(newClock().Now)
+	reg.Sync([]domain.ProviderKey{active, disabled, exhausted, spent})
+	reg.Record(spent.ID, 0)
+
+	poller := quota.NewPoller(reg, srv.Client(), time.Hour)
+	poller.PollOnce(context.Background(),
+		[]domain.Provider{balanceProvider(1, srv.URL, probe)},
+		[]domain.ProviderKey{active, disabled, exhausted, spent})
+
+	if calls.Load() != 1 {
+		t.Errorf("endpoint calls = %d, want only the active key polled", calls.Load())
+	}
+	if snap, ok := reg.Snapshot(disabled.ID); ok && snap.Upstream.Balance != nil {
+		t.Errorf("disabled key was polled: balance %v", *snap.Upstream.Balance)
+	}
+}

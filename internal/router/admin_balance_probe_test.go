@@ -17,6 +17,10 @@ import (
 )
 
 func balanceProbeFixture(t *testing.T, baseURL string) (*fixture, *httptest.Server) {
+	return balanceProbeFixtureWithTimeout(t, baseURL, 0)
+}
+
+func balanceProbeFixtureWithTimeout(t *testing.T, baseURL string, timeout time.Duration) (*fixture, *httptest.Server) {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "probe.db"))
 	if err != nil {
@@ -36,9 +40,10 @@ func balanceProbeFixture(t *testing.T, baseURL string) (*fixture, *httptest.Serv
 			ID: 1, Name: "probe", Type: "custom", BaseURL: baseURL,
 			KeyRotation: domain.RotationRoundRobin, APIProtocol: domain.ProtocolOpenAI,
 		}},
-		keys:  []domain.ProviderKey{{ID: 1, ProviderID: 1, Name: "primary", APIKey: domain.Secret("sk-test"), Status: domain.KeyActive}},
-		admin: adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
-		db:    conn,
+		keys:         []domain.ProviderKey{{ID: 1, ProviderID: 1, Name: "primary", APIKey: domain.Secret("sk-test"), Status: domain.KeyActive}},
+		admin:        adminauth.New(hash, []byte("signing-key"), time.Hour, nil),
+		db:           conn,
+		probeTimeout: timeout,
 	})
 	return f, f.server(t)
 }
@@ -91,5 +96,31 @@ func TestAdminBalanceProbePresets(t *testing.T) {
 	status, body := adminJSONRequest(t, srv.URL, http.MethodGet, "/admin/balance-probe/presets", ``, cookie)
 	if status != http.StatusOK || !strings.Contains(body, `"openrouter"`) || !strings.Contains(body, `"deepseek"`) {
 		t.Errorf("presets = %d %s", status, body)
+	}
+}
+
+func TestAdminBalanceProbeTestHasADeadline(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	t.Cleanup(func() {
+		close(release)
+		upstream.Close()
+	})
+	_, srv := balanceProbeFixtureWithTimeout(t, upstream.URL, 50*time.Millisecond)
+	cookie := loginCookie(t, srv)
+
+	body := `{"key_id":1,"config":{"path":"/balance","fields":{"balance":"data.balance"}}}`
+	start := time.Now()
+	status, response := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/providers/1/balance-probe/test", body, cookie)
+	if status != http.StatusGatewayTimeout {
+		t.Fatalf("probe = %d %s, want 504", status, response)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Errorf("probe returned after %v, want the deadline to cut it", elapsed)
 	}
 }
