@@ -7,8 +7,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These tests change the admin password, exhaust the login throttle or may
@@ -102,6 +106,62 @@ func TestZZPasswordChange(t *testing.T) {
 	b := newAdmin(t, next)
 	b.call(t, http.MethodPut, "/admin/password",
 		map[string]string{"current_password": next, "new_password": adminPassword}, http.StatusOK, nil)
+}
+
+// reset-admin-password runs in another process. A running server must pick the
+// new hash up from the epoch and drop the sessions it issued.
+func TestZZPasswordResetFromCLIIsLive(t *testing.T) {
+	const replacement = "e2e-cli-password"
+	existing := newAdmin(t, adminPassword)
+
+	resetAdminPassword(t, replacement)
+	// One check after the poll window: probing with a wrong password would
+	// count against the global login throttle that another test exhausts.
+	time.Sleep(credentialPollWait)
+	if _, status, err := tryAdmin(adminPassword); err != nil || status != http.StatusUnauthorized {
+		t.Fatalf("old password login = %d (err %v), want 401", status, err)
+	}
+	if status, body, _ := existing.raw(http.MethodGet, "/admin/status", nil, nil); status != http.StatusUnauthorized {
+		t.Errorf("session issued before the reset = %d %s, want 401", status, truncate(body))
+	}
+	if _, status, err := tryAdmin(replacement); err != nil || status != http.StatusOK {
+		t.Fatalf("new password login = %d (err %v), want 200", status, err)
+	}
+
+	resetAdminPassword(t, adminPassword)
+	time.Sleep(credentialPollWait)
+	if _, status, err := tryAdmin(adminPassword); err != nil || status != http.StatusOK {
+		t.Fatalf("restored password login = %d (err %v), want 200", status, err)
+	}
+}
+
+// credentialPollWait outlasts the server's credential poll window.
+const credentialPollWait = 12 * time.Second
+
+func resetAdminPassword(t *testing.T, password string) {
+	t.Helper()
+	bin, err := binary()
+	if err != nil {
+		t.Fatalf("build binary: %v", err)
+	}
+	cmd := exec.Command(bin, "reset-admin-password")
+	cmd.Env = append(serverEnv(), "GORIZON_DATA_DIR="+filepath.Join(gz.dataDir, "data"))
+	cmd.Stdin = strings.NewReader(password + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("reset-admin-password: %v: %s", err, out)
+	}
+}
+
+// serverEnv mirrors the environment the harness gives the server, minus the
+// listen port, so the command opens the same database and master key.
+func serverEnv() []string {
+	env := []string{}
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(item), "GORIZON_") {
+			env = append(env, item)
+		}
+	}
+	return append(env, "GORIZON_MASTER_KEY="+masterKey)
 }
 
 func TestZZLoginThrottle(t *testing.T) {

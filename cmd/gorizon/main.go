@@ -178,6 +178,7 @@ func run() error {
 				"url", "http://localhost:"+env("GORIZON_PORT", "8080")+"/admin/setup?token="+token)
 		}
 	}
+	go store.WatchAdminCredentials(signalCtx, conn, adminAuth, store.DefaultCredentialPoll)
 	money, err := store.LoadCurrency(signalCtx, conn)
 	if err != nil {
 		return fmt.Errorf("load currency: %w", err)
