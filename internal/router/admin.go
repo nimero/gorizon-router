@@ -107,7 +107,7 @@ func (s *Server) adminCookieSecure(r *http.Request) bool {
 	if s.cookieSecure || r.TLS != nil {
 		return true
 	}
-	if s.clientIP == nil || !s.clientIP.Trusted(clientip.From(r.Context())) {
+	if s.clientIP == nil || !s.clientIP.Trusted(clientip.Peer(r)) {
 		return false
 	}
 	proto := r.Header.Get("X-Forwarded-Proto")

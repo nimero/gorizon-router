@@ -47,7 +47,7 @@ func (s *Server) adminOriginAllowed(r *http.Request) bool {
 	hosts := []string{r.Host}
 	// A reverse proxy may rewrite Host; trust its forwarded host only when the
 	// direct peer is a configured proxy.
-	if s.clientIP != nil && s.clientIP.Trusted(clientip.From(r.Context())) {
+	if s.clientIP != nil && s.clientIP.Trusted(clientip.Peer(r)) {
 		if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" {
 			hosts = append(hosts, strings.TrimSpace(strings.Split(forwarded, ",")[0]))
 		}

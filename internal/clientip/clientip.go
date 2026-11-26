@@ -110,6 +110,15 @@ func parseHost(remoteAddr string) net.IP {
 	return net.ParseIP(strings.Trim(remoteAddr, "[]"))
 }
 
+// Peer returns the address of the direct connection. Forwarding headers are
+// not consulted: only this address decides whether a proxy is trusted.
+func Peer(r *http.Request) net.IP {
+	if r == nil {
+		return nil
+	}
+	return parseHost(r.RemoteAddr)
+}
+
 // With stores the resolved address in a request context.
 func With(ctx context.Context, ip net.IP) context.Context {
 	return context.WithValue(ctx, contextKey{}, ip)
