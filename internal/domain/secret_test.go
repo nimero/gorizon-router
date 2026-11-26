@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,5 +23,18 @@ func TestSecretNeverPrintsItsValue(t *testing.T) {
 	}
 	if secret.Reveal() != "sk-live-123" {
 		t.Errorf("Reveal = %q, want the credential", secret.Reveal())
+	}
+}
+
+func TestSecretMarshalsAsAPlaceholder(t *testing.T) {
+	encoded, err := json.Marshal(struct {
+		Name string        `json:"name"`
+		Key  domain.Secret `json:"key"`
+	}{Name: "main", Key: domain.Secret("sk-live-123")})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if strings.Contains(string(encoded), "sk-live-123") || !strings.Contains(string(encoded), `"[redacted]"`) {
+		t.Errorf("JSON = %s, want the placeholder", encoded)
 	}
 }
