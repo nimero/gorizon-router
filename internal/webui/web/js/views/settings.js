@@ -89,7 +89,7 @@ export function openSettingDrawer(setting) {
 
 export function openPasswordDrawer() {
   openDrawer(t('settings.passwordTitle'), (body) => {
-    const { form, actions, save } = drawerForm('common.save')
+    const { form, actions, save } = drawerForm({ editing: true })
     const current = makeInput('password', '')
     const password = makeInput('password', '')
     const confirm = makeInput('password', '')

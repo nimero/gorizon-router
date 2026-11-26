@@ -377,7 +377,7 @@ export function renderModels(provider) {
       { label: t('common.edit'), action: () => openModelDrawer(provider, model) },
       {
         label: t('providers.deleteModel'),
-        confirmLabel: t('providers.deleteModelConfirm'),
+        confirmLabel: t('common.confirmDelete'),
         danger: true,
         action: async () => {
           const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID, { method: 'DELETE' })

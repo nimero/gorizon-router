@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { $, el, cell, badge, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, makeButton, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, makeButton, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar, flashLabel } from '../ui.js'
 
 export function matchClientKeys(key, term) {
   const parts = [key.Name, key.KeyPrefix, key.ResetPeriod]
@@ -38,7 +38,7 @@ export function clientKeyActions(key) {
     },
     {
       label: t('clientKeys.reissue'),
-      confirmLabel: t('clientKeys.reissueConfirm'),
+      confirmLabel: t('common.confirmReplace'),
       action: () => reissueClientKey(key),
     },
     {
@@ -340,8 +340,7 @@ export function showIssuedKey(rawKey) {
   copy.addEventListener('click', async () => {
     if (await copyToClipboard(rawKey)) {
       copied = true
-      copy.textContent = t('clientKeys.copied')
-      setTimeout(() => { copy.textContent = t('clientKeys.copy') }, 2000)
+      flashLabel(copy, 'clientKeys.copied')
       return
     }
     showDrawerError(t('clientKeys.copyFailed'))

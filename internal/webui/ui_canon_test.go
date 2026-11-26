@@ -51,6 +51,40 @@ func TestMigratedTablesComeFromDataTable(t *testing.T) {
 	}
 }
 
+// The retired helpers and the patterns they stood for must not come back.
+func TestRetiredPatternsStayOut(t *testing.T) {
+	if source := readAsset(t, "web/js/ui.js"); strings.Contains(source, "twoStepButton") {
+		t.Error("ui.js still exports twoStepButton, armConfirm replaces it")
+	}
+	for _, name := range migratedViews {
+		source := readView(t, name)
+		if strings.Contains(source, "drawerForm('") {
+			t.Errorf("%s passes a label to drawerForm, use drawerForm({ editing })", name)
+		}
+		if strings.Contains(source, "setTimeout(") {
+			t.Errorf("%s starts its own timer, move it into a ui.js helper", name)
+		}
+	}
+}
+
+// Any button the toolbar creates must read ADD, not NEW, ISSUE or CREATE.
+func TestToolbarAddButtonsUseTheAddLabels(t *testing.T) {
+	source := readAsset(t, "web/index.html")
+	lines := strings.Split(source, "\n")
+	for index, line := range lines {
+		if !strings.Contains(line, "[ + ") {
+			continue
+		}
+		if !strings.Contains(line, `data-i18n="`) {
+			t.Errorf("line %d has no translation key: %s", index+1, strings.TrimSpace(line))
+			continue
+		}
+		if !strings.Contains(line, ".add\"") {
+			t.Errorf("line %d uses a key that is not *.add: %s", index+1, strings.TrimSpace(line))
+		}
+	}
+}
+
 // i18nKeys collects the message keys of one language block.
 func i18nKeys(t *testing.T, source, from, to string) map[string]bool {
 	t.Helper()

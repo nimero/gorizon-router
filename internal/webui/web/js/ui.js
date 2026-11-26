@@ -166,6 +166,16 @@ export function statusBadge(tone, labelKey) {
   return badge(t(labelKey), 'status-' + (STATUS_TONES.has(tone) ? tone : 'muted'))
 }
 
+// flashLabel shows a confirmation label for a moment and restores the button
+// text, so a view never needs its own timer.
+export function flashLabel(button, textKey, ms = 2000) {
+  const previous = button.textContent
+  button.textContent = t(textKey)
+  setTimeout(() => {
+    button.textContent = previous
+  }, ms)
+}
+
 // statusPill renders already-translated text in the status family, for labels
 // that carry a value such as a retry countdown.
 export function statusPill(tone, text) {
@@ -637,21 +647,6 @@ export function armConfirm(button, { labelKey, confirmKey, ms = 3000 } = {}) {
     if (event.key === 'Escape') reset()
   })
   return reset
-}
-
-export function twoStepButton(labelKey, confirmKey, action, className) {
-  const button = makeButton(t(labelKey), { size: 'mini', className })
-  armConfirm(button, { labelKey, confirmKey })
-  button.addEventListener('click', async () => {
-    button.disabled = true
-    try {
-      await action()
-    } finally {
-      button.disabled = false
-      button.textContent = t(labelKey)
-    }
-  })
-  return button
 }
 
 export let mountedActionMenu = null

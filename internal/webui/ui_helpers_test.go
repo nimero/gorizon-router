@@ -29,9 +29,6 @@ func TestUICanonHelpersExist(t *testing.T) {
 	if !strings.Contains(ui, "return statusBadge(") {
 		t.Error("keyStatus must render through statusBadge")
 	}
-	if !strings.Contains(ui, "armConfirm(button,") {
-		t.Error("twoStepButton must go through armConfirm so there is one confirm mechanism")
-	}
 	if !strings.Contains(ui, "export function statusLine(") {
 		t.Error("ui.js must export statusLine for the settings panels")
 	}
