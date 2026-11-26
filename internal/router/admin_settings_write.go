@@ -10,10 +10,6 @@ import (
 	"gorizon-router/internal/store"
 )
 
-func reservedSetting(key string) bool {
-	return key == "admin_password_hash" || key == "admin_jwt_secret" || key == "admin_session_epoch"
-}
-
 func (s *Server) handleAdminSettingCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.adminDB(w, r) {
 		return
@@ -25,7 +21,7 @@ func (s *Server) handleAdminSettingCreate(w http.ResponseWriter, r *http.Request
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
-	if reservedSetting(payload.Key) {
+	if store.ReservedSetting(payload.Key) {
 		writeError(w, http.StatusForbidden, "setting_reserved", "this setting is managed by a dedicated endpoint")
 		return
 	}
@@ -52,7 +48,7 @@ func (s *Server) handleAdminSettingUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	key := chi.URLParam(r, "key")
-	if reservedSetting(key) {
+	if store.ReservedSetting(key) {
 		writeError(w, http.StatusForbidden, "setting_reserved", "this setting is managed by a dedicated endpoint")
 		return
 	}
@@ -85,7 +81,7 @@ func (s *Server) handleAdminSettingDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 	key := chi.URLParam(r, "key")
-	if reservedSetting(key) {
+	if store.ReservedSetting(key) {
 		writeError(w, http.StatusForbidden, "setting_reserved", "this setting is managed by a dedicated endpoint")
 		return
 	}

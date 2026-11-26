@@ -258,7 +258,7 @@ func TestAdminResourceReadsReturnRealRowsSafely(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "USD") {
 		t.Errorf("settings = %d %s", status, body)
 	}
-	if strings.Contains(body, "$2a$hash") || !strings.Contains(body, "[redacted]") {
-		t.Errorf("settings response did not redact the admin secret: %s", body)
+	if strings.Contains(body, "$2a$hash") || strings.Contains(body, "admin_password_hash") {
+		t.Errorf("settings response listed a key managed by a dedicated endpoint: %s", body)
 	}
 }

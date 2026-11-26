@@ -516,7 +516,17 @@ func CreateSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 	return nil
 }
 
-// ListSettings returns every setting, sorted by key.
+// ReservedSetting reports a key that a dedicated endpoint owns. Listing such a
+// row would offer an edit that the settings API refuses.
+func ReservedSetting(key string) bool {
+	switch key {
+	case "admin_password_hash", "admin_jwt_secret", "admin_session_epoch":
+		return true
+	}
+	return false
+}
+
+// ListSettings returns the settings an admin may see, sorted by key.
 func ListSettings(ctx context.Context, conn *sql.DB) ([]Setting, error) {
 	rows, err := conn.QueryContext(ctx, `SELECT key, value FROM settings ORDER BY key`)
 	if err != nil {
@@ -529,6 +539,9 @@ func ListSettings(ctx context.Context, conn *sql.DB) ([]Setting, error) {
 		var s Setting
 		if err := rows.Scan(&s.Key, &s.Value); err != nil {
 			return nil, fmt.Errorf("store: scan setting: %w", err)
+		}
+		if ReservedSetting(s.Key) {
+			continue
 		}
 		settings = append(settings, s)
 	}

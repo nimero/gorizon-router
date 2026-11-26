@@ -206,16 +206,17 @@ func TestSetAdminPasswordAndEpochIsAtomic(t *testing.T) {
 	}
 }
 
-func TestListSettingsReturnsRowsInKeyOrder(t *testing.T) {
+func TestListSettingsSkipsReservedKeysAndKeepsKeyOrder(t *testing.T) {
 	conn := logDB(t)
 	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('currency', '{"base":"USD"}')`)
 	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('admin_password_hash', '$2a$hash')`)
+	exec(t, conn, `INSERT INTO settings (key, value) VALUES ('admin_jwt_secret', 'secret')`)
 
 	settings, err := store.ListSettings(context.Background(), conn)
 	if err != nil {
 		t.Fatalf("ListSettings: %v", err)
 	}
-	if len(settings) != 2 || settings[0].Key != "admin_password_hash" || settings[1].Key != "currency" {
-		t.Errorf("settings = %+v", settings)
+	if len(settings) != 1 || settings[0].Key != "currency" {
+		t.Errorf("settings = %+v, want only the editable currency row", settings)
 	}
 }
