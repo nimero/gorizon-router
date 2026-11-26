@@ -841,32 +841,33 @@ async function main() {
     })()`)
     await waitFor(cdp, `document.getElementById('drawer').hidden`, 'drawer canceled')
 
-    const inlineField = await evaluate(cdp, `(() => {
+    await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#providers-list .panel')].find((panel) => panel.textContent.includes('openai-main'))
       const row = card && card.querySelector('table tbody tr')
       const toggle = row && row.querySelector('.action-menu-toggle')
-      if (!toggle) return { found: false }
+      if (!toggle) return false
       toggle.click()
       const edit = [...document.querySelectorAll('.action-menu button')].find((button) => /EDIT/i.test(button.textContent))
-      if (!edit) return { found: false }
+      if (!edit) return false
       edit.click()
-      const form = card.querySelector('.inline-form')
-      const input = form && form.querySelector('input')
-      const sticky = form && form.querySelector('.tselect')
+      return true
+    })()`)
+    await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'provider key drawer')
+    const keyDrawerField = await evaluate(cdp, `(() => {
+      const body = document.getElementById('drawer-body')
+      const input = body && body.querySelector('input')
+      const sticky = body && body.querySelector('.tselect')
       return {
-        found: Boolean(form && input && sticky),
+        found: Boolean(input && sticky),
         input: input ? Math.round(input.getBoundingClientRect().height) : 0,
         sticky: sticky ? Math.round(sticky.getBoundingClientRect().height) : 0,
       }
     })()`)
-    check('sticky proxy matches the inline field height',
-      inlineField.found && inlineField.input === inlineField.sticky, JSON.stringify(inlineField))
-    await evaluate(cdp, `(() => {
-      const form = document.querySelector('.inline-form')
-      const cancel = form && [...form.querySelectorAll('.actions .btn')].find((button) => /CANCEL/i.test(button.textContent))
-      if (cancel) cancel.click()
-      return true
-    })()`)
+    check('sticky proxy matches the drawer field height',
+      keyDrawerField.found && keyDrawerField.input === keyDrawerField.sticky, JSON.stringify(keyDrawerField))
+    await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
+    await sleep(120)
+    await waitFor(cdp, `document.getElementById('drawer').hidden`, 'provider key drawer closed')
 
     await evaluate(cdp, `document.querySelector('.nav[data-section="proxies"]').click(); true`)
     await waitForSection(cdp, 'proxies')
