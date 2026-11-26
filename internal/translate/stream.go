@@ -17,6 +17,9 @@ type StreamTranslator interface {
 	Write(p []byte) (int, error)
 	Close() error
 	Usage() (prompt, completion int64)
+	// Error reports an upstream stream that died mid-flight in the client's
+	// wire format.
+	Error(message string) error
 }
 
 const maxSSEEventBytes = 1 << 20
@@ -114,6 +117,10 @@ func (c *chainedStream) Close() error {
 }
 
 func (c *chainedStream) Usage() (int64, int64) { return c.second.Usage() }
+
+// Error goes through the first translator so its frames reach the second one,
+// which owns the client connection.
+func (c *chainedStream) Error(message string) error { return c.first.Error(message) }
 
 type streamBase struct {
 	mu         sync.Mutex
@@ -374,6 +381,11 @@ func (s *AnthropicToOpenAIStream) addUsage(raw any) {
 	if completion > s.completion {
 		s.completion = completion
 	}
+}
+
+// Error reports an interrupted upstream stream as an OpenAI error frame.
+func (s *AnthropicToOpenAIStream) Error(message string) error {
+	return s.emitError(map[string]any{"error": map[string]any{"message": message}})
 }
 
 func (s *AnthropicToOpenAIStream) emitError(payload map[string]any) error {
@@ -667,6 +679,11 @@ func (s *OpenAIToAnthropicStream) addUsage(usage map[string]any) {
 	if completion > s.completion {
 		s.completion = completion
 	}
+}
+
+// Error reports an interrupted upstream stream as an Anthropic error event.
+func (s *OpenAIToAnthropicStream) Error(message string) error {
+	return s.emitError(map[string]any{"error": map[string]any{"message": message}})
 }
 
 func (s *OpenAIToAnthropicStream) emitError(payload map[string]any) error {

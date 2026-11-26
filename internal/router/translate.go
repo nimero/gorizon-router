@@ -326,7 +326,14 @@ func (b *translatingBody) Read(p []byte) (int, error) {
 			}
 		case err != nil:
 			b.eof = true
-			return 0, err
+			// The client already holds a 200 and half a stream. Tell it the
+			// upstream died instead of ending the frames mid-sentence.
+			if emitErr := b.stream.Error("upstream stream interrupted"); emitErr != nil {
+				return 0, emitErr
+			}
+			if closeErr := b.stream.Close(); closeErr != nil {
+				return 0, closeErr
+			}
 		}
 	}
 	return b.out.Read(p)

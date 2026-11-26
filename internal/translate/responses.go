@@ -667,6 +667,11 @@ func (s *OpenAIToResponsesStream) finalize() error {
 	})
 }
 
+// Error reports an interrupted upstream stream as a Responses error event.
+func (s *OpenAIToResponsesStream) Error(message string) error {
+	return s.emitError(map[string]any{"error": map[string]any{"message": message}})
+}
+
 func (s *OpenAIToResponsesStream) emitError(payload map[string]any) error {
 	message := "upstream stream error"
 	if nested, ok := payload["error"].(map[string]any); ok {
