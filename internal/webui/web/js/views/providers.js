@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
+import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 

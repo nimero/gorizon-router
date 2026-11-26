@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { el, cell, chip, formatDateTime } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, showNotice, dataTable, statusBadge, formatMs, armConfirm, makeButton } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, formField, makeInput, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, showNotice, dataTable, statusBadge, cellNode, formatMs, armConfirm, makeButton } from '../ui.js'
 
 function confirmForceUnbind(path, done) {
   openDrawer(t('proxies.proxyDelete'), (body) => {
