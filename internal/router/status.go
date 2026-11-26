@@ -46,7 +46,10 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	s.moneyMu.RUnlock()
 	currenciesWithoutRate := s.currenciesWithoutRate(money)
 	syncAt, syncKnown := s.currencySyncTime(r)
-	stale := syncKnown && s.now().Sub(syncAt) > 72*time.Hour
+	// A configured source that never synced has no rates at all; reporting it
+	// as fresh would hide a broken sync from the dashboard.
+	sourceConfigured := s.currencySync != nil && s.currencySync.Configured(r.Context())
+	stale := (!syncKnown && sourceConfigured) || (syncKnown && s.now().Sub(syncAt) > 72*time.Hour)
 	var syncAtValue any
 	if syncKnown {
 		syncAtValue = syncAt.Format(time.RFC3339)

@@ -50,6 +50,20 @@ func NewSyncer(client *http.Client, source Source, interval time.Duration, targe
 
 var defaultSyncClient = netguard.Client(15 * time.Second)
 
+// Configured reports whether a source URL is set, without fetching anything.
+// A configured source that never synced has no rates at all, which the admin
+// status has to report as stale rather than fresh.
+func (s *Syncer) Configured(ctx context.Context) bool {
+	if s == nil || s.source == nil {
+		return false
+	}
+	cfg, err := s.source(ctx)
+	if err != nil || cfg.Validate() != nil {
+		return false
+	}
+	return cfg.URL != ""
+}
+
 // SyncOnce fetches the rates and applies them.
 func (s *Syncer) SyncOnce(ctx context.Context) error {
 	if s.source == nil {

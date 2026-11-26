@@ -67,6 +67,8 @@ func newUpstreamClient(transport http.RoundTripper) *http.Client {
 // CurrencySyncer refreshes the configured rate source on demand.
 type CurrencySyncer interface {
 	SyncOnce(context.Context) error
+	// Configured reports a source URL without fetching it.
+	Configured(context.Context) bool
 }
 
 // Deps are the router's collaborators.
