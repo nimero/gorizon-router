@@ -47,24 +47,10 @@ func cacheEligible(key domain.ClientKey, r *http.Request, modality string, shape
 	return modality == "chat" && shape.Temperature != nil && *shape.Temperature == 0
 }
 
-// writeCached replays a stored response. A stream request gets a one-event
-// SSE response, which is the fastest shape a cache hit can take.
-func writeCached(w http.ResponseWriter, stream bool, entry responsecache.Entry) {
+// writeCached replays a stored non-stream response. Only non-stream requests
+// consult the cache: a whole completion in one frame is not a stream.
+func writeCached(w http.ResponseWriter, entry responsecache.Entry) {
 	w.Header().Set("X-Gorizon-Cache", "hit")
-	flusher, _ := w.(http.Flusher)
-	if stream {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		body := strings.ReplaceAll(string(entry.Body), "\r\n", "\n")
-		body = strings.ReplaceAll(body, "\r", "\n")
-		body = strings.ReplaceAll(body, "\n", "\ndata: ")
-		_, _ = io.WriteString(w, "data: "+body+"\n\n")
-		_, _ = io.WriteString(w, "data: [DONE]\n\n")
-		if flusher != nil {
-			flusher.Flush()
-		}
-		return
-	}
 
 	contentType := entry.ContentType
 	if contentType == "" {

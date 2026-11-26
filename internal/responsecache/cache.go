@@ -126,8 +126,8 @@ func Hash(path string, body []byte) (string, error) {
 		}
 		return "", fmt.Errorf("responsecache: normalize body: %w", err)
 	}
-	// stream only selects the replay framing; the cached body is the same
-	// non-stream response either way.
+	// Stream requests never reach the cache, but a body that spells out the
+	// flag must not address a second entry for the same completion.
 	if object, ok := payload.(map[string]any); ok {
 		delete(object, "stream")
 	}

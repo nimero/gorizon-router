@@ -566,7 +566,10 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		}
 	}
 
-	cacheable := s.responses != nil && shape.Raw != nil && cacheEligible(key, r, modality, shape)
+	// A cached entry holds a complete non-stream body. Replaying it to a stream
+	// client would produce one frame that no chunk reader can parse, so stream
+	// requests always reach the provider.
+	cacheable := s.responses != nil && !shape.Stream && shape.Raw != nil && cacheEligible(key, r, modality, shape)
 	hash := ""
 	if cacheable {
 		if computed, err := responsecache.Hash(r.URL.Path, shape.Raw); err == nil {
@@ -580,7 +583,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 				if s.limits != nil {
 					s.limits.RecordTokens(key.ID, entry.PromptTokens+entry.CompletionTokens)
 				}
-				writeCached(w, shape.Stream, entry)
+				writeCached(w, entry)
 				if shape.Stream {
 					s.diagnosticCost(w, nil, 0, 0, true)
 				}

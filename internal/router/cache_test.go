@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -188,31 +189,6 @@ func TestCacheHeaderForcesCaching(t *testing.T) {
 	}
 }
 
-func TestStreamingReplaysCachedResponseAsSSE(t *testing.T) {
-	var calls atomic.Int64
-	f := cachedFixture(t, &calls)
-	srv := f.server(t)
-
-	body := `{"model":"chat-model","temperature":0,"messages":[]}`
-	first := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(body), "application/json")
-	readBody(t, first)
-	waitStored(t, f)
-
-	streamBody := `{"model":"chat-model","temperature":0,"messages":[],"stream":true}`
-	second := f.request(t, "POST", srv.URL+"/v1/chat/completions", strings.NewReader(streamBody), "application/json")
-	replayed := readBody(t, second)
-
-	if second.Header.Get("Content-Type") != "text/event-stream" {
-		t.Errorf("content type = %q, want SSE", second.Header.Get("Content-Type"))
-	}
-	if !strings.Contains(replayed, "data: ") || !strings.Contains(replayed, "[DONE]") {
-		t.Errorf("replayed body = %q, want an SSE event and [DONE]", replayed)
-	}
-	if calls.Load() != 1 {
-		t.Errorf("upstream calls = %d, want 1", calls.Load())
-	}
-}
-
 func TestResponseCacheIsScopedToClientKey(t *testing.T) {
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -315,5 +291,49 @@ func TestEmbeddingsCacheWithoutOptIn(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Errorf("upstream calls = %d, want 1 for default embedding caching", calls.Load())
+	}
+}
+
+// A cached non-stream body replayed to a client that asked for a stream is one
+// data frame holding a whole completion, which no stream reader can parse.
+func TestStreamRequestsAreNotServedFromTheCache(t *testing.T) {
+	var calls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		raw, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(raw), `"stream":true`) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"delta":{"content":"hi"}}]}`+"\n\n")
+			io.WriteString(w, "data: [DONE]\n\n")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"resp-1","object":"chat.completion","usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	t.Cleanup(upstream.Close)
+
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "upstream-key")},
+		responses: testResponses(t, 1),
+	})
+	srv := f.server(t)
+
+	plain := `{"model":"chat-model","temperature":0,"messages":[{"role":"user","content":"hi"}]}`
+	readBody(t, f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions", strings.NewReader(plain), "application/json"))
+	waitStored(t, f)
+
+	streaming := `{"model":"chat-model","temperature":0,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
+	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions", strings.NewReader(streaming), "application/json")
+	body := readBody(t, resp)
+	if resp.Header.Get("X-Gorizon-Cache") == "hit" {
+		t.Fatalf("the stream request was answered from the cache: %q", body)
+	}
+	if !strings.Contains(body, `"object":"chat.completion.chunk"`) {
+		t.Fatalf("stream body = %q, want real stream frames", body)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("upstream calls = %d, want 2 (the stream request must reach the provider)", calls.Load())
 	}
 }
