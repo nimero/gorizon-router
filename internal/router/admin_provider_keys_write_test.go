@@ -123,3 +123,25 @@ func TestAdminProviderKeyCRUDQuotaAndPause(t *testing.T) {
 		t.Errorf("deleted key still listed: %+v", key)
 	}
 }
+
+func TestAdminProviderKeyRejectsTheRedactedPlaceholder(t *testing.T) {
+	f, srv := adminResourceFixture(t)
+	cookie := loginCookie(t, srv)
+
+	var before string
+	if err := f.db.QueryRow(`SELECT api_key_or_token FROM provider_keys WHERE id = 10`).Scan(&before); err != nil {
+		t.Fatalf("read key: %v", err)
+	}
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPut, "/admin/providers/1/keys/10",
+		`{"name":"primary","api_key":"[redacted]","weight":1}`, cookie)
+	if status != http.StatusBadRequest {
+		t.Fatalf("PUT with the placeholder = %d %s, want 400", status, body)
+	}
+	var after string
+	if err := f.db.QueryRow(`SELECT api_key_or_token FROM provider_keys WHERE id = 10`).Scan(&after); err != nil {
+		t.Fatalf("read key: %v", err)
+	}
+	if after != before {
+		t.Error("the placeholder replaced the stored credential")
+	}
+}

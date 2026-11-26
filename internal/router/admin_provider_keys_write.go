@@ -40,6 +40,10 @@ func (s *Server) handleAdminProviderKeyCreate(w http.ResponseWriter, r *http.Req
 	if !decodeAdminJSON(w, r, &payload) {
 		return
 	}
+	if payload.APIKey == redactedValue {
+		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
+		return
+	}
 	id, err := store.CreateProviderKey(r.Context(), s.writeDB(), providerID, payload.input())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "key_create_failed", err.Error())
@@ -65,6 +69,10 @@ func (s *Server) handleAdminProviderKeyUpdate(w http.ResponseWriter, r *http.Req
 	}
 	var payload providerKeyPayload
 	if !decodeAdminJSON(w, r, &payload) {
+		return
+	}
+	if payload.APIKey == redactedValue {
+		writeError(w, http.StatusBadRequest, "redacted_value", "the redacted placeholder cannot be stored")
 		return
 	}
 	updated, err := store.UpdateProviderKey(r.Context(), s.writeDB(), providerID, keyID, payload.input())
