@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -661,7 +662,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	// The status is already on the wire, so a failed encode cannot become an
+	// error response; it has to reach the log instead of disappearing.
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Error("router: encode json response", "error", err)
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

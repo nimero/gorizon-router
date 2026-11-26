@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -332,7 +333,7 @@ func parseRawPrice(raw json.RawMessage) float64 {
 		return 0
 	}
 	value, err := strconv.ParseFloat(text, 64)
-	if err != nil || value < 0 {
+	if err != nil || value < 0 || math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0
 	}
 	return value

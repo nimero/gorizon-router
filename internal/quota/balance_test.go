@@ -128,6 +128,16 @@ func TestProbeBalanceErrors(t *testing.T) {
 			body:  `{"value":"plenty"}`, code: "not_a_number", detail: "value",
 		},
 		{
+			name:  "NaN",
+			probe: domain.BalanceProbe{Path: "/balance", Fields: domain.BalanceProbeFields{Balance: "value"}},
+			body:  `{"value":"NaN"}`, code: "not_a_number", detail: "value",
+		},
+		{
+			name:  "Infinity",
+			probe: domain.BalanceProbe{Path: "/balance", Fields: domain.BalanceProbeFields{Balance: "value"}},
+			body:  `{"value":"+Inf"}`, code: "not_a_number", detail: "value",
+		},
+		{
 			name:   "http status",
 			probe:  domain.BalanceProbe{Path: "/balance", Fields: domain.BalanceProbeFields{Balance: "value"}},
 			status: http.StatusUnauthorized, body: `{"error":"nope"}`, code: "http_status", detail: "401",

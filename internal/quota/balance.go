@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -185,16 +186,29 @@ func probeCurrency(root any, probe domain.BalanceProbe, provider domain.Provider
 }
 
 func balanceNumber(value any) (float64, error) {
+	var (
+		number float64
+		err    error
+	)
 	switch typed := value.(type) {
 	case json.Number:
-		return typed.Float64()
+		number, err = typed.Float64()
 	case string:
-		return parseBalanceNumber(typed)
+		number, err = parseBalanceNumber(typed)
 	case float64:
-		return typed, nil
+		number = typed
 	default:
 		return 0, fmt.Errorf("not a number")
 	}
+	if err != nil {
+		return 0, err
+	}
+	// ParseFloat accepts "NaN" and "Inf"; neither is a balance, and a NaN
+	// reaches json.Encode after the response headers are already written.
+	if math.IsNaN(number) || math.IsInf(number, 0) {
+		return 0, fmt.Errorf("not a finite number")
+	}
+	return number, nil
 }
 
 func parseBalanceNumber(raw string) (float64, error) {
