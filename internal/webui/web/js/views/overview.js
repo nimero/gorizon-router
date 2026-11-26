@@ -1,6 +1,6 @@
 import { t } from '../i18n.js'
-import { el, formatNumber, formatDecimal, formatDateTime, remaining } from '../utils.js'
-import { loadSection, keyStatus, usageBar } from '../ui.js'
+import { el, formatNumber, formatDateTime, remaining } from '../utils.js'
+import { loadSection, keyStatus, usageBar, formatMoney, formatPercent, joinParts } from '../ui.js'
 
 export const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderQuota)
 
@@ -11,7 +11,7 @@ export function renderQuota(quota) {
   const title = el('h2', 'provider-name')
   title.append(el('span', '', quota.key_name), keyStatus(quota.key_status))
   const meta = quota.provider_type && quota.provider_type !== quota.provider_name
-    ? quota.provider_name + ' // ' + quota.provider_type
+    ? joinParts([quota.provider_name, quota.provider_type], ' / ')
     : quota.provider_name
   titleBlock.append(title, el('p', 'note mono', meta))
 
@@ -32,12 +32,12 @@ export function renderQuota(quota) {
   const upstream = el('div', 'quota-upstream mono')
   if (quota.balance !== null && quota.balance !== undefined) {
     upstream.append(el('span', '', t('quotas.balance', {
-      value: formatDecimal(quota.balance, 2),
+      value: formatMoney(quota.balance),
       currency: quota.currency || '',
     })))
     if (quota.balance_base !== null && quota.balance_base !== undefined) {
       upstream.append(el('span', 'note', t('quotas.balanceBase', {
-        value: formatDecimal(quota.balance_base, 2),
+        value: formatMoney(quota.balance_base),
         currency: quota.base_currency || '',
       })))
     }
@@ -70,7 +70,7 @@ export function quotaRow(labelKey, used, limit) {
   const head = el('div', 'quota-row-head mono')
   head.append(
     el('span', '', label),
-    el('span', '', formatNumber(used) + ' / ' + formatNumber(limit) + ' (' + percent + '%)'),
+    el('span', '', formatNumber(used) + ' / ' + formatNumber(limit) + ' (' + formatPercent(percent) + ')'),
   )
   box.append(head, bar)
   return box
