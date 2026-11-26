@@ -207,6 +207,7 @@ GORIZON_ADMIN_PASSWORD=change-me GORIZON_DATA_DIR=./data go run ./cmd/gorizon
 | --- | --- | --- |
 | `GORIZON_MASTER_KEY` | — (обязательна) | ключ `AES-256-GCM` для секретов в БД; 64 hex-символа или пароль от 32 символов |
 | `GORIZON_PORT` | `8080` | HTTP-порт |
+| `GORIZON_LISTEN_ADDR` | `0.0.0.0` | адрес прослушивания; `127.0.0.1` закрывает админку от локальной сети |
 | `GORIZON_DATA_DIR` | `./data` | директория `gorizon.db`, WAL и SHM |
 | `GORIZON_ADMIN_PASSWORD` | пусто | первичный пароль админа; создаётся только если хеша ещё нет |
 | `GORIZON_COOKIE_SECURE` | `false` | ставить `Secure` на admin-cookie; также включается автоматически при прямом TLS или доверенном `X-Forwarded-Proto: https` |

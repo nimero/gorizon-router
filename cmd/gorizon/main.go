@@ -288,7 +288,7 @@ func run() error {
 	start(syncer.Run)
 
 	srv := &http.Server{
-		Addr:              ":" + env("GORIZON_PORT", "8080"),
+		Addr:              listenAddress(),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute,
@@ -336,6 +336,12 @@ func run() error {
 	}
 	slog.Info("gorizon: stopped")
 	return nil
+}
+
+// listenAddress binds every interface unless GORIZON_LISTEN_ADDR narrows it,
+// which keeps a bare-metal install from exposing the admin UI to the LAN.
+func listenAddress() string {
+	return net.JoinHostPort(env("GORIZON_LISTEN_ADDR", "0.0.0.0"), env("GORIZON_PORT", "8080"))
 }
 
 // startPprof serves profiles on a loopback address; a non-loopback address is

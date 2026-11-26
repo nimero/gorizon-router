@@ -346,3 +346,22 @@ func TestSettingInt64(t *testing.T) {
 		t.Errorf("negative int = %d, want the fallback", got)
 	}
 }
+
+func TestListenAddressFollowsTheEnvironment(t *testing.T) {
+	t.Setenv("GORIZON_LISTEN_ADDR", "")
+	t.Setenv("GORIZON_PORT", "")
+	if got := listenAddress(); got != "0.0.0.0:8080" {
+		t.Errorf("default listen address = %q, want 0.0.0.0:8080", got)
+	}
+
+	t.Setenv("GORIZON_LISTEN_ADDR", "127.0.0.1")
+	t.Setenv("GORIZON_PORT", "9090")
+	if got := listenAddress(); got != "127.0.0.1:9090" {
+		t.Errorf("listen address = %q, want 127.0.0.1:9090", got)
+	}
+
+	t.Setenv("GORIZON_LISTEN_ADDR", "::1")
+	if got := listenAddress(); got != "[::1]:9090" {
+		t.Errorf("IPv6 listen address = %q, want [::1]:9090", got)
+	}
+}
