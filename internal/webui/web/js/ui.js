@@ -1,5 +1,5 @@
 import { t } from './i18n.js'
-import { $, el, badge } from './utils.js'
+import { $, el, badge, grid } from './utils.js'
 import { api } from './api.js'
 import { sectionBoxes, sectionData, sectionMatchers, sectionRenderers } from './state.js'
 
@@ -146,16 +146,24 @@ export function rememberDrawerFocus() {
 export function keyStatus(status) {
   switch (status) {
     case 'active':
-      return badge(t('status.active'), 'status-ok')
+      return statusBadge('ok', 'status.active')
     case 'cooldown':
-      return badge(t('status.cooldown'), 'status-warn')
+      return statusBadge('warn', 'status.cooldown')
     case 'exhausted':
-      return badge(t('status.exhausted'), 'status-bad')
+      return statusBadge('bad', 'status.exhausted')
     case 'disabled':
-      return badge(t('status.disabled'), 'status-muted')
+      return statusBadge('muted', 'status.disabled')
     default:
       return badge(t('status.unknown') + ' ' + String(status || '').toUpperCase(), 'status-muted')
   }
+}
+
+// statusBadge is the only way a table shows a state. Tones are fixed so the
+// same condition never appears in two colours.
+const STATUS_TONES = new Set(['ok', 'warn', 'bad', 'muted'])
+
+export function statusBadge(tone, labelKey) {
+  return badge(t(labelKey), 'status-' + (STATUS_TONES.has(tone) ? tone : 'muted'))
 }
 
 export function makeButton(label, opts = {}) {
@@ -530,28 +538,94 @@ export function smallButton(label, action, className) {
   return makeButton(label, { size: 'mini', className, onClick: action })
 }
 
-export function twoStepButton(labelKey, confirmKey, action, className) {
-  const button = makeButton(t(labelKey), { size: 'mini', className })
-  let armed = false
+// toggleSwitch turns an entity on or off. The aria state and the label move
+// together, so no view has to render its own on/off pair.
+export function toggleSwitch(checked, onChange) {
+  const button = el('button', 'toggle')
+  button.type = 'button'
+  let on = !!checked
+  const paint = () => {
+    button.textContent = on ? t('common.on') : t('common.off')
+    button.classList.toggle('on', on)
+    button.setAttribute('aria-pressed', on ? 'true' : 'false')
+  }
+  button.addEventListener('click', () => {
+    on = !on
+    paint()
+    if (onChange) onChange(on)
+  })
+  button.set = (value) => {
+    on = !!value
+    paint()
+  }
+  paint()
+  return button
+}
+
+// dataTable is the only table builder. compact trims the row height, align
+// marks column indexes that hold numbers.
+export function dataTable(headers, { compact = false, align = [] } = {}) {
+  const table = grid(headers)
+  if (compact) table.classList.add('compact')
+  const head = table.querySelector('thead tr')
+  if (head) {
+    align.forEach((mode, index) => {
+      if (mode === 'num' && head.children[index]) head.children[index].classList.add('num')
+    })
+  }
+  return table
+}
+
+// armConfirm guards a destructive control with one extra press. The first
+// click relabels it, the second lets the caller's handler run. Any other
+// action, a blur or Escape disarms it.
+export function armConfirm(button, { labelKey, confirmKey, ms = 3000 } = {}) {
+  const idle = labelKey ? t(labelKey) : button.textContent
+  const confirm = t(confirmKey)
   let timer = null
+  let armed = false
   const reset = () => {
     armed = false
-    button.textContent = t(labelKey)
-    button.classList.remove('danger')
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    button.textContent = idle
+    button.classList.remove('armed')
+    button.removeAttribute('data-armed')
   }
-  button.addEventListener('click', async () => {
-    if (!armed) {
-      armed = true
-      button.textContent = t(confirmKey)
-      button.classList.add('danger')
-      timer = setTimeout(reset, 3000)
+  button.textContent = idle
+  button.addEventListener('click', (event) => {
+    if (armed) {
+      reset()
       return
     }
-    clearTimeout(timer)
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    armed = true
+    button.textContent = confirm
+    button.classList.add('armed')
+    button.dataset.armed = 'true'
+    timer = setTimeout(reset, ms)
+  }, true)
+  button.addEventListener('blur', reset)
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') reset()
+  })
+  return reset
+}
+
+export function twoStepButton(labelKey, confirmKey, action, className) {
+  const button = makeButton(t(labelKey), { size: 'mini', className })
+  armConfirm(button, { labelKey, confirmKey })
+  button.addEventListener('click', async () => {
     button.disabled = true
-    await action()
-    button.disabled = false
-    reset()
+    try {
+      await action()
+    } finally {
+      button.disabled = false
+      button.textContent = t(labelKey)
+    }
   })
   return button
 }
@@ -791,4 +865,31 @@ export function cellNode(node) {
   const td = el('td')
   td.append(node)
   return td
+}
+
+// Formatters keep units in one place, so a view never glues them on by hand.
+
+export function formatMoney(value, currency) {
+  const amount = Number(value)
+  const text = Number.isFinite(amount) ? amount.toFixed(2) : '0.00'
+  return currency ? text + ' ' + currency : text
+}
+
+export function formatMs(value) {
+  const ms = Number(value)
+  if (!Number.isFinite(ms) || ms <= 0) return '0 ms'
+  if (ms < 1000) return Math.round(ms) + ' ms'
+  return (ms / 1000).toFixed(2) + ' s'
+}
+
+export function formatPercent(value, digits = 0) {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return '0%'
+  return amount.toFixed(digits) + '%'
+}
+
+export function joinParts(parts, separator = ', ') {
+  return parts
+    .filter((part) => part !== null && part !== undefined && part !== '')
+    .join(separator)
 }

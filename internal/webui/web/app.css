@@ -241,6 +241,7 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
 .btn.mini { padding: 3px 6px; min-height: 24px; font-size: 10px; }
 .chips .btn.mini { min-height: 28px; }
 .btn.danger { border-color: var(--danger-color); color: var(--danger-color); }
+.btn.armed { border-color: var(--danger-color); color: var(--danger-color); background: var(--bg-main); }
 .toggle {
   font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
   background: transparent; color: var(--text-muted); border: 1.5px solid var(--border-color);
