@@ -132,6 +132,7 @@ export async function loadModelCatalog() {
 export function makeModelPicker(selectedModels) {
   const selected = new Set(selectedModels || [])
   const field = el('div', 'form-field wide model-picker')
+  field.dataset.select = ''
   field.append(el('label', '', t('clientKeys.allowedModels')))
 
   const toggle = el('button', 'model-picker-toggle')
@@ -171,6 +172,7 @@ export function makeModelPicker(selectedModels) {
       ? t('clientKeys.pickerSelected', { count: selected.size })
       : t('clientKeys.pickerAll')
     clear.disabled = selected.size === 0
+    field.value = Array.from(selected).sort().join(',')
   }
 
   function renderList() {
@@ -198,6 +200,7 @@ export function makeModelPicker(selectedModels) {
       box.type = 'checkbox'
       box.value = entry.name
       box.checked = selected.has(entry.name)
+      box.dataset.dirtyIgnore = ''
       box.addEventListener('change', () => {
         if (box.checked) selected.add(entry.name)
         else selected.delete(entry.name)

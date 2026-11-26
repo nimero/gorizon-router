@@ -109,8 +109,12 @@ export function setDrawerGuard(guard) {
 }
 
 function drawerFormState() {
+  // A picker owns the value of its controls and publishes it through
+  // [data-select]; the controls themselves are skipped, so a re-render does
+  // not look like an edit.
   const nodes = $('drawer-body').querySelectorAll('input, textarea, select, [data-select]')
   return Array.from(nodes)
+    .filter((node) => !node.hasAttribute('data-dirty-ignore'))
     .map((node) => {
       if (node.matches('[data-select]')) return node.value
       return node.type === 'checkbox' || node.type === 'radio' ? (node.checked ? '1' : '0') : node.value
