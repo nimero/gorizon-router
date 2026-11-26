@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      latest:
+        description: "Tag this build as latest (the stable channel)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -302,7 +307,7 @@ jobs:
 
   publish:
     name: Publish image
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [test, vuln, docker-smoke, visual, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -340,6 +345,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
             type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ github.event_name == 'workflow_dispatch' && github.event.inputs.latest == 'true' }}
           labels: |
             org.opencontainers.image.title=gorizon-router
             org.opencontainers.image.description=Lightweight multimodal AI proxy, quota manager and router
