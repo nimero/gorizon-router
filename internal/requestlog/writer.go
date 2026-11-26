@@ -52,6 +52,9 @@ type Writer struct {
 	batchSize int
 	interval  time.Duration
 	dropped   atomic.Int64
+	// insertFn replaces the database write. Tests use it to inject the SQLite
+	// errors that are hard to provoke on demand; production leaves it nil.
+	insertFn func(context.Context, []Event) error
 }
 
 // NewWriter builds a writer. A non-positive interval defaults to one second.
@@ -122,31 +125,24 @@ func (w *Writer) Run(ctx context.Context) {
 	}
 }
 
-// insertWithRetry retries only transient SQLite errors. A permanent error is
-// split immediately, without pauses, until the events that cannot be written
-// are counted in Dropped. Retry pauses yield to a shutdown context.
+// Batch retry policy: a busy database is transient, so the whole batch waits
+// and tries again with a growing pause. Splitting only helps when one row is
+// permanently unwritable, so it is reserved for that case.
+const (
+	batchWriteAttempts = 5
+	batchRetryBase     = 100 * time.Millisecond
+	batchRetryMax      = 2 * time.Second
+	batchWriteTimeout  = 2 * time.Second
+)
+
+// insertWithRetry keeps a batch together while SQLite reports itself busy.
+// Splitting a transient failure to single rows multiplies the attempts by the
+// batch size and still loses events, which is what the old policy did.
 func (w *Writer) insertWithRetry(ctx context.Context, batch []Event) {
-	lastErr := w.insertBatch(batch)
-	if lastErr == nil {
-		return
-	}
-	if !transientError(lastErr) {
-		w.splitBatch(ctx, batch, lastErr)
-		return
-	}
-	for attempt := 1; attempt < 3; attempt++ {
-		timer := time.NewTimer(time.Duration(attempt) * 100 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			if err := w.insertBatch(batch); err == nil {
-				return
-			}
-			w.splitBatch(ctx, batch, lastErr)
-			return
-		case <-timer.C:
-		}
-		lastErr = w.insertBatch(batch)
+	delay := batchRetryBase
+	var lastErr error
+	for attempt := 1; attempt <= batchWriteAttempts; attempt++ {
+		lastErr = w.writeBatch(batch)
 		if lastErr == nil {
 			return
 		}
@@ -154,8 +150,35 @@ func (w *Writer) insertWithRetry(ctx context.Context, batch []Event) {
 			w.splitBatch(ctx, batch, lastErr)
 			return
 		}
+		if attempt == batchWriteAttempts || !waitRetry(ctx, delay) {
+			break
+		}
+		if delay *= 2; delay > batchRetryMax {
+			delay = batchRetryMax
+		}
 	}
-	w.splitBatch(ctx, batch, lastErr)
+	slog.Error("requestlog: dropping a batch the database never accepted",
+		"events", len(batch), "error", lastErr)
+	w.dropped.Add(int64(len(batch)))
+}
+
+// waitRetry pauses between attempts and gives up when the process shuts down.
+func waitRetry(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func (w *Writer) writeBatch(batch []Event) error {
+	if w.insertFn != nil {
+		return w.insertFn(context.Background(), batch)
+	}
+	return w.insertBatch(batch)
 }
 
 func (w *Writer) splitBatch(ctx context.Context, batch []Event, lastErr error) {
@@ -170,7 +193,7 @@ func (w *Writer) splitBatch(ctx context.Context, batch []Event, lastErr error) {
 }
 
 func (w *Writer) insertBatch(batch []Event) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), batchWriteTimeout)
 	defer cancel()
 	return w.insert(ctx, batch)
 }
