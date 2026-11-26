@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
 import { $, el, cell, badge, formatDecimal } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, requestCloseDrawer, drawerForm, setDrawerGuard, formField, makeInput, makeCheckbox, makeSelect, smallButton, actionMenu, makeButton, showApiNotice, showApiDrawerError, showDrawerError, copyToClipboard, showNotice, apiErrorText, rememberDrawerFocus, usageBar } from '../ui.js'
 
 export function matchClientKeys(key, term) {
   const parts = [key.Name, key.KeyPrefix, key.ResetPeriod]
@@ -31,8 +31,8 @@ export function clientKeyActions(key) {
   td.append(actionMenu([
     { label: t('common.edit'), action: () => openClientKeyDrawer(key) },
     {
-      label: t(key.Active ? 'clientKeys.revoke' : 'clientKeys.activate'),
-      confirmLabel: key.Active ? t('clientKeys.revokeConfirm') : null,
+      label: t(key.Active ? 'common.disable' : 'common.enable'),
+      confirmLabel: key.Active ? t('common.confirmDisable') : null,
       danger: key.Active,
       action: () => toggleClientKey(key),
     },
@@ -42,8 +42,8 @@ export function clientKeyActions(key) {
       action: () => reissueClientKey(key),
     },
     {
-      label: t('clientKeys.delete'),
-      confirmLabel: t('clientKeys.deleteConfirm'),
+      label: t('common.delete'),
+      confirmLabel: t('common.confirmDelete'),
       danger: true,
       action: async () => {
         const result = await api('/admin/client-keys/' + key.ID, { method: 'DELETE' })
@@ -51,7 +51,7 @@ export function clientKeyActions(key) {
           showApiNotice('client-keys', result)
           return
         }
-        showNotice('client-keys', 'common.saved', false)
+        showNotice('client-keys', 'common.deleted', false)
         loadClientKeys()
       },
     },
@@ -135,8 +135,7 @@ export function makeModelPicker(selectedModels) {
   field.dataset.select = ''
   field.append(el('label', '', t('clientKeys.allowedModels')))
 
-  const toggle = el('button', 'model-picker-toggle')
-  toggle.type = 'button'
+  const toggle = makeButton('', { className: 'model-picker-toggle' })
   toggle.setAttribute('aria-expanded', 'false')
   const summary = el('span', 'model-picker-summary')
   const mark = el('span', 'model-picker-mark mono', '[+]')
@@ -257,7 +256,7 @@ export function makeModelPicker(selectedModels) {
 export function openClientKeyDrawer(key) {
   const editing = !!key
   openDrawer(t(editing ? 'clientKeys.editTitle' : 'clientKeys.createTitle'), (body) => {
-    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'clientKeys.issue')
+    const { form, actions, save } = drawerForm({ editing })
     const name = makeInput('text', key ? key.Name : '')
     const picker = makeModelPicker(key ? (key.AllowedModels || []) : [])
     const rpm = makeInput('number', key ? key.RPMLimit : '0')
@@ -335,7 +334,7 @@ export function showIssuedKey(rawKey) {
   const panel = el('div', 'key-issued')
   panel.append(el('p', 'note mono', t('clientKeys.issuedHint')), el('code', '', rawKey))
   const actions = el('div', 'form-actions')
-  const copy = el('button', 'btn accent', t('clientKeys.copy'))
+  const copy = makeButton(t('clientKeys.copy'), { variant: 'accent' })
   copy.type = 'button'
   let copied = false
   copy.addEventListener('click', async () => {
@@ -347,7 +346,7 @@ export function showIssuedKey(rawKey) {
     }
     showDrawerError(t('clientKeys.copyFailed'))
   })
-  const done = el('button', 'btn', t('common.done'))
+  const done = makeButton(t('common.done'))
   done.type = 'button'
   done.addEventListener('click', requestCloseDrawer)
   actions.append(copy, done)

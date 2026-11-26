@@ -1,6 +1,7 @@
 package webui_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,7 @@ var migratedViews = []string{
 	"settings.js",
 	"proxies.js",
 	"combos.js",
+	"keys.js",
 }
 
 func readView(t *testing.T, name string) string {
@@ -43,6 +45,48 @@ func TestMigratedTablesComeFromDataTable(t *testing.T) {
 		source := readView(t, name)
 		if strings.Contains(source, "grid(") && !strings.Contains(source, "dataTable(") {
 			t.Errorf("%s builds its table with grid(), use dataTable", name)
+		}
+	}
+}
+
+// i18nKeys collects the message keys of one language block.
+func i18nKeys(t *testing.T, source, from, to string) map[string]bool {
+	t.Helper()
+	start := strings.Index(source, from)
+	if start < 0 {
+		t.Fatalf("i18n block %q not found", from)
+	}
+	end := strings.Index(source[start:], to)
+	if end < 0 {
+		t.Fatalf("i18n block end %q not found", to)
+	}
+	block := source[start : start+end]
+	keys := map[string]bool{}
+	for _, match := range i18nKeyPattern.FindAllStringSubmatch(block, -1) {
+		keys[match[1]] = true
+	}
+	return keys
+}
+
+var i18nKeyPattern = regexp.MustCompile(`'([A-Za-z0-9_.]+)':`)
+
+// A message that exists in one language only renders as a raw key for half the
+// audience.
+func TestEveryMessageExistsInBothLanguages(t *testing.T) {
+	source := readAsset(t, "web/js/i18n.js")
+	en := i18nKeys(t, source, "  en: {", "  ru: {")
+	ru := i18nKeys(t, source, "  ru: {", "const dict")
+	if len(en) == 0 || len(ru) == 0 {
+		t.Fatalf("parsed %d english and %d russian keys", len(en), len(ru))
+	}
+	for key := range en {
+		if !ru[key] {
+			t.Errorf("key %q exists only in english", key)
+		}
+	}
+	for key := range ru {
+		if !en[key] {
+			t.Errorf("key %q exists only in russian", key)
 		}
 	}
 }
