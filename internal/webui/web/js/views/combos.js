@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, badge, chip } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, makeSelect, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError } from '../ui.js'
+import { setSectionState, renderStoredSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, makeSelect, showApiDrawerError, actionMenu, showApiNotice, showNotice, showDrawerError, makeButton } from '../ui.js'
 
 export function matchCombos(combo, term) {
   const parts = [combo.Name, String(combo.Strategy || '')]
@@ -56,8 +56,8 @@ export function renderCombo(combo) {
   chips.append(actionMenu([
     { label: t('common.edit'), action: () => openComboDrawer(combo) },
     {
-      label: t('combos.delete'),
-      confirmLabel: t('combos.deleteConfirm'),
+      label: t('common.delete'),
+      confirmLabel: t('common.confirmDelete'),
       danger: true,
       action: async () => {
         const result = await api('/admin/combos/' + combo.ID, { method: 'DELETE' })
@@ -65,7 +65,7 @@ export function renderCombo(combo) {
           showApiNotice('combos', result)
           return
         }
-        showNotice('combos', 'common.saved', false)
+        showNotice('combos', 'common.deleted', false)
         loadCombos()
       },
     },
@@ -125,7 +125,7 @@ export function openComboDrawer(combo) {
     steps.push({ providerID: provider.ID, model: model ? modelPublicName(model) : '', weight: 1 })
   }
   openDrawer(t(editing ? 'combos.editTitle' : 'combos.createTitle'), (body) => {
-    const { form, actions, save } = drawerForm(editing ? 'common.save' : 'common.create')
+    const { form, actions, save } = drawerForm({ editing })
     const name = makeInput('text', combo ? combo.Name : '')
     const strategy = makeSelect([
       { value: 'fallback', label: t('combos.strategy.fallback') },
@@ -139,8 +139,8 @@ export function openComboDrawer(combo) {
 
     const stepsTitle = el('h2', 'note', t('combos.steps'))
     const stepsBox = el('div', 'combo-steps')
-    const addStep = el('button', 'btn combo-add', t('combos.addStep'))
-    addStep.type = 'button'
+    const addStep = makeButton(t('combos.addStep'))
+    addStep.classList.add('combo-add')
     addStep.addEventListener('click', () => {
       const provider = adminProviders[0]
       const model = provider ? (provider.Models || [])[0] : null
