@@ -3,16 +3,16 @@ import { $, el, badge, grid } from './utils.js'
 import { api } from './api.js'
 import { sectionBoxes, sectionData, sectionMatchers, sectionRenderers } from './state.js'
 
-export let drawerReturnFocus = null
+let drawerReturnFocus = null
 
-export let drawerOnClose = null
+let drawerOnClose = null
 
 let drawerBaseline = ''
 let drawerHasForm = false
 let drawerGuard = null
 let drawerCloseArmed = false
 
-export const noticeTimers = {}
+const noticeTimers = {}
 
 export function setSectionState(name, state) {
   const loading = $(name + '-loading')
@@ -39,7 +39,7 @@ export async function loadSection(name, path, render, match) {
   renderStoredSection(name)
 }
 
-export function searchValue(name) {
+function searchValue(name) {
   const input = $(name + '-search')
   return input ? input.value.trim().toLowerCase() : ''
 }
@@ -649,9 +649,9 @@ export function armConfirm(button, { labelKey, confirmKey, ms = 3000 } = {}) {
   return reset
 }
 
-export let mountedActionMenu = null
+let mountedActionMenu = null
 
-export let mountedActionMenuToggle = null
+let mountedActionMenuToggle = null
 
 export function actionMenu(items) {
   const wrap = el('div', 'action-menu-wrap')
@@ -674,7 +674,7 @@ export function actionMenu(items) {
   return wrap
 }
 
-export function openActionMenu(toggle, items) {
+function openActionMenu(toggle, items) {
   closeActionMenu(false)
   const visible = (items || []).filter(Boolean)
   if (!visible.length) return
@@ -734,7 +734,7 @@ export function openActionMenu(toggle, items) {
   window.addEventListener('scroll', onActionMenuClose, true)
 }
 
-export function closeActionMenu(refocus) {
+function closeActionMenu(refocus) {
   if (!mountedActionMenu) return
   const menu = mountedActionMenu
   const toggle = mountedActionMenuToggle
@@ -749,14 +749,14 @@ export function closeActionMenu(refocus) {
   if (refocus && toggle) toggle.focus()
 }
 
-export function onActionMenuOutside(event) {
+function onActionMenuOutside(event) {
   if (!mountedActionMenu) return
   if (mountedActionMenu.contains(event.target)) return
   if (mountedActionMenuToggle && mountedActionMenuToggle.contains(event.target)) return
   closeActionMenu(false)
 }
 
-export function onActionMenuKey(event) {
+function onActionMenuKey(event) {
   if (!mountedActionMenu) return
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -780,11 +780,11 @@ export function onActionMenuKey(event) {
   buttons[next].focus()
 }
 
-export function onActionMenuClose() {
+function onActionMenuClose() {
   closeActionMenu(false)
 }
 
-export function positionActionMenu(menu, toggle) {
+function positionActionMenu(menu, toggle) {
   const rect = toggle.getBoundingClientRect()
   const bounds = menu.getBoundingClientRect()
   const gap = 4
@@ -820,7 +820,7 @@ export function showNotice(section, key, isError, vars) {
   showNoticeMessage(section, t(key, vars), isError)
 }
 
-export function showNoticeMessage(section, message, isError) {
+function showNoticeMessage(section, message, isError) {
   let node = $('notice-' + section)
   if (!node) {
     node = el('p', 'notice-line mono')

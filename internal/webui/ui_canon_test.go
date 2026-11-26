@@ -126,3 +126,21 @@ func TestEveryMessageExistsInBothLanguages(t *testing.T) {
 		}
 	}
 }
+
+// The action menu and drawer internals stay private to ui.js: a tab that
+// reaches into them would bypass the canon.
+func TestUIOffersOnlyTheCanonSurface(t *testing.T) {
+	source := readAsset(t, "web/js/ui.js")
+	for _, name := range []string{
+		"drawerReturnFocus", "drawerOnClose", "noticeTimers", "searchValue",
+		"mountedActionMenu", "mountedActionMenuToggle", "openActionMenu",
+		"closeActionMenu", "onActionMenuOutside", "onActionMenuKey",
+		"onActionMenuClose", "positionActionMenu", "showNoticeMessage",
+	} {
+		if strings.Contains(source, "export let "+name) ||
+			strings.Contains(source, "export function "+name) ||
+			strings.Contains(source, "export const "+name) {
+			t.Errorf("ui.js exports %s, keep it private", name)
+		}
+	}
+}
