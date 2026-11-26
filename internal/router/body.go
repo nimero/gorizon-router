@@ -62,24 +62,24 @@ func readBody(r *http.Request, limiter *bodyLimiter) (io.ReadSeeker, requestShap
 
 func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error) {
 	var buf bytes.Buffer
-	var acquired int64
+	held := 0
 	release := func() {
-		if acquired > 0 {
-			limiter.release(acquired)
-			acquired = 0
+		if held > 0 {
+			limiter.release(held)
+			held = 0
 		}
 	}
 	if r.ContentLength > maxJSONBody {
 		return nil, func() {}, errors.New("request body too large")
 	}
-	if r.ContentLength > 0 {
-		if !limiter.acquire(r.Context(), r.ContentLength) {
+	if need := limiter.slotCount(r.ContentLength); need > 0 {
+		if !limiter.acquire(r.Context(), need) {
 			if r.Context().Err() != nil {
 				return nil, func() {}, r.Context().Err()
 			}
 			return nil, func() {}, errServerBusy
 		}
-		acquired = r.ContentLength
+		held = need
 	}
 	reader := io.LimitReader(r.Body, maxJSONBody+1)
 	chunk := make([]byte, 32<<10)
@@ -88,16 +88,15 @@ func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error)
 		n, err := reader.Read(chunk)
 		if n > 0 {
 			read += int64(n)
-			if limiter != nil && read > acquired {
-				delta := read - acquired
-				if acquired+delta > limiter.budget() || !limiter.acquire(r.Context(), delta) {
+			if need := limiter.slotCount(read); need > held {
+				if !limiter.acquire(r.Context(), need-held) {
 					release()
 					if r.Context().Err() != nil {
 						return nil, func() {}, r.Context().Err()
 					}
 					return nil, func() {}, errServerBusy
 				}
-				acquired += delta
+				held = need
 			}
 			buf.Write(chunk[:n])
 		}

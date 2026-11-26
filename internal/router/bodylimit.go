@@ -24,54 +24,51 @@ func newBodyLimiter(limit int64) *bodyLimiter {
 	return &bodyLimiter{slots: make(chan struct{}, count)}
 }
 
-// acquire books every slot in one non-blocking pass. A partial acquisition is
-// rolled back immediately, so concurrent requests cannot hold slots while
-// waiting for the rest of the budget.
-func (l *bodyLimiter) acquire(ctx context.Context, n int64) bool {
+// slotCount rounds a byte total up to whole slots. A body without
+// Content-Length grows one read at a time, so each read books the difference
+// between the rounded totals instead of a fresh slot.
+func (l *bodyLimiter) slotCount(n int64) int {
 	if l == nil || n <= 0 {
+		return 0
+	}
+	return int((n + bodySlotBytes - 1) / bodySlotBytes)
+}
+
+// acquire books every requested slot in one non-blocking pass. A partial
+// acquisition is rolled back immediately, so concurrent requests cannot hold
+// slots while waiting for the rest of the budget.
+func (l *bodyLimiter) acquire(ctx context.Context, slots int) bool {
+	if l == nil || slots <= 0 {
 		return true
 	}
-	need := int((n + bodySlotBytes - 1) / bodySlotBytes)
-	if need > cap(l.slots) {
+	if slots > cap(l.slots) {
 		return false
 	}
-	for i := 0; i < need; i++ {
+	for i := 0; i < slots; i++ {
 		select {
 		case l.slots <- struct{}{}:
 		case <-ctx.Done():
-			l.releaseSlots(i)
+			l.release(i)
 			return false
 		default:
-			l.releaseSlots(i)
+			l.release(i)
 			return false
 		}
 	}
 	return true
 }
 
-func (l *bodyLimiter) releaseSlots(count int) {
-	for ; count > 0; count-- {
-		<-l.slots
-	}
-}
-
-func (l *bodyLimiter) release(n int64) {
-	if l == nil || n <= 0 {
+// release returns exactly the slots a caller booked. Callers that only know
+// their byte total must round it the same way acquire did.
+func (l *bodyLimiter) release(slots int) {
+	if l == nil || slots <= 0 {
 		return
 	}
-	need := int((n + bodySlotBytes - 1) / bodySlotBytes)
-	for i := 0; i < need; i++ {
+	for ; slots > 0; slots-- {
 		select {
 		case <-l.slots:
 		default:
 			return
 		}
 	}
-}
-
-func (l *bodyLimiter) budget() int64 {
-	if l == nil {
-		return 0
-	}
-	return int64(cap(l.slots)) * bodySlotBytes
 }

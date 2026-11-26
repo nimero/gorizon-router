@@ -10,15 +10,15 @@ import (
 
 func TestBodyLimiterFailsFastWhenTheBudgetIsTaken(t *testing.T) {
 	limiter := newBodyLimiter(2 * bodySlotBytes)
-	if !limiter.acquire(context.Background(), 2*bodySlotBytes) {
+	if !limiter.acquire(context.Background(), 2) {
 		t.Fatal("could not reserve an empty budget")
 	}
-	defer limiter.release(2 * bodySlotBytes)
+	defer limiter.release(2)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	started := time.Now()
-	if limiter.acquire(ctx, bodySlotBytes) {
+	if limiter.acquire(ctx, 1) {
 		t.Fatal("acquired slots from a full budget")
 	}
 	if elapsed := time.Since(started); elapsed > 250*time.Millisecond {
@@ -28,16 +28,35 @@ func TestBodyLimiterFailsFastWhenTheBudgetIsTaken(t *testing.T) {
 
 func TestBodyLimiterRollsBackAPartialAcquisition(t *testing.T) {
 	limiter := newBodyLimiter(3 * bodySlotBytes)
-	if !limiter.acquire(context.Background(), 2*bodySlotBytes) {
+	if !limiter.acquire(context.Background(), 2) {
 		t.Fatal("could not reserve two slots")
 	}
-	defer limiter.release(2 * bodySlotBytes)
+	defer limiter.release(2)
 
-	if limiter.acquire(context.Background(), 2*bodySlotBytes) {
+	if limiter.acquire(context.Background(), 2) {
 		t.Fatal("acquired two slots when only one was free")
 	}
 	if got := len(limiter.slots); got != 2 {
 		t.Fatalf("slots held = %d, want the partial acquisition rolled back to 2", got)
+	}
+}
+
+func TestSlotCountRoundsUpToWholeSlots(t *testing.T) {
+	limiter := newBodyLimiter(4 * bodySlotBytes)
+	for _, c := range []struct {
+		bytes int64
+		want  int
+	}{
+		{0, 0},
+		{-1, 0},
+		{1, 1},
+		{bodySlotBytes, 1},
+		{bodySlotBytes + 1, 2},
+		{3 * bodySlotBytes, 3},
+	} {
+		if got := limiter.slotCount(c.bytes); got != c.want {
+			t.Errorf("slotCount(%d) = %d, want %d", c.bytes, got, c.want)
+		}
 	}
 }
 
