@@ -36,6 +36,7 @@ export function addRow(entry) {
   let dropped = null
   if (liveEvents.length > 200) dropped = liveEvents.pop()
   syncLiveClientOptions(entry)
+  announceLiveChange()
   if (livePaused) return
 
   const rows = $('rows')
@@ -79,10 +80,15 @@ export async function seedLiveRows() {
       return bt - at || (b.ID || 0) - (a.ID || 0)
     })
     if (liveEvents.length > 200) liveEvents.length = 200
+    announceLiveChange()
     rerenderLiveRows()
   } finally {
     liveSeeding = false
   }
+}
+
+function announceLiveChange() {
+  window.dispatchEvent(new CustomEvent('gorizon:live-changed'))
 }
 
 export function syncLiveClientOptions(entry) {
@@ -120,8 +126,8 @@ export function liveMatch(entry, filter) {
 // The live table says which emptiness it is: a filter that hides every row is
 // not the same as a router that has not served a request yet.
 function syncLiveEmpty() {
-  const rows = rows
-  const empty = empty
+  const rows = $('rows')
+  const empty = $('empty')
   const filter = liveFilters()
   const active = Object.values(filter).some((value) => value !== '' && value !== false)
   empty.textContent = active ? t('common.noMatches') : t('logs.liveEmpty')

@@ -57,16 +57,19 @@ func TestAdminUIIsServedFromTheBinary(t *testing.T) {
 	}
 	for _, label := range []string{
 		"01. OVERVIEW &amp; QUOTAS",
-		"02. LIVE LOGS &amp; HISTORY",
-		"03. PROVIDERS &amp; KEYS",
-		"04. SMART COMBOS",
-		"05. CLIENT KEYS",
-		"06. PROXY POOLS",
+		"02. PROVIDERS &amp; KEYS",
+		"03. SMART COMBOS",
+		"04. CLIENT KEYS",
+		"05. PROXY POOLS",
+		"06. LOGS &amp; HISTORY",
 		"07. SETTINGS",
 	} {
 		if !strings.Contains(page, label) {
 			t.Errorf("index missing nav item %q", label)
 		}
+	}
+	if strings.Index(page, "02. PROVIDERS") > strings.Index(page, "06. LOGS") {
+		t.Error("logs come before providers in the menu")
 	}
 	if strings.Contains(page, "\u2014") {
 		t.Errorf("index contains an em dash, which the design rules forbid")

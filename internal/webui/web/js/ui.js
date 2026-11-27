@@ -26,14 +26,17 @@ export function setSectionState(name, state) {
   if (panel) panel.hidden = state !== 'ready'
 }
 
-export async function loadSection(name, path, render, match) {
+// loadSection fetches a list and renders it through the section's state
+// machine. shape regroups the rows first when one card covers several of them.
+export async function loadSection(name, path, render, match, shape) {
   setSectionState(name, 'loading')
   const result = await api(path)
   if (!result.ok) {
     if (!result.unauthorized) setSectionState(name, 'error')
     return
   }
-  sectionData[name] = result.data.data || []
+  const rows = result.data.data || []
+  sectionData[name] = shape ? shape(rows) : rows
   sectionRenderers[name] = render
   sectionMatchers[name] = match
   renderStoredSection(name)

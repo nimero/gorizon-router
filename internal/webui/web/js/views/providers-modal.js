@@ -84,6 +84,9 @@ export function openModelDrawer(provider, model) {
     const order = makeInput('text', (route.Order || []).join(', '))
     const ignore = makeInput('text', (route.Ignore || []).join(', '))
     const quant = makeInput('text', (route.Quantizations || []).join(', '))
+    order.placeholder = 'deepinfra, together'
+    ignore.placeholder = 'azure'
+    quant.placeholder = 'fp8, bf16'
     const fallbacks = makeSelect([
       { value: '', label: t('providers.upstreamDefault') },
       { value: 'true', label: t('providers.upstreamYes') },
@@ -104,7 +107,6 @@ export function openModelDrawer(provider, model) {
       formField(t('providers.modelInput'), inputPrice),
       formField(t('providers.modelOutput'), outputPrice),
       formField(t('providers.modelCurrency'), currency),
-      el('p', 'note', t('providers.modelCurrencyHint')),
       formField(t('providers.modelContext'), context),
       enabled,
       el('h3', 'form-section-title', t('providers.upstreamTitle')),
@@ -115,7 +117,6 @@ export function openModelDrawer(provider, model) {
       formField(t('providers.upstreamSort'), sort),
       formField(t('providers.upstreamExtraBody'), extraBody, true),
       formField(t('providers.upstreamExtraHeaders'), extraHeaders, true),
-      el('p', 'note', t('providers.upstreamHint')),
     )
     body.append(form)
     body.append(actions)
@@ -291,7 +292,6 @@ export function openProviderDrawer(provider) {
       formField(t('providers.type'), type),
       formField(t('providers.baseUrl'), base, true),
       formField(t('providers.priceCurrency'), priceCurrency),
-      el('p', 'note', t('providers.priceCurrencyHint')),
       formField(t('providers.authScheme'), auth),
       formField(t('providers.apiProtocol'), protocol),
       formField(t('providers.compatPreset'), compatPreset),
@@ -309,7 +309,6 @@ export function openProviderDrawer(provider) {
       supportsResponses,
     )
     body.append(form)
-    body.append(el('p', 'note', t('providers.compatHint')))
 
     let keys = null
     if (!editing) {
@@ -329,7 +328,6 @@ export function openProviderDrawer(provider) {
         }))
       }
       body.append(el('h2', 'note', t('providers.presets')), presets)
-      body.append(el('p', 'note', t('providers.presetHint')))
       keys = el('textarea')
       keys.id = 'provider-keys-input'
       keys.value = ''

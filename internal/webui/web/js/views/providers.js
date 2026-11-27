@@ -247,7 +247,7 @@ export function openProviderKeyDrawer(provider, key) {
       formField(t('providers.keySticky'), sticky),
       formField(t('quotas.requests'), requests),
       formField(t('quotas.tokens'), tokens),
-      formField(t('providers.keyQuotaWindow'), hours, { hint: t('providers.keyQuotaHint') }),
+      formField(t('providers.keyQuotaWindow'), hours),
     )
     body.append(form, actions)
     name.focus()

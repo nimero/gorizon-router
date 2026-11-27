@@ -1,66 +1,76 @@
 import { t } from '../i18n.js'
-import { el, formatNumber, formatDateTime, remaining } from '../utils.js'
-import { loadSection, keyStatus, usageBar, formatMoney, formatPercent, joinParts } from '../ui.js'
+import { $, el, cell, badge, formatClock, formatDateTime, formatNumber, remaining, latencySummary, cost } from '../utils.js'
+import { loadSection, keyStatus, usageBar, formatMoney, formatPercent, statusCodeBadge, cellNode } from '../ui.js'
+import { liveEvents } from './logs.js'
 
-export const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderQuota)
+const LIVE_ROWS = 40
 
-export function renderQuota(quota) {
+export const loadQuotas = () => loadSection('quotas', '/admin/quotas', renderProviderQuotas, undefined, groupByProvider)
+
+function groupByProvider(rows) {
+  const providers = new Map()
+  for (const row of rows) {
+    const id = row.provider_id || row.provider_name
+    if (!providers.has(id)) {
+      providers.set(id, { name: row.provider_name, type: row.provider_type, keys: [] })
+    }
+    providers.get(id).keys.push(row)
+  }
+  return [...providers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+}
+
+function renderProviderQuotas(provider) {
   const card = el('article', 'panel quota-card')
   const head = el('header', 'panel-head')
-  const titleBlock = el('div')
-  const title = el('h2', 'provider-name')
-  title.append(el('span', '', quota.key_name), keyStatus(quota.key_status))
-  const meta = quota.provider_type && quota.provider_type !== quota.provider_name
-    ? joinParts([quota.provider_name, quota.provider_type], ' / ')
-    : quota.provider_name
-  titleBlock.append(title, el('p', 'note mono', meta))
-
-  head.append(titleBlock)
+  const title = el('h3', 'provider-name', provider.name)
+  const meta = provider.type && provider.type !== provider.name ? provider.type : ''
+  if (meta) title.append(el('span', 'note mono', meta))
+  head.append(title, el('span', 'note mono', t('quotas.keyCount', { value: provider.keys.length })))
   card.append(head)
+  const list = el('ul', 'quota-keys')
+  for (const key of provider.keys) list.append(renderKeyQuota(key))
+  card.append(list)
+  return card
+}
 
-  const body = el('div', 'quota-body')
-  if (quota.rule_requests || quota.rule_tokens) {
-    if (quota.rule_requests) body.append(quotaRow('quotas.requests', quota.requests_in_window, quota.rule_requests))
-    if (quota.rule_tokens) body.append(quotaRow('quotas.tokens', quota.tokens_in_window, quota.rule_tokens))
-    body.append(el('p', 'note mono', quota.window_resets_at
-      ? t('quotas.windowResets', { value: remaining(quota.window_resets_at) })
-      : t('quotas.windowEmpty')))
-  } else {
-    body.append(el('p', 'quota-line mono', t('quotas.noRule')))
+function renderKeyQuota(quota) {
+  const item = el('li', 'quota-key')
+  const head = el('div', 'quota-key-head')
+  head.append(el('span', 'quota-key-name mono', quota.key_name), keyStatus(quota.key_status))
+  item.append(head)
+
+  if (quota.rule_requests) item.append(quotaRow('quotas.requests', quota.requests_in_window, quota.rule_requests))
+  if (quota.rule_tokens) item.append(quotaRow('quotas.tokens', quota.tokens_in_window, quota.rule_tokens))
+
+  const facts = []
+  if ((quota.rule_requests || quota.rule_tokens) && quota.window_resets_at) {
+    facts.push(t('quotas.windowResets', { value: remaining(quota.window_resets_at) }))
   }
-
-  const upstream = el('div', 'quota-upstream mono')
   if (quota.balance !== null && quota.balance !== undefined) {
-    upstream.append(el('span', '', t('quotas.balance', {
-      value: formatMoney(quota.balance),
-      currency: quota.currency || '',
-    })))
-    if (quota.balance_base !== null && quota.balance_base !== undefined) {
-      upstream.append(el('span', 'note', t('quotas.balanceBase', {
-        value: formatMoney(quota.balance_base),
-        currency: quota.base_currency || '',
-      })))
+    let balance = t('quotas.balance', { value: formatMoney(quota.balance), currency: quota.currency || '' })
+    if (quota.balance_base !== null && quota.balance_base !== undefined && quota.base_currency !== quota.currency) {
+      balance += ' ' + t('quotas.balanceBase', { value: formatMoney(quota.balance_base), currency: quota.base_currency || '' })
     }
+    facts.push(balance)
   }
   if (quota.remaining_requests !== null && quota.remaining_requests !== undefined) {
-    upstream.append(el('span', '', quota.limit_requests
+    facts.push(quota.limit_requests
       ? t('quotas.requestsLeftLimit', { value: formatNumber(quota.remaining_requests), limit: formatNumber(quota.limit_requests) })
-      : t('quotas.requestsLeft', { value: formatNumber(quota.remaining_requests) })))
+      : t('quotas.requestsLeft', { value: formatNumber(quota.remaining_requests) }))
   }
   if (quota.remaining_tokens !== null && quota.remaining_tokens !== undefined) {
-    upstream.append(el('span', '', quota.limit_tokens
+    facts.push(quota.limit_tokens
       ? t('quotas.tokensLeftLimit', { value: formatNumber(quota.remaining_tokens), limit: formatNumber(quota.limit_tokens) })
-      : t('quotas.tokensLeft', { value: formatNumber(quota.remaining_tokens) })))
+      : t('quotas.tokensLeft', { value: formatNumber(quota.remaining_tokens) }))
   }
-  if (quota.resets_at) upstream.append(el('span', '', t('quotas.upstreamReset', { value: remaining(quota.resets_at) })))
-  if (!upstream.children.length) {
-    upstream.append(el('span', 'note', t('quotas.noUpstream')))
-  } else if (quota.observed_at) {
-    upstream.append(el('span', 'note', t('quotas.observed', { value: formatDateTime(quota.observed_at) })))
+  if (quota.resets_at) facts.push(t('quotas.upstreamReset', { value: remaining(quota.resets_at) }))
+  if (facts.length) {
+    const line = el('div', 'quota-facts mono')
+    for (const fact of facts) line.append(el('span', '', fact))
+    if (quota.observed_at) line.title = t('quotas.observed', { value: formatDateTime(quota.observed_at) })
+    item.append(line)
   }
-  body.append(upstream)
-  card.append(body)
-  return card
+  return item
 }
 
 export function quotaRow(labelKey, used, limit) {
@@ -75,3 +85,39 @@ export function quotaRow(labelKey, used, limit) {
   box.append(head, bar)
   return box
 }
+
+export function renderOverviewLive() {
+  const rows = $('overview-live-rows')
+  if (!rows) return
+  rows.textContent = ''
+  for (const entry of liveEvents.slice(0, LIVE_ROWS)) rows.append(liveRow(entry))
+  $('overview-live-empty').hidden = rows.children.length > 0
+}
+
+function liveRow(entry) {
+  const row = document.createElement('tr')
+  row.title = entry.ErrorMessage || (entry.CreatedAt ? formatDateTime(entry.CreatedAt) : '')
+  const status = cellNode(statusCodeBadge(entry.StatusCode))
+  if (entry.CacheHit) status.append(' ', badge(t('logs.cacheHit'), 'cache'))
+  row.append(
+    cell(formatClock(entry.CreatedAt)),
+    cell(entry.ModelRequested || '-'),
+    cell(entry.ProviderName || entry.ProviderKeyName || '-'),
+    cell(latencySummary(entry), 'num'),
+    cell(cost(entry), entry.CacheHit ? 'num status-ok' : 'num'),
+    status,
+  )
+  return row
+}
+
+export function showOverviewPane(pane) {
+  const live = pane !== 'quotas'
+  $('overview-live').dataset.paneHidden = String(!live)
+  $('overview-quotas').dataset.paneHidden = String(live)
+  for (const [id, active] of [['overview-show-live', live], ['overview-show-quotas', !live]]) {
+    $(id).classList.toggle('active', active)
+    $(id).setAttribute('aria-pressed', String(active))
+  }
+}
+
+window.addEventListener('gorizon:live-changed', renderOverviewLive)

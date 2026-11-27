@@ -86,9 +86,6 @@ export function renderCombo(combo) {
       el('span', 'note mono', t('combos.weight', { value: target.Weight })),
     )
     pipeline.append(step)
-    if (combo.Strategy === 'fallback' && index < targets.length - 1) {
-      pipeline.append(el('li', 'pipeline-cond mono', t('combos.nextOn')))
-    }
   })
   card.append(pipeline)
   return card
@@ -235,9 +232,6 @@ export function openComboDrawer(combo) {
         ])
         actions.classList.add('step-actions')
         stepBody.append(row, actions)
-        if (strategy.value === 'fallback' && index < steps.length - 1) {
-          stepBody.append(el('p', 'note', t('combos.condition') + ': ' + t('combos.nextOn')))
-        }
         wrapper.append(indexNode, stepBody)
         stepsBox.append(wrapper)
       })

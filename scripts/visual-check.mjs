@@ -890,11 +890,8 @@ async function main() {
       return input ? input.value : ''
     })()`)
     check('proxy pool health URL defaults to gstatic 204', defaultHealth === 'https://www.gstatic.com/generate_204', defaultHealth)
-    const healthHint = await evaluate(cdp, `(() => {
-      const notes = [...document.querySelectorAll('#drawer-body .note')]
-      return notes.some((note) => note.textContent.includes('gstatic.com/generate_204'))
-    })()`)
-    check('proxy health hint names the default probe', healthHint)
+    const poolNotes = await evaluate(cdp, `document.querySelectorAll('#drawer-body p.note').length`)
+    check('proxy pool drawer carries no explanatory notes', poolNotes === 0, `notes=${poolNotes}`)
     await evaluate(cdp, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`)
     await sleep(120)
     await waitFor(cdp, `document.getElementById('drawer').hidden`, 'proxy pool drawer closed')

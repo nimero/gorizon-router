@@ -52,12 +52,12 @@
 
     <div class="shell">
       <nav class="sidebar mono" aria-label="Sections" data-i18n-aria-label="nav.ariaLabel">
-        <button class="nav active" data-section="overview" type="button" data-i18n="nav.overview">01. OVERVIEW &amp; QUOTAS</button>
-        <button class="nav" data-section="logs" type="button" data-i18n="nav.logs">02. LIVE LOGS &amp; HISTORY</button>
-        <button class="nav" data-section="providers" type="button" data-i18n="nav.providers">03. PROVIDERS &amp; KEYS</button>
-        <button class="nav" data-section="combos" type="button" data-i18n="nav.combos">04. SMART COMBOS</button>
-        <button class="nav" data-section="client-keys" type="button" data-i18n="nav.clientKeys">05. CLIENT KEYS</button>
-        <button class="nav" data-section="proxies" type="button" data-i18n="nav.proxies">06. PROXY POOLS</button>
+        <button class="nav active" data-section="overview" type="button" aria-current="page" data-i18n="nav.overview">01. OVERVIEW &amp; QUOTAS</button>
+        <button class="nav" data-section="providers" type="button" data-i18n="nav.providers">02. PROVIDERS &amp; KEYS</button>
+        <button class="nav" data-section="combos" type="button" data-i18n="nav.combos">03. SMART COMBOS</button>
+        <button class="nav" data-section="client-keys" type="button" data-i18n="nav.clientKeys">04. CLIENT KEYS</button>
+        <button class="nav" data-section="proxies" type="button" data-i18n="nav.proxies">05. PROXY POOLS</button>
+        <button class="nav" data-section="logs" type="button" data-i18n="nav.logs">06. LOGS &amp; HISTORY</button>
         <button class="nav" data-section="settings" type="button" data-i18n="nav.settings">07. SETTINGS</button>
       </nav>
 
@@ -65,15 +65,41 @@
         <section id="overview" class="section">
           <h1 data-i18n="overview.title">OVERVIEW &amp; QUOTAS</h1>
           <p id="overview-status" class="status-line mono">-</p>
-          <div class="section-head">
-            <h2 data-i18n="overview.quotasTitle">PROVIDER QUOTAS</h2>
-            <button id="quotas-refresh" class="btn" type="button" data-i18n="common.refresh">REFRESH</button>
-          </div>
-          <p id="quotas-loading" class="empty" data-i18n="overview.quotasLoading" hidden>Loading quotas...</p>
-          <p id="quotas-error" class="empty error-state" data-i18n="overview.quotasError" hidden>Could not load quotas. Try again.</p>
-          <p id="quotas-empty" class="empty" data-i18n="overview.quotasEmpty" hidden>No quota data. Add a provider key.</p>
-          <div id="quotas-list" class="quota-grid" hidden></div>
           <p id="overview-error" class="empty error-state" data-i18n="overview.telemetryError" hidden>Telemetry unavailable. Retrying every 5 seconds.</p>
+          <div class="tabs overview-switch" role="group" aria-label="Overview panes" data-i18n-aria-label="overview.panes">
+            <button id="overview-show-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="overview.liveTitle">LIVE REQUESTS</button>
+            <button id="overview-show-quotas" class="btn tab" type="button" aria-pressed="false" data-i18n="overview.quotasTitle">PROVIDER QUOTAS</button>
+          </div>
+          <div class="overview-grid">
+            <section id="overview-live" class="overview-pane" aria-labelledby="overview-live-title">
+              <div class="pane-head">
+                <h2 id="overview-live-title" data-i18n="overview.liveTitle">LIVE REQUESTS</h2>
+                <button id="overview-open-logs" class="btn" type="button" data-i18n="overview.openLogs">ALL LOGS</button>
+              </div>
+              <div class="table-wrap">
+                <table class="grid mono compact">
+                  <thead>
+                    <tr>
+                      <th data-i18n="logs.time">TIME</th><th data-i18n="logs.model">MODEL</th><th data-i18n="logs.provider">PROVIDER</th>
+                      <th class="num" data-i18n="logs.ttftTotal">TTFT / TOTAL</th><th class="num" data-i18n="logs.cost">COST</th><th data-i18n="logs.status">STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overview-live-rows"></tbody>
+                </table>
+              </div>
+              <p id="overview-live-empty" class="empty" data-i18n="logs.liveEmpty">No requests yet. Send a request through the router to see it here.</p>
+            </section>
+            <section id="overview-quotas" class="overview-pane" aria-labelledby="overview-quotas-title" data-pane-hidden="true">
+              <div class="pane-head">
+                <h2 id="overview-quotas-title" data-i18n="overview.quotasTitle">PROVIDER QUOTAS</h2>
+                <button id="quotas-refresh" class="btn" type="button" data-i18n="common.refresh">REFRESH</button>
+              </div>
+              <p id="quotas-loading" class="empty" data-i18n="overview.quotasLoading" hidden>Loading quotas...</p>
+              <p id="quotas-error" class="empty error-state" data-i18n="overview.quotasError" hidden>Could not load quotas. Try again.</p>
+              <p id="quotas-empty" class="empty" data-i18n="overview.quotasEmpty" hidden>No quota data. Add a provider key.</p>
+              <div id="quotas-list" class="stack" hidden></div>
+            </section>
+          </div>
         </section>
 
         <section id="logs" class="section" hidden>
@@ -241,9 +267,7 @@
           </div>
           <div class="panel language-panel">
             <div class="panel-head">
-              <div>
-                <h2 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h2>
-              </div>
+              <h2 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h2>
               <div class="chips">
                 <button class="btn lang" data-lang="en" type="button" aria-pressed="false">ENGLISH</button>
                 <button class="btn lang" data-lang="ru" type="button" aria-pressed="false">РУССКИЙ</button>
@@ -253,10 +277,7 @@
           </div>
           <div class="panel language-panel">
             <div class="panel-head">
-              <div>
-                <h2 data-i18n="settings.currencyTitle">CURRENCY</h2>
-                <p class="note" data-i18n="settings.currencyHint">Base currency for billing. Rates are base units per one unit of the listed currency.</p>
-              </div>
+              <h2 data-i18n="settings.currencyTitle">CURRENCY</h2>
               <div class="chips">
                 <button id="currency-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
               </div>
@@ -281,10 +302,7 @@
           </div>
           <div class="panel rate-source-panel">
             <div class="panel-head">
-              <div>
-                <h2 data-i18n="settings.rateSourceTitle">RATE SOURCE</h2>
-                <p class="note" data-i18n="settings.rateSourceHint">JSON or XML source for the daily rate sync.</p>
-              </div>
+              <h2 data-i18n="settings.rateSourceTitle">RATE SOURCE</h2>
               <div class="chips">
                 <button id="currency-sync-save" class="btn" type="button" data-i18n="common.save">SAVE</button>
                 <button id="currency-sync-now" class="btn accent" type="button" data-i18n="settings.syncNow">SYNC NOW</button>

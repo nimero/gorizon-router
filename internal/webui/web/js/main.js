@@ -4,7 +4,7 @@ import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
 import { requestCloseDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
-import { loadQuotas } from './views/overview.js'
+import { loadQuotas, renderOverviewLive, showOverviewPane } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
 import { loadCompatPresets } from './views/providers-shared.js'
@@ -103,6 +103,7 @@ export function rerenderCurrentSection() {
   if (currentSection === 'overview') {
     refreshStatus()
     loadQuotas()
+    renderOverviewLive()
     return
   }
   if (currentSection === 'logs') {
@@ -155,7 +156,7 @@ export function showApp() {
   if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
   if (!liveSeedTimer) {
     liveSeedTimer = setInterval(() => {
-      if (currentSection === 'logs' && !$('live-view').hidden) seedLiveRows()
+      if (currentSection === 'overview' || (currentSection === 'logs' && !$('live-view').hidden)) seedLiveRows()
     }, 5000)
   }
 }
@@ -271,6 +272,9 @@ export async function chooseLanguage(next) {
 $('tab-live').addEventListener('click', () => showLogsView('live'))
 $('tab-history').addEventListener('click', () => showLogsView('history'))
 $('quotas-refresh').addEventListener('click', loadQuotas)
+$('overview-show-live').addEventListener('click', () => showOverviewPane('live'))
+$('overview-show-quotas').addEventListener('click', () => showOverviewPane('quotas'))
+$('overview-open-logs').addEventListener('click', () => document.querySelector('.nav[data-section="logs"]').click())
 $('currency-save').addEventListener('click', saveCurrency)
 $('currency-sync-save').addEventListener('click', saveCurrencySource)
 $('currency-sync-now').addEventListener('click', syncCurrencyNow)
@@ -426,13 +430,18 @@ export const loaders = {
 document.querySelectorAll('.nav[data-section]').forEach((button) => {
   button.addEventListener('click', () => {
     currentSection = button.dataset.section
-    document.querySelectorAll('.nav[data-section]').forEach((other) => other.classList.toggle('active', other === button))
+    document.querySelectorAll('.nav[data-section]').forEach((other) => {
+      other.classList.toggle('active', other === button)
+      if (other === button) other.setAttribute('aria-current', 'page')
+      else other.removeAttribute('aria-current')
+    })
     document.querySelectorAll('.section').forEach((section) => {
       section.hidden = section.id !== button.dataset.section
     })
     if (button.dataset.section === 'overview') {
       refreshStatus()
       loadQuotas()
+      renderOverviewLive()
     }
     if (button.dataset.section === 'logs' && !$('history-view').hidden) loadHistory()
     if (button.dataset.section === 'settings') {

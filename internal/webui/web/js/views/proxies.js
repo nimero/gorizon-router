@@ -247,6 +247,7 @@ export function openProxyPoolDrawer(pool) {
       { value: 'sticky', label: t('proxies.strategy.sticky') },
     ], pool ? pool.Strategy : 'round_robin')
     const health = makeInput('url', pool ? pool.HealthCheckURL : defaultHealthCheckURL)
+    health.placeholder = 'TCP'
     const interval = makeInput('number', pool ? pool.CheckIntervalSec : '60')
     interval.min = '1'
     const importArea = el('textarea')
@@ -259,8 +260,6 @@ export function openProxyPoolDrawer(pool) {
       formField(t('proxies.import'), importArea, { wide: true }),
     )
     body.append(form)
-    body.append(el('p', 'note', t('proxies.healthHint')))
-    body.append(el('p', 'note', t('proxies.importHint')))
     body.append(actions)
 
     save.addEventListener('click', async () => {
