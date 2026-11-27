@@ -2,6 +2,7 @@ package router_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -120,5 +121,21 @@ func TestCurrencyStatusIsStaleWhenASourceNeverSynced(t *testing.T) {
 	status, body = adminJSONRequest(t, srv.URL, http.MethodGet, "/admin/status", ``, cookie)
 	if status != http.StatusOK || !strings.Contains(body, `"currency_stale":false`) {
 		t.Fatalf("status = %d %s, want currency_stale false without a source", status, body)
+	}
+}
+
+// The operator presses the button once and has to learn why it failed, not read
+// a generic line.
+func TestCurrencySyncFailureCarriesTheReason(t *testing.T) {
+	srv, cookie := newCurrencyAdminFixture(t, &fakeCurrencySync{
+		configured: true,
+		err:        errors.New("currency: www.cbr.ru returned 403 Forbidden"),
+	})
+	status, body := adminJSONRequest(t, srv.URL, http.MethodPost, "/admin/currency/sync", `{}`, cookie)
+	if status != http.StatusBadGateway {
+		t.Fatalf("sync = %d %s, want 502", status, body)
+	}
+	if !strings.Contains(body, "www.cbr.ru returned 403 Forbidden") {
+		t.Errorf("response = %s, want the endpoint reason", body)
 	}
 }

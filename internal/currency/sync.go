@@ -109,18 +109,76 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	return nil
 }
 
+const (
+	// syncUserAgent identifies the client. The CBR endpoint answers 403 to the
+	// default Go user agent, so a sync without a name never sees rates.
+	syncUserAgent = "gorizon-router (+https://github.com/nimero/gorizon-router)"
+	syncAccept    = "application/json, application/xml, text/xml, */*"
+	syncAttempts  = 3
+	syncBackoff   = 200 * time.Millisecond
+)
+
+// statusError is a non-200 answer from the sync endpoint.
+type statusError struct {
+	host   string
+	code   int
+	status string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("currency: %s returned %s", e.host, e.status)
+}
+
 func (s *Syncer) fetch(ctx context.Context, rawURL string) ([]byte, error) {
+	var lastErr error
+	delay := syncBackoff
+	for attempt := 1; attempt <= syncAttempts; attempt++ {
+		body, err := s.fetchOnce(ctx, rawURL)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+		if attempt == syncAttempts || !retryableSyncError(err) || ctx.Err() != nil {
+			break
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, fmt.Errorf("currency: sync interrupted: %w", ctx.Err())
+		case <-timer.C:
+		}
+		delay *= 2
+	}
+	return nil, lastErr
+}
+
+// retryableSyncError reports a failure worth one more attempt: a transport
+// error, a throttle or a server-side fault. A 4xx from a healthy endpoint is a
+// configuration problem and retrying it only wastes the operator's time.
+func retryableSyncError(err error) bool {
+	var statusErr *statusError
+	if errors.As(err, &statusErr) {
+		return statusErr.code == http.StatusTooManyRequests || statusErr.code >= http.StatusInternalServerError
+	}
+	return !errors.Is(err, ErrNotConfigured)
+}
+
+func (s *Syncer) fetchOnce(ctx context.Context, rawURL string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("currency: build sync request for %s: %w", hostOf(rawURL), withoutURL(err))
 	}
+	req.Header.Set("User-Agent", syncUserAgent)
+	req.Header.Set("Accept", syncAccept)
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("currency: sync request to %s: %w", req.URL.Host, withoutURL(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("currency: sync endpoint returned %s", resp.Status)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<10))
+		return nil, &statusError{host: req.URL.Host, code: resp.StatusCode, status: resp.Status}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {

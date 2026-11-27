@@ -125,3 +125,73 @@ func TestSyncErrorsKeepOnlyTheHost(t *testing.T) {
 		t.Errorf("error %q no longer names the endpoint host", err)
 	}
 }
+
+// The CBR endpoint answers 403 to the default Go user agent, so the sync must
+// introduce itself. A server that rejects anonymous clients proves it.
+func TestSyncIdentifiesItsUserAgent(t *testing.T) {
+	var seen string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.UserAgent()
+		if !strings.Contains(seen, "gorizon-router") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Write([]byte(`{"base":"USD","rates":{"EUR":1.1}}`))
+	}))
+	defer srv.Close()
+
+	syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), time.Hour, nil,
+		func(context.Context, *currency.Converter, time.Time) error { return nil })
+	if err := syncer.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce: %v (user agent %q)", err, seen)
+	}
+	if !strings.Contains(seen, "gorizon-router") {
+		t.Errorf("user agent = %q", seen)
+	}
+}
+
+// A server-side hiccup is worth another attempt: the operator should not have
+// to press the button twice.
+func TestSyncRetriesServerErrors(t *testing.T) {
+	var attempts atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Write([]byte(`{"base":"USD","rates":{"EUR":1.1}}`))
+	}))
+	defer srv.Close()
+
+	syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), time.Hour, nil,
+		func(context.Context, *currency.Converter, time.Time) error { return nil })
+	if err := syncer.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce: %v", err)
+	}
+	if got := attempts.Load(); got != 3 {
+		t.Errorf("attempts = %d, want 3", got)
+	}
+}
+
+// A 4xx answer is a configuration problem: retrying it only hides the reason.
+func TestSyncDoesNotRetryClientErrors(t *testing.T) {
+	var attempts atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+
+	syncer := currency.NewSyncer(srv.Client(), jsonSource(srv.URL), time.Hour, nil,
+		func(context.Context, *currency.Converter, time.Time) error { return nil })
+	err := syncer.SyncOnce(context.Background())
+	if err == nil {
+		t.Fatal("SyncOnce accepted a 403")
+	}
+	if got := attempts.Load(); got != 1 {
+		t.Errorf("attempts = %d, want a single try", got)
+	}
+	if !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("error %q should name the status and the host", err)
+	}
+}

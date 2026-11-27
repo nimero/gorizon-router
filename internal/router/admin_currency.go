@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"gorizon-router/internal/currency"
@@ -25,7 +26,7 @@ func (s *Server) handleAdminCurrencySync(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		slog.Warn("admin: currency sync failed", "error", err)
-		writeError(w, http.StatusBadGateway, "currency_sync_failed", "currency sync failed")
+		writeError(w, http.StatusBadGateway, "currency_sync_failed", "currency sync failed: "+syncDetailForClient(err))
 		return
 	}
 	syncedAt, _ := s.currencySyncTime(r)
@@ -53,4 +54,15 @@ func (s *Server) currencySyncTime(r *http.Request) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(seconds, 0).UTC(), true
+}
+
+// syncDetailForClient turns a sync error into one line the operator can act on.
+// Sync errors are built from the endpoint host and the status, never from the
+// full URL, so the detail cannot carry a credential from the query string.
+func syncDetailForClient(err error) string {
+	detail := strings.TrimSpace(strings.TrimPrefix(err.Error(), "currency: "))
+	if detail == "" {
+		return "unknown error"
+	}
+	return detail
 }
