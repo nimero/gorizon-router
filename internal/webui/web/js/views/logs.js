@@ -131,7 +131,9 @@ function syncLiveEmpty() {
   const filter = liveFilters()
   const active = Object.values(filter).some((value) => value !== '' && value !== false)
   empty.textContent = active ? t('common.noMatches') : t('logs.liveEmpty')
-  empty.hidden = rows.children.length > 0
+  const hasRows = rows.children.length > 0
+  empty.hidden = hasRows
+  $('live-table').hidden = !hasRows
 }
 
 export function rerenderLiveRows() {

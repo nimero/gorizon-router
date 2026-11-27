@@ -29,3 +29,7 @@ export function initialLanguage() {
 export function setLang(next) { lang = next }
 
 export function setAdminProviders(list) { adminProviders = list }
+
+export function clearSectionData() {
+  for (const name of Object.keys(sectionData)) delete sectionData[name]
+}

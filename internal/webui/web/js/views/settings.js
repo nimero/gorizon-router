@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { $, el, cell, badge, formatDateTime } from '../utils.js'
+import { $, el, cell, formatDateTime } from '../utils.js'
 import { api } from '../api.js'
 import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice, statusLine } from '../ui.js'
 
@@ -7,7 +7,16 @@ export function matchSettings(setting, term) {
   return String(setting.Key + ' ' + setting.Value).toLowerCase().includes(term)
 }
 
-export const loadSettings = () => loadSection('settings', '/admin/settings', renderSetting, matchSettings)
+// Keys with their own panel above, or that only the router itself writes,
+// stay out of the raw table so it lists what an operator can tune by hand.
+const panelKeys = new Set([
+  'admin_password_hash', 'admin_jwt_secret', 'admin_session_epoch', 'master_key_canary',
+  'ui_language', 'currency', 'currency_sync', 'currency_sync_at',
+])
+
+const editableSettings = (rows) => rows.filter((setting) => !panelKeys.has(setting.Key))
+
+export const loadSettings = () => loadSection('settings', '/admin/settings', renderSetting, matchSettings, editableSettings)
 
 export function renderSetting(setting) {
   const row = el('tr')
@@ -19,14 +28,6 @@ export function renderSetting(setting) {
 export function settingsActions(setting) {
   const td = el('td')
   const actions = el('div', 'actions-cell')
-  if (setting.Key === 'admin_password_hash' || setting.Key === 'admin_jwt_secret') {
-    td.append(badge(t('common.locked'), 'status-muted'))
-    return td
-  }
-  if (setting.Key === 'ui_language') {
-    td.append(el('span', 'note mono', '-'))
-    return td
-  }
   actions.append(actionMenu([
     { label: t('common.edit'), action: () => openSettingDrawer(setting) },
     {

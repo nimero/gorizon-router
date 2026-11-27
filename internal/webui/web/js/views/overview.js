@@ -91,7 +91,9 @@ export function renderOverviewLive() {
   if (!rows) return
   rows.textContent = ''
   for (const entry of liveEvents.slice(0, LIVE_ROWS)) rows.append(liveRow(entry))
-  $('overview-live-empty').hidden = rows.children.length > 0
+  const hasRows = rows.children.length > 0
+  $('overview-live-empty').hidden = hasRows
+  $('overview-live-table').hidden = !hasRows
 }
 
 function liveRow(entry) {

@@ -26,20 +26,56 @@ export function setSectionState(name, state) {
   if (panel) panel.hidden = state !== 'ready'
 }
 
-// loadSection fetches a list and renders it through the section's state
-// machine. shape regroups the rows first when one card covers several of them.
-export async function loadSection(name, path, render, match, shape) {
-  setSectionState(name, 'loading')
-  const result = await api(path)
-  if (!result.ok) {
-    if (!result.unauthorized) setSectionState(name, 'error')
+const sectionLoads = {}
+
+// refreshSection runs one load of a section at a time. A call that arrives
+// while a load is running queues a single extra pass, so a burst of actions
+// costs at most two fetches and the last change is still picked up. Only the
+// first load shows the loading state; later ones swap the rows in place.
+export function refreshSection(name, load) {
+  const slot = sectionLoads[name] || (sectionLoads[name] = { running: null, again: false })
+  if (slot.running) {
+    slot.again = true
+    return slot.running
+  }
+  if (sectionData[name] === undefined) setSectionState(name, 'loading')
+  slot.running = (async () => {
+    try {
+      do {
+        slot.again = false
+        await load()
+      } while (slot.again)
+    } finally {
+      slot.running = null
+    }
+  })()
+  return slot.running
+}
+
+export function showSectionLoadError(name) {
+  if (sectionData[name] === undefined) {
+    setSectionState(name, 'error')
     return
   }
-  const rows = result.data.data || []
-  sectionData[name] = shape ? shape(rows) : rows
-  sectionRenderers[name] = render
-  sectionMatchers[name] = match
-  renderStoredSection(name)
+  const error = $(name + '-error')
+  if (error) error.hidden = false
+}
+
+// loadSection fetches a list and renders it through the section's state
+// machine. shape regroups the rows first when one card covers several of them.
+export function loadSection(name, path, render, match, shape) {
+  return refreshSection(name, async () => {
+    const result = await api(path)
+    if (!result.ok) {
+      if (!result.unauthorized) showSectionLoadError(name)
+      return
+    }
+    const rows = result.data.data || []
+    sectionData[name] = shape ? shape(rows) : rows
+    sectionRenderers[name] = render
+    sectionMatchers[name] = match
+    renderStoredSection(name)
+  })
 }
 
 function searchValue(name) {
@@ -56,8 +92,14 @@ export function renderStoredSection(name) {
   const term = searchValue(name)
   const match = sectionMatchers[name]
   const items = term && match ? data.filter((item) => match(item, term)) : data
+  const expanded = new Set([...rows.querySelectorAll('details[data-keep][open]')].map((node) => node.dataset.keep))
   rows.textContent = ''
   for (const item of items) rows.append(sectionRenderers[name](item))
+  if (expanded.size) {
+    for (const node of rows.querySelectorAll('details[data-keep]')) {
+      if (expanded.has(node.dataset.keep)) node.open = true
+    }
+  }
   const empty = $(name + '-empty')
   if (empty) {
     if (data.length && term && items.length === 0) {
@@ -206,8 +248,26 @@ export function makeButton(label, opts = {}) {
   if (opts.title) button.title = opts.title
   if (opts.ariaLabel) button.setAttribute('aria-label', opts.ariaLabel)
   if (opts.disabled) button.disabled = true
-  if (opts.onClick) button.addEventListener('click', opts.onClick)
+  if (opts.onClick) button.addEventListener('click', busyWhile(button, opts.onClick))
   return button
+}
+
+// busyWhile wraps a click handler so the button stays disabled until the
+// promise the handler returns settles, which stops a double click from
+// sending the same request twice.
+export function busyWhile(button, handler) {
+  return async (event) => {
+    const pending = handler(event)
+    if (!pending || typeof pending.then !== 'function') return
+    button.disabled = true
+    button.setAttribute('aria-busy', 'true')
+    try {
+      await pending
+    } finally {
+      button.disabled = false
+      button.removeAttribute('aria-busy')
+    }
+  }
 }
 
 // drawerForm returns the nodes; callers decide where to append them. The submit

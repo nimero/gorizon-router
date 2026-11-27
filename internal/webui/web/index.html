@@ -76,7 +76,7 @@
                 <h2 id="overview-live-title" data-i18n="overview.liveTitle">LIVE REQUESTS</h2>
                 <button id="overview-open-logs" class="btn" type="button" data-i18n="overview.openLogs">ALL LOGS</button>
               </div>
-              <div class="table-wrap">
+              <div id="overview-live-table" class="table-wrap" hidden>
                 <table class="grid mono compact">
                   <thead>
                     <tr>
@@ -126,7 +126,7 @@
               <label class="check"><input id="live-filter-cache" type="checkbox"> <span data-i18n="filters.cacheOnly">CACHE HIT ONLY</span></label>
               <button id="live-pause" class="btn" type="button" aria-pressed="false" data-i18n="logs.pause">PAUSE</button>
             </form>
-            <div class="table-wrap">
+            <div id="live-table" class="table-wrap" hidden>
               <table class="grid mono logs">
                 <thead>
                   <tr>
@@ -260,9 +260,7 @@
               <h1 data-i18n="settings.title">SETTINGS</h1>
             </div>
             <div class="action-tools">
-              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
               <button id="settings-password" class="btn" type="button" data-i18n="settings.changePassword">[ CHANGE PASSWORD ]</button>
-              <button id="settings-create" class="btn accent" type="button" data-i18n="settings.add">[ + ADD SETTING ]</button>
             </div>
           </div>
           <div class="panel language-panel">
@@ -330,15 +328,22 @@
             <p id="currency-sync-status" class="note language-status" aria-live="polite" hidden></p>
             <p id="currency-sync-date" class="note mono rate-source-date"></p>
           </div>
-          <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
-          <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
-          <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
-          <div id="settings-table" class="table-wrap" hidden>
-            <table class="grid mono compact">
-              <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
-              <tbody id="settings-rows"></tbody>
-            </table>
-          </div>
+          <details id="settings-advanced" class="panel fold advanced-settings">
+            <summary data-i18n="settings.advanced">ADVANCED SETTINGS</summary>
+            <div class="advanced-tools">
+              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
+              <button id="settings-create" class="btn" type="button" data-i18n="settings.add">[ + ADD SETTING ]</button>
+            </div>
+            <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
+            <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
+            <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
+            <div id="settings-table" class="table-wrap" hidden>
+              <table class="grid mono compact">
+                <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
+                <tbody id="settings-rows"></tbody>
+              </table>
+            </div>
+          </details>
         </section>
       </main>
     </div>

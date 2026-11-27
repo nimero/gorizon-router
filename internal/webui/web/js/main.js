@@ -1,4 +1,4 @@
-import { lang, setLang } from './state.js'
+import { lang, setLang, clearSectionData } from './state.js'
 import { t } from './i18n.js'
 import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
@@ -120,6 +120,7 @@ export function showLogin() {
   setup.hidden = true
   app.hidden = true
   stopStream()
+  clearSectionData()
   if (statusTimer) {
     clearInterval(statusTimer)
     statusTimer = null
@@ -266,7 +267,7 @@ export async function chooseLanguage(next) {
     if (!result.unauthorized) showLanguageStatus('settings.languageError', true)
     return
   }
-  showLanguageStatus('settings.languageSaved', false)
+  showLanguageStatus('', false)
 }
 
 $('tab-live').addEventListener('click', () => showLogsView('live'))

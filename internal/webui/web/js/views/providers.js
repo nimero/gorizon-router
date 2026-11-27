@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { setSectionState, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
+import { busyWhile, refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -25,14 +25,15 @@ export function matchProviders(provider, term) {
   return parts.join(' ').toLowerCase().includes(term)
 }
 
-export async function loadProviders() {
-  setSectionState('providers', 'loading')
+export const loadProviders = () => refreshSection('providers', fetchProviders)
+
+async function fetchProviders() {
   const [providersResult, poolsResult] = await Promise.all([
     api('/admin/providers'),
     api('/admin/proxies'),
   ])
   if (!providersResult.ok) {
-    if (!providersResult.unauthorized) setSectionState('providers', 'error')
+    if (!providersResult.unauthorized) showSectionLoadError('providers')
     return
   }
   setAdminProviders(providersResult.data.data || [])
@@ -284,7 +285,8 @@ export function openProviderKeyDrawer(provider, key) {
   })
 }
 export function renderModels(provider) {
-  const details = el('details', 'models-toggle')
+  const details = el('details', 'models-toggle fold')
+  details.dataset.keep = 'models-' + provider.ID
   details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
   const head = el('div', 'model-head')
   const actions = el('div', 'chips mono')
@@ -305,7 +307,7 @@ export function renderModels(provider) {
     (() => {
       const button = makeButton(t('providers.fullSync'), { size: 'mini', variant: 'danger' })
       armConfirm(button, { labelKey: 'providers.fullSync', confirmKey: 'providers.fullSyncConfirm' })
-      button.addEventListener('click', async () => {
+      button.addEventListener('click', busyWhile(button, async () => {
         const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
         if (!result.ok) {
           showApiNotice('providers', result)
@@ -317,7 +319,7 @@ export function renderModels(provider) {
           total: result.data.total,
         })
         loadProviders()
-      })
+      }))
       return button
     })(),
     (() => {
@@ -333,7 +335,7 @@ export function renderModels(provider) {
       wrap.append(scope)
       const button = makeButton(t('providers.resetCurrency'), { size: 'mini', variant: 'danger' })
       armConfirm(button, { labelKey: 'providers.resetCurrency', confirmKey: 'providers.resetCurrencyConfirm' })
-      button.addEventListener('click', async () => {
+      button.addEventListener('click', busyWhile(button, async () => {
         const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
           method: 'POST',
           body: JSON.stringify({ scope: scope.value }),
@@ -344,7 +346,7 @@ export function renderModels(provider) {
         }
         showNotice('providers', 'providers.currencyResetDone', false, { updated: result.data.updated })
         loadProviders()
-      })
+      }))
       const group = el('span', 'chips')
       group.append(counts, wrap, button)
       return group

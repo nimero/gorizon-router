@@ -185,6 +185,18 @@ export function openModelDrawer(provider, model) {
   })
 }
 
+function hasConfig(text) {
+  const value = String(text || '').trim()
+  return value !== '' && value !== '{}' && value !== 'null'
+}
+
+function drawerFold(title, content, open) {
+  const fold = el('details', 'fold drawer-fold')
+  fold.open = open
+  fold.append(el('summary', '', title), content)
+  return fold
+}
+
 export function openProviderDrawer(provider) {
   const editing = !!provider
   let createdID = editing ? provider.ID : 0
@@ -275,6 +287,7 @@ export function openProviderDrawer(provider) {
       })
     })
     testProbe.id = 'provider-balance-test'
+    testProbe.classList.remove('mini')
     testProbe.disabled = !editing || !probeKeys.length
     const rotation = makeSelect(rotationOptions(), provider ? provider.KeyRotation : 'round_robin')
     const pool = makeSelect(poolOptions(provider && provider.ProxyPoolID), provider && provider.ProxyPoolID ? provider.ProxyPoolID : 0)
@@ -285,30 +298,19 @@ export function openProviderDrawer(provider) {
     type.addEventListener('change', () => {
       if (!editing) supportsResponses.input.checked = type.value.trim() === 'openai'
     })
-    const probeTools = el('div', 'chips')
-    probeTools.append(testProbe)
+    const checks = el('div', 'check-row wide')
+    checks.append(enabled, autoSync, supportsResponses, kill)
     form.append(
       formField(t('providers.name'), name),
       formField(t('providers.type'), type),
       formField(t('providers.baseUrl'), base, true),
-      formField(t('providers.priceCurrency'), priceCurrency),
       formField(t('providers.authScheme'), auth),
       formField(t('providers.apiProtocol'), protocol),
-      formField(t('providers.compatPreset'), compatPreset),
-      formField(t('providers.compat'), compat, true),
-      formField(t('providers.balanceProbePreset'), probePreset),
-      formField(t('providers.balanceProbe'), balanceProbe, true),
-      formField(t('providers.balanceProbeKey'), probeKey),
-      probeTools,
-      probeResult,
+      formField(t('providers.priceCurrency'), priceCurrency),
       formField(t('providers.rotationLabel'), rotation),
       formField(t('providers.proxyPool'), pool),
-      kill,
-      enabled,
-      autoSync,
-      supportsResponses,
+      checks,
     )
-    body.append(form)
 
     let keys = null
     if (!editing) {
@@ -347,8 +349,28 @@ export function openProviderDrawer(provider) {
       const keysLabel = el('label', '', t('providers.apiKeys'))
       keysLabel.htmlFor = keys.id
       keysField.append(keysLabel, showKeys, keys)
-      body.append(keysField)
+      form.append(keysField)
     }
+    body.append(form)
+
+    const compatGrid = el('div', 'form-grid')
+    compatGrid.append(
+      formField(t('providers.compatPreset'), compatPreset),
+      formField(t('providers.compat'), compat, true),
+    )
+    body.append(drawerFold(t('providers.compatSection'), compatGrid, hasConfig(compat.value)))
+
+    const probeKeyRow = el('div', 'field-with-action wide')
+    probeKeyRow.append(formField(t('providers.balanceProbeKey'), probeKey), testProbe)
+    const probeGrid = el('div', 'form-grid')
+    probeGrid.append(
+      formField(t('providers.balanceProbePreset'), probePreset),
+      formField(t('providers.balanceProbe'), balanceProbe, true),
+      probeKeyRow,
+      probeResult,
+    )
+    probeResult.classList.add('wide')
+    body.append(drawerFold(t('providers.balanceSection'), probeGrid, hasConfig(balanceProbe.value)))
 
     let remove = null
     if (editing) {
