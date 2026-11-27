@@ -13,7 +13,11 @@ coverage.*
 .DS_Store
 Thumbs.db
 landing_page.html
-docs/
+site/
+docs/*
+!docs/BENCHMARK.md
+!docs/ARCHITECTURE.md
+!docs/screenshots/
 .agents/
 .opencode/
 AGENTS.md

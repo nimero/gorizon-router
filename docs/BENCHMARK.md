@@ -46,6 +46,63 @@ through `httptest`, including client-key authentication, routing, key rotation,
 usage accounting and diagnostics. `BenchmarkTranslateStream` feeds a
 100-delta Anthropic stream through the OpenAI translator in 64-byte chunks.
 
+## Comparison with 9router and LiteLLM
+
+Measured 2026-11-27 on the same laptop. All three gateways and the load
+generator ran on one machine and pointed at one mock upstream, so the only
+thing that differs between rows is the gateway.
+
+| Item | Value |
+|---|---|
+| Gorizon | commit `d698929`, `go build ./cmd/gorizon`, request logging to SQLite on |
+| 9router | npm `9router` 0.5.123, its bundled Next.js server (`custom-server.js`), Node 22.23.2, default settings |
+| LiteLLM | `litellm[proxy]` 1.111.0, Python 3.12, `litellm --config`, one worker (the default), no database |
+| Upstream | `tools/compare/mock`: 2 ms before the first byte; streams send 20 chunks 10 ms apart |
+| Load | `tools/compare/load`; stream TTFB is the time to the first chunk with content |
+| Memory | Windows working set of the gateway process: right after start, and peak over the whole run |
+
+### One client at a time
+
+The cost a gateway adds to a single request, with no queueing.
+
+| | Direct | Gorizon | 9router | LiteLLM |
+|---|---:|---:|---:|---:|
+| Non-stream, p50 | 2.59 ms | 2.62 ms | 8.02 ms | 20.35 ms |
+| Non-stream, added | | +0.03 ms | +5.43 ms | +17.76 ms |
+| Stream, first chunk p50 | 2.85 ms | 3.19 ms | 8.60 ms | 23.03 ms |
+| Stream, added | | +0.34 ms | +5.75 ms | +20.18 ms |
+| `GET /v1/models`, p50 | 0.31 ms | 0.34 ms | 286 ms | 10.28 ms |
+
+### Under load
+
+| | Direct | Gorizon | 9router | LiteLLM |
+|---|---:|---:|---:|---:|
+| Non-stream, 50 clients: RPS | 21 887 | 13 408 | 244 | 62 |
+| Non-stream, 50 clients: p50 / p99 | 2.10 / 3.18 ms | 3.66 / 6.52 ms | 203 / 291 ms | 797 / 866 ms |
+| Stream, 200 clients: RPS | 947 | 947 | 151 | 29 |
+| Stream, 200 clients: first chunk p50 / p99 | 2.27 / 3.39 ms | 2.74 / 5.58 ms | 515 / 683 ms | 4 228 / 9 953 ms |
+| Errors | 0 | 0 | 0 | 0 |
+
+The stream rows are capped by the mock: 200 clients with 210 ms streams can
+reach about 950 requests per second, which direct and Gorizon both hit.
+
+### Memory
+
+| | Gorizon | 9router | LiteLLM |
+|---|---:|---:|---:|
+| After start | 15 MB | 97 MB | 449 MB |
+| Peak during the run | 79 MB | 521 MB | 534 MB |
+
+### Limits of this comparison
+
+- It ran on Windows. LiteLLM is usually deployed on Linux with several
+  uvicorn workers, which raises its throughput; per-request overhead stays.
+- Every gateway ran with defaults. 9router's token savers were left as
+  shipped; LiteLLM ran without a database, so it wrote no spend logs while
+  Gorizon logged every request.
+- The mock answers instantly, so the numbers show gateway overhead. With a
+  real provider, model latency dominates the total.
+
 ## Reproducing
 
 ```sh
@@ -60,6 +117,12 @@ go run ./cmd/gorizon-bench -scenario nonstream -json
 
 # Micro-benchmarks.
 go test -run TestDoesNotExist -bench . -benchmem ./internal/router ./internal/translate
+
+# Gateway comparison: start the mock, point each gateway at it, then load it.
+go run ./tools/compare/mock -ttft 2ms -chunks 20 -gap 10ms
+go run ./tools/compare/load -url http://127.0.0.1:8080/v1/chat/completions -key "$KEY" -c 1 -d 10s
+go run ./tools/compare/load -url http://127.0.0.1:8080/v1/chat/completions -key "$KEY" -c 50 -d 15s
+go run ./tools/compare/load -url http://127.0.0.1:8080/v1/chat/completions -key "$KEY" -stream -c 200 -d 15s
 ```
 
 The benchmark binary and the mock upstream are developer tools and are not
