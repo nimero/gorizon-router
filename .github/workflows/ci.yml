@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 3 * * 0"
   workflow_dispatch:
     inputs:
       latest:
@@ -76,7 +78,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # Windows minutes bill at twice the Linux rate, so the Windows run is
+        # kept to the weekly schedule and manual dispatches.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,28 +95,12 @@ jobs:
         run: go test -tags e2e -count=1 ./e2e
 
   fuzz:
-    name: Fuzz ${{ matrix.name }}
-    if: github.event_name != 'pull_request'
+    name: Fuzz
+    # The seed corpora already run as ordinary tests in the test job; open-ended
+    # fuzzing runs weekly in one job so the setup is paid once, not per target.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: FuzzParse, package: ./internal/resethint }
-          - { name: FuzzParseCompat, package: ./internal/domain }
-          - { name: FuzzClientIP, package: ./internal/clientip }
-          - { name: FuzzUsageReader, package: ./internal/router }
-          - { name: FuzzApplyCompatBody, package: ./internal/router }
-          - { name: FuzzReadMultipart, package: ./internal/router }
-          - { name: FuzzOpenAIRequestToAnthropic, package: ./internal/translate }
-          - { name: FuzzAnthropicRequestToOpenAI, package: ./internal/translate }
-          - { name: FuzzAnthropicResponseToOpenAI, package: ./internal/translate }
-          - { name: FuzzOpenAIResponseToAnthropic, package: ./internal/translate }
-          - { name: FuzzResponsesRequestToOpenAI, package: ./internal/translate }
-          - { name: FuzzAnthropicToOpenAIStream, package: ./internal/translate }
-          - { name: FuzzOpenAIToAnthropicStream, package: ./internal/translate }
-          - { name: FuzzOpenAIToResponsesStream, package: ./internal/translate }
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,7 +112,32 @@ jobs:
           cache: true
 
       - name: Fuzz
-        run: go test ${{ matrix.package }} -run=^$ -fuzz=^${{ matrix.name }}$ -fuzztime=30s
+        run: |
+          failed=0
+          while read -r name package; do
+            echo "::group::$name"
+            if ! go test "$package" -run='^$' -fuzz="^${name}\$" -fuzztime=30s; then
+              echo "::error::$name failed"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done <<'EOF'
+          FuzzParse ./internal/resethint
+          FuzzParseCompat ./internal/domain
+          FuzzClientIP ./internal/clientip
+          FuzzUsageReader ./internal/router
+          FuzzApplyCompatBody ./internal/router
+          FuzzReadMultipart ./internal/router
+          FuzzOpenAIRequestToAnthropic ./internal/translate
+          FuzzAnthropicRequestToOpenAI ./internal/translate
+          FuzzAnthropicResponseToOpenAI ./internal/translate
+          FuzzOpenAIResponseToAnthropic ./internal/translate
+          FuzzResponsesRequestToOpenAI ./internal/translate
+          FuzzAnthropicToOpenAIStream ./internal/translate
+          FuzzOpenAIToAnthropicStream ./internal/translate
+          FuzzOpenAIToResponsesStream ./internal/translate
+          EOF
+          exit "$failed"
 
   bench:
     name: Benchmarks
