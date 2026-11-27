@@ -10,6 +10,29 @@ import (
 	"gorizon-router/internal/domain"
 )
 
+// withUpstreamModel names the chosen target's upstream model in a JSON body.
+// Clients address combos and aliases by their public name, which providers
+// do not know. A body that already names the upstream model passes through
+// byte-identical.
+func withUpstreamModel(body io.ReadSeeker, shape requestShape, upstreamID string) (io.ReadSeeker, requestShape, error) {
+	if shape.Raw == nil || upstreamID == "" || shape.Model == upstreamID {
+		return body, shape, nil
+	}
+	payload, err := decodeJSONObject(shape.Raw)
+	if err != nil {
+		return nil, shape, fmt.Errorf("router: parse body for upstream model: %w", err)
+	}
+	payload["model"] = upstreamID
+	mutated, err := json.Marshal(payload)
+	if err != nil {
+		return nil, shape, fmt.Errorf("router: encode body with upstream model: %w", err)
+	}
+	shape.Model = upstreamID
+	shape.Raw = mutated
+	shape.Size = int64(len(mutated))
+	return bytes.NewReader(mutated), shape, nil
+}
+
 // applyUpstreamPolicy rewrites a JSON body with a model's aggregator policy.
 // A request without a policy passes through byte-identical.
 func applyUpstreamPolicy(body io.ReadSeeker, shape requestShape, cfg domain.UpstreamConfig) (io.ReadSeeker, requestShape, error) {

@@ -93,7 +93,11 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
 func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool, tried map[int64]bool) (*delivery, error) {
-	body, shape, err := s.translateRequest(body, shape, provider)
+	body, shape, err := withUpstreamModel(body, shape, model.ModelID)
+	if err != nil {
+		return nil, err
+	}
+	body, shape, err = s.translateRequest(body, shape, provider)
 	if err != nil {
 		return nil, err
 	}
