@@ -173,12 +173,12 @@ export function openComboDrawer(combo) {
     function renderSteps() {
       stepsBox.textContent = ''
       steps.forEach((step, index) => {
-        const wrapper = el('div', 'combo-step')
+        const weighted = strategy.value === 'weighted_round_robin'
+        const wrapper = el('div', weighted ? 'combo-step weighted' : 'combo-step')
         const indexNode = el('div', 'step-index', String(index + 1).padStart(2, '0'))
-        const stepBody = el('div', 'step-body')
-        const row = el('div', 'step-row')
         const providerSelect = makeSelect(adminProviders.map((provider) => ({ value: provider.ID, label: provider.Name })), step.providerID)
         providerSelect.setAttribute('aria-label', t('combos.provider'))
+        providerSelect.classList.add('step-provider')
         const models = modelsForProvider(step.providerID)
         const modelOptions = models.map((model) => ({ value: modelPublicName(model), label: modelPublicName(model) }))
         if (step.model && !modelOptions.some((option) => option.value === step.model)) {
@@ -186,9 +186,11 @@ export function openComboDrawer(combo) {
         }
         const modelSelect = makeSelect(modelOptions, step.model)
         modelSelect.setAttribute('aria-label', t('combos.model'))
+        modelSelect.classList.add('step-model')
         const weight = makeInput('number', step.weight, '1')
         weight.min = '1'
         weight.setAttribute('aria-label', t('combos.weightLabel'))
+        weight.classList.add('step-weight')
         providerSelect.addEventListener('change', () => {
           step.providerID = Number(providerSelect.value)
           const first = modelsForProvider(step.providerID)[0]
@@ -200,7 +202,6 @@ export function openComboDrawer(combo) {
           refreshConditionOptions()
         })
         weight.addEventListener('input', () => { step.weight = Number(weight.value) || 1 })
-        row.append(providerSelect, modelSelect, weight)
         const actions = actionMenu([
           {
             label: t('combos.moveUp'),
@@ -232,8 +233,9 @@ export function openComboDrawer(combo) {
           },
         ])
         actions.classList.add('step-actions')
-        stepBody.append(row, actions)
-        wrapper.append(indexNode, stepBody)
+        wrapper.append(indexNode, providerSelect, modelSelect)
+        if (weighted) wrapper.append(weight)
+        wrapper.append(actions)
         stepsBox.append(wrapper)
       })
       refreshConditionOptions()

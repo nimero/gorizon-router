@@ -403,11 +403,18 @@ span.chip { border-color: transparent; background: transparent; color: var(--tex
 .proxy-endpoint .note { display: block; margin-top: 2px; }
 
 .combo-steps { display: flex; flex-direction: column; gap: 8px; }
-.combo-step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; padding: 8px; border: 1.5px solid var(--border-color); background: var(--bg-main); }
-.combo-step .step-index { display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; color: var(--text-muted); font-family: var(--mono); font-size: 10px; }
-.combo-step .step-body { display: grid; gap: 6px; min-width: 0; }
-.combo-step .step-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px; gap: 6px; }
-.combo-step .step-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.combo-step {
+  display: grid; grid-template-columns: 24px minmax(0, 2fr) minmax(0, 3fr) var(--ctl-h);
+  grid-template-areas: "index provider model menu"; align-items: center; gap: 6px;
+  padding: 8px; border: 1.5px solid var(--border-color); background: var(--bg-main);
+}
+.combo-step.weighted { grid-template-columns: 24px minmax(0, 2fr) minmax(0, 3fr) 64px var(--ctl-h); grid-template-areas: "index provider model weight menu"; }
+.combo-step .step-index { grid-area: index; text-align: center; color: var(--text-muted); font-family: var(--mono); font-size: 10px; }
+.combo-step .step-provider { grid-area: provider; }
+.combo-step .step-model { grid-area: model; }
+.combo-step .step-weight { grid-area: weight; }
+.combo-step .step-actions { grid-area: menu; justify-self: end; }
+.combo-step .tselect { display: flex; width: 100%; min-width: 0; }
 .combo-step select, .combo-step input {
   width: 100%; min-width: 0;
   font-family: var(--mono); font-size: 12px; padding: 0 8px; min-height: var(--ctl-h);
@@ -665,7 +672,8 @@ input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
   .drawer { width: 100%; border-left: 0; box-shadow: none; }
   .modality-grid { grid-template-columns: 1fr; }
   .detail-row { grid-template-columns: 1fr; gap: 2px; }
-  .combo-step .step-row { grid-template-columns: 1fr; }
+  .combo-step { grid-template-columns: 24px minmax(0, 1fr) var(--ctl-h); grid-template-areas: "index provider menu" ". model model"; }
+  .combo-step.weighted { grid-template-columns: 24px minmax(0, 1fr) 64px; grid-template-areas: "index provider menu" ". model weight"; }
 }
 
 @media (pointer: coarse) {
