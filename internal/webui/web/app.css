@@ -257,6 +257,8 @@ html[lang="ru"] h1, html[lang="ru"] h2 { font-family: var(--mono); }
   padding: 0 8px; min-height: var(--ctl-h);
 }
 .chips .chip { height: var(--ctl-h); padding: 0 8px; }
+/* A span chip only reports a value; the bordered chip is kept for labels that wrap a control, so a frame always means "you can change this". */
+span.chip { border-color: transparent; background: transparent; color: var(--text-muted); }
 
 
 .drawer-scrim { position: fixed; inset: 0; z-index: 40; background: var(--scrim); }

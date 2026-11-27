@@ -2,7 +2,7 @@ import { t } from '../i18n.js'
 import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { busyWhile, refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
+import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -284,6 +284,26 @@ export function openProviderKeyDrawer(provider, key) {
     })
   })
 }
+function resetCurrencyItem(provider, scope, labelKey) {
+  return {
+    label: t(labelKey),
+    confirmLabel: t('common.confirmOverwrite'),
+    danger: true,
+    action: async () => {
+      const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
+        method: 'POST',
+        body: JSON.stringify({ scope }),
+      })
+      if (!result.ok) {
+        showApiNotice('providers', result)
+        return
+      }
+      showNotice('providers', 'providers.currencyResetDone', false, { updated: result.data.updated })
+      loadProviders()
+    },
+  }
+}
+
 export function renderModels(provider) {
   const details = el('details', 'models-toggle fold')
   details.dataset.keep = 'models-' + provider.ID
@@ -304,53 +324,32 @@ export function renderModels(provider) {
       })
       loadProviders()
     }),
-    (() => {
-      const button = makeButton(t('providers.fullSync'), { size: 'mini', variant: 'danger' })
-      armConfirm(button, { labelKey: 'providers.fullSync', confirmKey: 'providers.fullSyncConfirm' })
-      button.addEventListener('click', busyWhile(button, async () => {
-        const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
-        if (!result.ok) {
-          showApiNotice('providers', result)
-          return
-        }
-        showNotice('providers', 'providers.fullSyncDone', false, {
-          added: result.data.added,
-          updated: result.data.updated,
-          total: result.data.total,
-        })
-        loadProviders()
-      }))
-      return button
-    })(),
-    (() => {
-      const scope = makeSelect([
-        { value: 'sync', label: t('providers.resetScopeSync') },
-        { value: 'all', label: t('providers.resetScopeAll') },
-      ], 'all', { label: t('providers.resetScope') })
-      const counts = el('span', 'chip', t('providers.modelSources', {
-        sync: provider.SyncModelCount || 0,
-        manual: provider.ManualModelCount || 0,
-      }))
-      const wrap = el('label', 'chip', t('providers.resetScope') + ' ')
-      wrap.append(scope)
-      const button = makeButton(t('providers.resetCurrency'), { size: 'mini', variant: 'danger' })
-      armConfirm(button, { labelKey: 'providers.resetCurrency', confirmKey: 'providers.resetCurrencyConfirm' })
-      button.addEventListener('click', busyWhile(button, async () => {
-        const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
-          method: 'POST',
-          body: JSON.stringify({ scope: scope.value }),
-        })
-        if (!result.ok) {
-          showApiNotice('providers', result)
-          return
-        }
-        showNotice('providers', 'providers.currencyResetDone', false, { updated: result.data.updated })
-        loadProviders()
-      }))
-      const group = el('span', 'chips')
-      group.append(counts, wrap, button)
-      return group
-    })(),
+    el('span', 'chip', t('providers.modelSources', {
+      sync: provider.SyncModelCount || 0,
+      manual: provider.ManualModelCount || 0,
+    })),
+    actionMenu([
+      {
+        label: t('providers.fullSync'),
+        confirmLabel: t('common.confirmOverwrite'),
+        danger: true,
+        action: async () => {
+          const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
+          if (!result.ok) {
+            showApiNotice('providers', result)
+            return
+          }
+          showNotice('providers', 'providers.fullSyncDone', false, {
+            added: result.data.added,
+            updated: result.data.updated,
+            total: result.data.total,
+          })
+          loadProviders()
+        },
+      },
+      resetCurrencyItem(provider, 'sync', 'providers.resetCurrencySync'),
+      resetCurrencyItem(provider, 'all', 'providers.resetCurrencyAll'),
+    ]),
   )
   head.append(actions)
   details.append(head)

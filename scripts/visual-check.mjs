@@ -742,18 +742,18 @@ async function main() {
       const row = card && card.querySelector('details.models-toggle tbody tr')
       if (!row) return { found: false }
       const cells = [...row.children].map((cell) => cell.textContent.trim())
-      const scope = card.querySelector('.model-head .chip .tselect')
       const chip = card.querySelector('.model-head .chip')
       const buttons = [...card.querySelectorAll('.model-head .btn.mini')]
       return {
         found: true, input: cells[3], output: cells[4],
-        scope: scope ? scope.value : '',
+        dangerButtons: card.querySelectorAll('.model-head .btn.danger').length,
+        menu: !!card.querySelector('.model-head .action-menu-toggle'),
         buttonHeights: buttons.map((button) => Math.round(button.getBoundingClientRect().height)),
         chipHeight: chip ? Math.round(chip.getBoundingClientRect().height) : 0,
       }
     })()`)
     check('model prices use two decimals', modelPrices.found && /\.\d{2} USD$/.test(modelPrices.input) && /\.\d{2} USD$/.test(modelPrices.output), JSON.stringify(modelPrices))
-    check('currency reset defaults to all models', modelPrices.found && modelPrices.scope === 'all', JSON.stringify(modelPrices))
+    check('model danger actions live in the toolbar menu', modelPrices.found && modelPrices.dangerButtons === 0 && modelPrices.menu, JSON.stringify(modelPrices))
     check('model toolbar controls share one height', modelPrices.found && modelPrices.buttonHeights.length > 0 &&
       modelPrices.buttonHeights.every((height) => height === modelPrices.chipHeight), JSON.stringify(modelPrices))
     const lockArm = await evaluate(cdp, `(() => {
