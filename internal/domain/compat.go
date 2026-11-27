@@ -20,6 +20,10 @@ type CompatConfig struct {
 	AuthPrefix            *string           `json:"auth_prefix,omitempty"`
 	ExtraHeaders          map[string]string `json:"extra_headers,omitempty"`
 	EndpointOverrides     map[string]string `json:"endpoint_overrides,omitempty"`
+	// SessionHeader names a header the provider needs to keep one
+	// conversation on one backend. The router fills it when the client did
+	// not, so callers of a combo never learn which provider sits behind it.
+	SessionHeader string `json:"session_header,omitempty"`
 }
 
 // BodyEmpty reports whether the config changes a request body.
@@ -31,7 +35,7 @@ func (c CompatConfig) BodyEmpty() bool {
 // Empty reports whether the config changes anything.
 func (c CompatConfig) Empty() bool {
 	return c.BodyEmpty() && c.AuthHeader == "" && c.AuthPrefix == nil &&
-		len(c.ExtraHeaders) == 0 && len(c.EndpointOverrides) == 0
+		len(c.ExtraHeaders) == 0 && len(c.EndpointOverrides) == 0 && c.SessionHeader == ""
 }
 
 // Auth returns the custom header and value for a provider key. It reports
@@ -165,6 +169,13 @@ func (c *CompatConfig) Validate() error {
 		c.ExtraHeaders = extra
 	}
 
+	if c.SessionHeader != "" {
+		c.SessionHeader = strings.TrimSpace(c.SessionHeader)
+		if !validHeaderName(c.SessionHeader) || compatForbiddenHeader(c.SessionHeader) {
+			return fmt.Errorf("compat session header %q is not allowed", c.SessionHeader)
+		}
+	}
+
 	if len(c.EndpointOverrides) > 0 {
 		overrides := make(map[string]string, len(c.EndpointOverrides))
 		for from, to := range c.EndpointOverrides {
@@ -293,9 +304,10 @@ func CompatPresets() []CompatPreset {
 		{
 			ID:          "opencode-go",
 			Name:        "OpenCode Go",
-			Description: "Sends a stable client user agent. The caller still supplies x-opencode-session.",
+			Description: "Sends a stable client user agent and an x-opencode-session per conversation.",
 			Config: CompatConfig{
-				ExtraHeaders: map[string]string{"User-Agent": "gorizon-router/0.1.0"},
+				ExtraHeaders:  map[string]string{"User-Agent": "gorizon-router/0.1.0"},
+				SessionHeader: "x-opencode-session",
 			},
 		},
 		{

@@ -373,6 +373,9 @@ func (s *Server) send(ctx context.Context, r *http.Request, body io.ReadSeeker, 
 	for name, value := range model.Upstream.ExtraHeaders {
 		req.Header.Set(name, value)
 	}
+	if name := provider.Compat.SessionHeader; name != "" && req.Header.Get(name) == "" {
+		req.Header.Set(name, conversationSessionID(r, shape.Raw))
+	}
 	req.Header.Del("Host")
 	if upstreamProtocol(provider) == domain.ProtocolAnthropic {
 		if req.Header.Get("Anthropic-Version") == "" {
