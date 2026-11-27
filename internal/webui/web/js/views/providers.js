@@ -67,7 +67,7 @@ export async function patchProvider(provider, patch) {
 }
 
 export function renderProvider(provider) {
-  const card = el('article', 'panel')
+  const card = el('article', provider.Enabled ? 'panel' : 'panel provider-off')
   const head = el('header', 'panel-head')
   const titleBlock = el('div')
   const title = el('h2', 'provider-name')
@@ -112,7 +112,6 @@ export function renderProvider(provider) {
   pool.addEventListener('change', () => patchProvider(provider, { proxy_pool_id: Number(pool.value) }))
   poolWrap.append(pool)
   chips.append(poolWrap)
-  chips.append(chip(t('providers.models', { value: provider.ModelCount })))
   if (provider.BreakerState && provider.BreakerState !== 'closed') {
     chips.append(smallButton(t('providers.breakerReset'), async () => {
       const result = await api('/admin/providers/' + provider.ID + '/breaker/reset', { method: 'POST' })
@@ -324,7 +323,7 @@ export function renderModels(provider) {
       })
       loadProviders()
     }),
-    el('span', 'chip', t('providers.modelSources', {
+    chip(t('providers.modelSources', {
       sync: provider.SyncModelCount || 0,
       manual: provider.ManualModelCount || 0,
     })),

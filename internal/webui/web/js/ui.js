@@ -95,6 +95,7 @@ export function renderStoredSection(name) {
   const expanded = new Set([...rows.querySelectorAll('details[data-keep][open]')].map((node) => node.dataset.keep))
   rows.textContent = ''
   for (const item of items) rows.append(sectionRenderers[name](item))
+  labelStackedCells($(target.panel))
   if (expanded.size) {
     for (const node of rows.querySelectorAll('details[data-keep]')) {
       if (expanded.has(node.dataset.keep)) node.open = true
@@ -109,6 +110,26 @@ export function renderStoredSection(name) {
     }
   }
   setSectionState(name, items.length ? 'ready' : 'empty')
+}
+
+// labelStackedCells copies each column header onto its cells, so a stacked
+// table on a phone can print the column name beside every value.
+function labelStackedCells(root) {
+  if (!root) return
+  for (const table of root.querySelectorAll('table.stackable')) {
+    const headers = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim())
+    for (const row of table.querySelectorAll('tbody tr')) {
+      let column = 0
+      for (const td of row.children) {
+        if (td.colSpan > 1) {
+          td.removeAttribute('data-label')
+        } else {
+          td.dataset.label = headers[column] || ''
+        }
+        column += td.colSpan || 1
+      }
+    }
+  }
 }
 
 export function openDrawer(title, build, onClose, returnFocus) {
@@ -663,6 +684,7 @@ export function toggleSwitch(checked, onChange) {
 // marks column indexes that hold numbers.
 export function dataTable(headers, { compact = false, align = [] } = {}) {
   const table = grid(headers)
+  table.classList.add('stackable')
   if (compact) table.classList.add('compact')
   const head = table.querySelector('thead tr')
   if (head) {

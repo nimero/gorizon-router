@@ -84,8 +84,8 @@ export function renderCombo(combo) {
     step.append(
       el('span', 'pipeline-index mono', String(index + 1).padStart(2, '0')),
       el('span', 'pipeline-model mono', target.Model),
-      el('span', 'note mono', t('combos.weight', { value: target.Weight })),
     )
+    if (combo.Strategy === 'weighted_round_robin') step.append(el('span', 'note mono', t('combos.weight', { value: target.Weight })))
     pipeline.append(step)
   })
   card.append(pipeline)

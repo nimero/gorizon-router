@@ -112,7 +112,8 @@
           </div>
 
           <div id="live-view">
-            <form id="live-filters" class="filters">
+            <button class="btn filters-toggle" type="button" aria-controls="live-filters" aria-expanded="false" data-i18n="filters.toggle">FILTERS</button>
+            <form id="live-filters" class="filters" data-folded="true">
               <label><span data-i18n="filters.model">MODEL</span><input id="live-filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
               <label><span data-i18n="filters.requestId">REQUEST ID</span><input id="live-filter-request" type="text" autocomplete="off" placeholder="01J..."></label>
               <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="live-filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
@@ -124,7 +125,7 @@
                 <option value="5xx">5XX</option>
               </select></label>
               <label class="check"><input id="live-filter-cache" type="checkbox"> <span data-i18n="filters.cacheOnly">CACHE HIT ONLY</span></label>
-              <button id="live-pause" class="btn" type="button" aria-pressed="false" data-i18n="logs.pause">PAUSE</button>
+              <button id="live-pause" class="btn keep-folded" type="button" aria-pressed="false" data-i18n="logs.pause">PAUSE</button>
             </form>
             <div id="live-table" class="table-wrap" hidden>
               <table class="grid mono logs">
@@ -143,7 +144,8 @@
           </div>
 
           <div id="history-view" hidden>
-            <form id="history-filters" class="filters">
+            <button class="btn filters-toggle" type="button" aria-controls="history-filters" aria-expanded="false" data-i18n="filters.toggle">FILTERS</button>
+            <form id="history-filters" class="filters" data-folded="true">
               <label><span data-i18n="filters.model">MODEL</span><input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
               <label><span data-i18n="filters.requestId">REQUEST ID</span><input id="filter-request-id" type="text" autocomplete="off" placeholder="01J..."></label>
               <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
@@ -225,7 +227,7 @@
           <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Try again.</p>
           <p id="client-keys-empty" class="empty" data-i18n="clientKeys.empty" hidden>No client keys configured. Create one to let a client call the router.</p>
           <div id="client-keys-table" class="table-wrap" hidden>
-            <table class="grid mono compact">
+            <table class="grid mono compact stackable">
               <thead>
                 <tr>
                   <th data-i18n="clientKeys.client">CLIENT</th><th data-i18n="clientKeys.limits">RPM / TPM</th><th data-i18n="clientKeys.budget">BUDGET</th>
@@ -338,7 +340,7 @@
             <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
             <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
             <div id="settings-table" class="table-wrap" hidden>
-              <table class="grid mono compact">
+              <table class="grid mono compact stackable">
                 <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
                 <tbody id="settings-rows"></tbody>
               </table>
@@ -349,10 +351,10 @@
     </div>
 
     <footer class="footer mono">
-      <span><span data-i18n="footer.rss">RSS</span>: <span id="foot-rss">-</span></span>
-      <span data-i18n="footer.sqlite">SQLITE: WAL</span>
-      <span><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
-      <span><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
+      <span class="foot-tech"><span data-i18n="footer.rss">RSS</span>: <span id="foot-rss">-</span></span>
+      <span class="foot-tech" data-i18n="footer.sqlite">SQLITE: WAL</span>
+      <span class="foot-tech"><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
+      <span class="foot-tech"><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
       <span><span data-i18n="top.proxies">PROXIES</span>: <span id="foot-proxies">0/0</span></span>
       <span><span data-i18n="top.currency">CURRENCY</span>: <span id="foot-currency">-</span></span>
       <span><span data-i18n="footer.version">VERSION</span>: <span id="foot-version">-</span></span>

@@ -151,6 +151,7 @@ export function showApp() {
   login.hidden = true
   setup.hidden = true
   app.hidden = false
+  markSidebarOverflow()
   startStream()
   loadCompatPresets()
   loadBalanceProbePresets()
@@ -276,6 +277,25 @@ $('quotas-refresh').addEventListener('click', loadQuotas)
 $('overview-show-live').addEventListener('click', () => showOverviewPane('live'))
 $('overview-show-quotas').addEventListener('click', () => showOverviewPane('quotas'))
 $('overview-open-logs').addEventListener('click', () => document.querySelector('.nav[data-section="logs"]').click())
+document.querySelectorAll('.filters-toggle').forEach((toggle) => {
+  toggle.addEventListener('click', () => {
+    const form = $(toggle.getAttribute('aria-controls'))
+    const open = form.dataset.folded === 'true'
+    form.dataset.folded = String(!open)
+    toggle.setAttribute('aria-expanded', String(open))
+  })
+})
+
+// On a phone the section list scrolls sideways; the fade marks that more
+// sections wait past the right edge.
+const sidebar = document.querySelector('.sidebar')
+const markSidebarOverflow = () => {
+  sidebar.classList.toggle('more-right', sidebar.scrollLeft + sidebar.clientWidth < sidebar.scrollWidth - 2)
+}
+sidebar.addEventListener('scroll', markSidebarOverflow, { passive: true })
+window.addEventListener('resize', markSidebarOverflow)
+markSidebarOverflow()
+
 $('currency-save').addEventListener('click', saveCurrency)
 $('currency-sync-save').addEventListener('click', saveCurrencySource)
 $('currency-sync-now').addEventListener('click', syncCurrencyNow)
@@ -449,6 +469,7 @@ document.querySelectorAll('.nav[data-section]').forEach((button) => {
       loadCurrencyPanel()
       loadCurrencySource()
     }
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const loader = loaders[button.dataset.section]
     if (loader) loader()
   })

@@ -13,12 +13,12 @@ export const loadClientKeys = () => loadSection('client-keys', '/admin/client-ke
 
 export function renderClientKey(key) {
   const row = el('tr')
-  row.classList.add(key.Active ? 'row-ok' : 'row-muted')
+  if (!key.Active) row.classList.add('row-muted')
   row.append(
     clientCell(key),
     limitsCell(key),
     budgetCell(key),
-    cell(resetLabel(key.ResetPeriod)),
+    cell(key.BudgetLimit ? resetLabel(key.ResetPeriod) : '-'),
     modelsCell(key.AllowedModels || []),
     flagsCell(key),
     clientKeyActions(key),

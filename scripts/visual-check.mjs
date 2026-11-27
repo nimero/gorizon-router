@@ -417,7 +417,7 @@ const AUDIT = String.raw`
   const footerInfo = footer ? (() => {
     const style = getComputedStyle(footer)
     const rect = footer.getBoundingClientRect()
-    const spans = [...footer.querySelectorAll('span')].map((element) => {
+    const spans = [...footer.querySelectorAll('span')].filter((element) => element.getClientRects().length > 0).map((element) => {
       const spanRect = element.getBoundingClientRect()
       const spanStyle = getComputedStyle(element)
       const x = Math.min(Math.max(spanRect.left + spanRect.width / 2, 0), innerWidth - 1)
