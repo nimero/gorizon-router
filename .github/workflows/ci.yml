@@ -183,6 +183,9 @@ jobs:
 
   docker-smoke:
     name: Docker smoke test
+    # Image checks and the image itself matter for pull requests, tags and
+    # manual runs; plain pushes to main only pay for the Go checks.
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 25
@@ -289,6 +292,7 @@ jobs:
 
   visual:
     name: Visual checks
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 20
@@ -320,7 +324,7 @@ jobs:
 
   publish:
     name: Publish image
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: [test, vuln, docker-smoke, visual, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
