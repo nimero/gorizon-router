@@ -241,15 +241,9 @@ func (a *Auth) Release(ip string) {
 	}
 }
 
-// CodeAllowed reports whether another second-factor guess may be checked.
-func (a *Auth) CodeAllowed() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return !a.now().Before(a.codeReset) || a.codeCount < codeLimit
-}
-
-// RecordCodeFailure counts one wrong second factor.
-func (a *Auth) RecordCodeFailure() {
+// ReserveCode books one second-factor guess before it is checked, so a parallel
+// burst cannot pass the limit. A correct code must call ReleaseCode.
+func (a *Auth) ReserveCode() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
@@ -257,7 +251,20 @@ func (a *Auth) RecordCodeFailure() {
 		a.codeCount = 0
 		a.codeReset = now.Add(codeWindow)
 	}
+	if a.codeCount >= codeLimit {
+		return false
+	}
 	a.codeCount++
+	return true
+}
+
+// ReleaseCode returns the booking of a correct code.
+func (a *Auth) ReleaseCode() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.codeCount > 0 {
+		a.codeCount--
+	}
 }
 
 func (a *Auth) allowsLocked(ip string, now time.Time) bool {

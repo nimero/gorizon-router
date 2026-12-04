@@ -14,4 +14,7 @@ Notable changes are listed here. There is no release yet.
 - Admin UI in English and Russian with dark and light themes.
 - Two-factor authentication for the admin login.
 - Scheduled model list sync.
+- Client key expiry, usage by key and model, model check and database backup in
+  the admin UI.
+- Password-encrypted export and import of the configuration.
 - Settings for 20 providers in `examples/providers`.

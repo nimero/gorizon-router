@@ -24,6 +24,7 @@ type ClientKeyInput struct {
 	ResetPeriod   domain.ResetPeriod
 	CacheEnabled  bool
 	Active        bool
+	ExpiresAt     int64 // Unix seconds; 0 never expires
 }
 
 // ClientKeyUpdate edits a key; a nil field keeps its stored value, so a partial
@@ -39,6 +40,7 @@ type ClientKeyUpdate struct {
 	ResetPeriod   *domain.ResetPeriod
 	CacheEnabled  *bool
 	Active        *bool
+	ExpiresAt     *int64
 }
 
 func allowedModelsJSON(models []string) (any, error) {
@@ -82,6 +84,13 @@ func allowedIPsJSON(list []string) (any, error) {
 	return string(raw), nil
 }
 
+func nullableExpiry(unix int64) any {
+	if unix <= 0 {
+		return nil
+	}
+	return unix
+}
+
 func validateClientKeyInput(in ClientKeyInput, requireHash bool) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("client key name is required")
@@ -94,6 +103,9 @@ func validateClientKeyInput(in ClientKeyInput, requireHash bool) error {
 	}
 	if _, err := domain.ParseResetPeriod(string(in.ResetPeriod)); err != nil {
 		return err
+	}
+	if in.ExpiresAt < 0 {
+		return fmt.Errorf("client key expiry must not be negative")
 	}
 	return nil
 }
@@ -115,11 +127,11 @@ func CreateClientKey(ctx context.Context, conn *sql.DB, in ClientKeyInput) (int6
 		INSERT INTO client_keys (
 			name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
 			rpm_limit, rpd_limit, tpm_limit, budget_limit, reset_period,
-			cache_enabled, is_active
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			cache_enabled, is_active, expires_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.KeyHash, in.KeyPrefix, allowed, allowedIPs,
 		in.RPMLimit, in.RPDLimit, in.TPMLimit, in.BudgetLimit, string(in.ResetPeriod),
-		boolInt(in.CacheEnabled), boolInt(in.Active))
+		boolInt(in.CacheEnabled), boolInt(in.Active), nullableExpiry(in.ExpiresAt))
 	if err != nil {
 		return 0, fmt.Errorf("store: insert client key: %w", err)
 	}
@@ -135,7 +147,8 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUp
 	if in.RPMLimit != nil && *in.RPMLimit < 0 ||
 		in.RPDLimit != nil && *in.RPDLimit < 0 ||
 		in.TPMLimit != nil && *in.TPMLimit < 0 ||
-		in.BudgetLimit != nil && *in.BudgetLimit < 0 {
+		in.BudgetLimit != nil && *in.BudgetLimit < 0 ||
+		in.ExpiresAt != nil && *in.ExpiresAt < 0 {
 		return false, fmt.Errorf("store: update client key: limits must not be negative")
 	}
 
@@ -187,6 +200,10 @@ func UpdateClientKey(ctx context.Context, conn *sql.DB, id int64, in ClientKeyUp
 	if in.Active != nil {
 		sets = append(sets, "is_active = ?")
 		args = append(args, boolInt(*in.Active))
+	}
+	if in.ExpiresAt != nil {
+		sets = append(sets, "expires_at = ?")
+		args = append(args, nullableExpiry(*in.ExpiresAt))
 	}
 	args = append(args, id)
 	result, err := conn.ExecContext(ctx, `

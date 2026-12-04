@@ -87,7 +87,7 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 	}
 
 	want := []string{
-		"client_keys", "combos", "daily_stats", "models", "provider_keys",
+		"client_keys", "combos", "daily_model_stats", "daily_stats", "models", "provider_keys",
 		"providers", "proxies", "proxy_pools", "request_logs",
 		"response_cache", "response_cache_stats", "schema_migrations", "settings", "video_tasks",
 	}

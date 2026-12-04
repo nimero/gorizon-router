@@ -42,6 +42,8 @@ var migrations = []migration{
 	{version: 21, name: "0021_provider_price_currency.sql"},
 	{version: 22, name: "0022_provider_balance_probe.sql"},
 	{version: 23, name: "0023_client_limit_state.sql"},
+	{version: 24, name: "0024_client_key_expiry.sql"},
+	{version: 25, name: "0025_daily_model_stats.sql"},
 }
 
 // LatestVersion is the schema version a fully migrated database carries.

@@ -57,7 +57,7 @@ func (s *Server) checkSecondFactor(ctx context.Context, input string) secondFact
 	if input == "" {
 		return secondFactorMissing
 	}
-	if !s.adminAuth.CodeAllowed() {
+	if !s.adminAuth.ReserveCode() {
 		return secondFactorLocked
 	}
 	next := *state
@@ -66,7 +66,6 @@ func (s *Server) checkSecondFactor(ctx context.Context, input string) secondFact
 	} else if index, ok := totp.MatchRecovery(state.Recovery, input); ok {
 		next.Recovery = append(append([]string{}, state.Recovery[:index]...), state.Recovery[index+1:]...)
 	} else {
-		s.adminAuth.RecordCodeFailure()
 		return secondFactorWrong
 	}
 	swapped, err := store.SwapAdminTOTP(ctx, s.writeDB(), stored, next)
@@ -77,6 +76,7 @@ func (s *Server) checkSecondFactor(ctx context.Context, input string) secondFact
 	if !swapped {
 		return secondFactorWrong
 	}
+	s.adminAuth.ReleaseCode()
 	return secondFactorOK
 }
 

@@ -87,6 +87,7 @@ type ClientKeyAdmin struct {
 	ResetPeriod   string
 	CacheEnabled  bool
 	Active        bool
+	ExpiresAt     int64
 }
 
 // ProxyPoolAdmin is one pool with its proxies.
@@ -322,7 +323,7 @@ func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error)
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_prefix, allowed_models_json, allowed_ips_json,
 		       rpm_limit, rpd_limit, tpm_limit,
-		       budget_limit, budget_used, reset_period, cache_enabled, is_active
+		       budget_limit, budget_used, reset_period, cache_enabled, is_active, COALESCE(expires_at, 0)
 		FROM client_keys
 		ORDER BY name
 	`)
@@ -341,7 +342,7 @@ func ListClientKeys(ctx context.Context, conn *sql.DB) ([]ClientKeyAdmin, error)
 			active    int
 		)
 		if err := rows.Scan(&k.ID, &k.Name, &k.KeyPrefix, &allowed, &allowedIP, &k.RPMLimit,
-			&k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &k.ResetPeriod, &cache, &active); err != nil {
+			&k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &k.ResetPeriod, &cache, &active, &k.ExpiresAt); err != nil {
 			return nil, fmt.Errorf("store: scan client key for admin: %w", err)
 		}
 		if allowedIP.Valid && allowedIP.String != "" {

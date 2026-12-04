@@ -271,6 +271,7 @@ export function openClientKeyDrawer(key) {
       { value: 'daily', label: t('reset.daily') },
       { value: 'monthly', label: t('reset.monthly') },
     ], key ? key.ResetPeriod : 'never')
+    const expires = makeInput('date', key ? localDay(key.ExpiresAt) : '')
     const cache = makeCheckbox(t('clientKeys.cache'), key ? key.CacheEnabled : false)
     const active = makeCheckbox(t('clientKeys.active'), key ? key.Active : true)
     form.append(
@@ -282,6 +283,7 @@ export function openClientKeyDrawer(key) {
       formField(t('clientKeys.tpm'), tpm),
       formField(t('clientKeys.budgetField'), budget),
       formField(t('clientKeys.resetPeriod'), reset),
+      formField(t('clientKeys.expires'), expires, { hint: t('clientKeys.expiresHint') }),
       cache,
       active,
     )
@@ -301,6 +303,8 @@ export function openClientKeyDrawer(key) {
         reset_period: reset.value,
         cache_enabled: cache.input.checked,
         active: active.input.checked,
+        // The key works through the whole chosen day in the operator's time zone.
+        expires_at: expires.value ? Math.floor(new Date(expires.value + 'T23:59:59').getTime() / 1000) : 0,
       }
       const result = await api('/admin/client-keys' + (editing ? '/' + key.ID : ''), {
         method: editing ? 'PUT' : 'POST',
@@ -376,7 +380,19 @@ export function flagsCell(key) {
   const label = (key.Active ? t('status.clientActive') : t('status.clientDisabled')) +
     (key.CacheEnabled ? ' · ' + t('status.cacheOn') : '')
   td.append(badge(label, key.Active ? 'status-ok' : 'status-muted'))
+  if (key.ExpiresAt) {
+    const expired = key.ExpiresAt * 1000 <= Date.now()
+    const text = expired ? t('clientKeys.expired') : t('clientKeys.until', { date: localDay(key.ExpiresAt) })
+    td.append(el('span', expired ? 'note mono key-expired' : 'note mono key-until', text))
+  }
   return td
+}
+
+function localDay(unix) {
+  if (!unix) return ''
+  const date = new Date(unix * 1000)
+  const two = (value) => String(value).padStart(2, '0')
+  return date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate())
 }
 
 export function resetLabel(period) {

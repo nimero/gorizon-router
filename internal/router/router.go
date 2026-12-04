@@ -305,6 +305,11 @@ func New(d Deps) *Server {
 	mux.Put("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelUpdate)
 	mux.Delete("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelDelete)
 	mux.Post("/admin/providers/{providerID}/models/sync", s.handleAdminModelSync)
+	mux.Post("/admin/providers/{providerID}/models/{modelID}/check", s.handleAdminModelCheck)
+	mux.Post("/admin/backup", s.handleAdminBackup)
+	mux.Post("/admin/export", s.handleAdminExport)
+	mux.Post("/admin/import", s.handleAdminImport)
+	mux.Get("/admin/usage", s.handleAdminUsage)
 	mux.Post("/admin/providers/{providerID}/models/reset-currency", s.handleAdminModelCurrencyReset)
 	mux.Post("/admin/providers/{providerID}/balance-probe/test", s.handleAdminBalanceProbeTest)
 	mux.Get("/admin/quotas", s.handleAdminQuotas)
@@ -454,6 +459,11 @@ func (s *Server) withClientKey(next authedHandler) http.HandlerFunc {
 		key, ok := s.clientKey(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid_api_key", "invalid API key")
+			return
+		}
+		if key.Expired(s.now()) {
+			s.logRejection(key, r, "", "chat", false, http.StatusUnauthorized, "client key expired", time.Now())
+			writeError(w, http.StatusUnauthorized, "api_key_expired", "this API key has expired")
 			return
 		}
 		ip := clientip.From(r.Context())

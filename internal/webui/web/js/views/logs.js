@@ -1,3 +1,4 @@
+import { loadUsage } from './usage.js'
 import { t } from '../i18n.js'
 import { $, el, cell, badge, formatClock, formatDateTime, formatNumber, detailValue, nameWithID, tokenSummary, latencySummary, cost } from '../utils.js'
 import { api } from '../api.js'
@@ -286,15 +287,15 @@ export async function loadHistory() {
 }
 
 export function showLogsView(view) {
-  const live = view === 'live'
-  $('tab-live').classList.toggle('active', live)
-  $('tab-history').classList.toggle('active', !live)
-  $('tab-live').setAttribute('aria-pressed', String(live))
-  $('tab-history').setAttribute('aria-pressed', String(!live))
-  $('live-view').hidden = !live
-  $('history-view').hidden = live
-  if (live) seedLiveRows()
-  else loadHistory()
+  for (const name of ['live', 'history', 'usage']) {
+    const active = name === view
+    $('tab-' + name).classList.toggle('active', active)
+    $('tab-' + name).setAttribute('aria-pressed', String(active))
+    $(name + '-view').hidden = !active
+  }
+  if (view === 'live') seedLiveRows()
+  else if (view === 'history') loadHistory()
+  else loadUsage()
 }
 
 export function toggleLivePause() {

@@ -1,6 +1,8 @@
 package adminauth_test
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,17 +12,29 @@ import (
 func TestSecondFactorFailuresLockAcrossAddresses(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	auth := adminauth.New(nil, []byte("key"), time.Hour, func() time.Time { return now })
-	for range 10 {
-		if !auth.CodeAllowed() {
-			t.Fatal("locked before the limit")
-		}
-		auth.RecordCodeFailure()
+	var (
+		wg      sync.WaitGroup
+		allowed atomic.Int64
+	)
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if auth.ReserveCode() {
+				allowed.Add(1)
+			}
+		}()
 	}
-	if auth.CodeAllowed() {
-		t.Fatal("still allowed after ten wrong codes")
+	wg.Wait()
+	if allowed.Load() != 10 {
+		t.Fatalf("a parallel burst got %d guesses, want 10", allowed.Load())
+	}
+	auth.ReleaseCode()
+	if !auth.ReserveCode() || auth.ReserveCode() {
+		t.Error("a correct code did not return exactly one booking")
 	}
 	now = now.Add(15 * time.Minute)
-	if !auth.CodeAllowed() {
+	if !auth.ReserveCode() {
 		t.Error("the lock did not expire")
 	}
 }

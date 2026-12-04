@@ -375,6 +375,9 @@ export function renderModels(provider) {
     const actionsCellNode = el('td')
     actionsCellNode.append(actionMenu([
       { label: t('common.edit'), action: () => openModelDrawer(provider, model) },
+      ...(model.Enabled && provider.Enabled && modelModalities(model).includes('chat')
+        ? [{ label: t('providers.checkModel'), action: () => checkModel(provider, model) }]
+        : []),
       {
         label: t('providers.deleteModel'),
         confirmLabel: t('common.confirmDelete'),
@@ -406,6 +409,19 @@ export function renderModels(provider) {
   wrap.append(table)
   details.append(wrap)
   return details
+}
+
+// checkModel spends a real request, so it runs only on an explicit click.
+async function checkModel(provider, model) {
+  showNotice('providers', 'providers.checking', false, { model: model.ModelID })
+  const result = await api('/admin/providers/' + provider.ID + '/models/' + model.ID + '/check', { method: 'POST' })
+  if (!result.ok) {
+    showApiNotice('providers', result)
+    return
+  }
+  const answer = result.data
+  const vars = { model: model.ModelID, status: answer.status, ms: answer.duration_ms, key: answer.key || '-', detail: answer.detail }
+  showNotice('providers', answer.ok ? 'providers.checkPassed' : 'providers.checkFailed', !answer.ok, vars)
 }
 
 setReloadProviders(loadProviders)

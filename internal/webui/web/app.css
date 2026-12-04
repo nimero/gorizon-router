@@ -406,6 +406,13 @@ span.chip { border-color: transparent; background: transparent; color: var(--tex
 .model-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-top: 1.5px solid var(--border-color); flex-wrap: wrap; }
 .model-head .chips { justify-content: flex-start; }
 .proxy-endpoint .note { display: block; margin-top: 2px; }
+.key-until, .key-expired { display: block; margin-top: 4px; }
+.key-expired { color: var(--danger-color); }
+input[type="date"] { color-scheme: dark; }
+[data-mode="light"] input[type="date"] { color-scheme: light; }
+.usage-period { max-width: 220px; }
+.usage-block { margin-bottom: 16px; }
+.usage-block h2 { margin: 0 0 8px; font-size: 15px; }
 .proxy-reason { display: block; margin-top: 4px; max-width: 28ch; white-space: normal; }
 
 .combo-steps { display: flex; flex-direction: column; gap: 8px; }

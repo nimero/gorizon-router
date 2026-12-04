@@ -19,7 +19,8 @@ Accepts requests in OpenAI and Anthropic formats and sends them to any compatibl
 - A key pool per provider with rotation and a pause on rate limits.
 - Combos: one model name, several targets and failover.
 - Quota, balance and spend tracking.
-- Client keys with limits, budgets and allow lists.
+- Client keys with limits, budgets, expiry dates and allow lists.
+- Usage by key and model, one-click model check, backup and configuration transfer from the admin UI.
 - HTTP and SOCKS5 proxy pools with a kill switch.
 - Response caching: a repeated request is answered from the cache when the key has caching on.
 - Automatic model list updates.

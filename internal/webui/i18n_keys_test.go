@@ -18,7 +18,7 @@ func TestEveryUsedMessageIsDefined(t *testing.T) {
 
 	used := regexp.MustCompile(`(?:\bt\(|showNotice\([^,()]+, |statusLine\([^,()]+, |data-i18n(?:-[a-z-]+)?=)['"]([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)['"]`)
 	files := []string{"web/index.html", "web/js/main.js", "web/js/ui.js", "web/js/ws.js"}
-	for _, name := range append([]string{"twofactor.js"}, migratedViews...) {
+	for _, name := range migratedViews {
 		files = append(files, "web/js/views/"+name)
 	}
 	found := 0

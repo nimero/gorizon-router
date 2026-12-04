@@ -23,6 +23,7 @@ type clientKeyPayload struct {
 	ResetPeriod   *string   `json:"reset_period"`
 	CacheEnabled  *bool     `json:"cache_enabled"`
 	Active        *bool     `json:"active"`
+	ExpiresAt     *int64    `json:"expires_at"`
 }
 
 func (p clientKeyPayload) period() (domain.ResetPeriod, error) {
@@ -65,7 +66,12 @@ func (p clientKeyPayload) input() (store.ClientKeyInput, error) {
 	if p.Active != nil {
 		active = *p.Active
 	}
+	var expires int64
+	if p.ExpiresAt != nil {
+		expires = *p.ExpiresAt
+	}
 	return store.ClientKeyInput{
+		ExpiresAt:     expires,
 		Name:          p.Name,
 		AllowedModels: allowedModels,
 		AllowedIPs:    allowedIPs,
@@ -89,6 +95,7 @@ func (p clientKeyPayload) update() (store.ClientKeyUpdate, error) {
 		period = &parsed
 	}
 	return store.ClientKeyUpdate{
+		ExpiresAt:     p.ExpiresAt,
 		Name:          p.Name,
 		AllowedModels: p.AllowedModels,
 		AllowedIPs:    p.AllowedIPs,

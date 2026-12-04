@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GORIZON ADMIN</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
-  <link rel="stylesheet" href="app.css?v=9">
+  <link rel="stylesheet" href="app.css?v=10">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -113,6 +113,7 @@
             <div class="tabs" role="group" aria-label="Log views" data-i18n-aria-label="logs.views">
               <button id="tab-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.live">LIVE</button>
               <button id="tab-history" class="btn tab" type="button" aria-pressed="false" data-i18n="logs.history">HISTORY</button>
+              <button id="tab-usage" class="btn tab" type="button" aria-pressed="false" data-i18n="usage.tab">USAGE</button>
             </div>
           </div>
 
@@ -183,6 +184,22 @@
               </table>
             </div>
             <p id="history-empty" class="empty" data-i18n="logs.historyEmpty">No requests yet. They will appear after the first call.</p>
+          </div>
+
+          <div id="usage-view" hidden>
+            <div class="toolbar">
+              <label class="form-field usage-period">
+                <span data-i18n="usage.period">PERIOD</span>
+                <select id="usage-days">
+                  <option value="1" data-i18n="usage.today">Today</option>
+                  <option value="7" data-i18n="usage.week">7 days</option>
+                  <option value="30" data-i18n="usage.month" selected>30 days</option>
+                  <option value="366" data-i18n="usage.year">1 year</option>
+                </select>
+              </label>
+            </div>
+            <p id="usage-status" class="empty" role="status" hidden></p>
+            <div id="usage-tables"></div>
           </div>
         </section>
 
@@ -345,6 +362,29 @@
             </div>
             <p id="currency-sync-status" class="note language-status" aria-live="polite" hidden></p>
             <p id="currency-sync-date" class="note mono rate-source-date"></p>
+          </div>
+          <div class="panel language-panel">
+            <div class="panel-head">
+              <div>
+                <h2 data-i18n="backup.panel">BACKUP</h2>
+                <p class="note" data-i18n="backup.summary">A copy of the database with providers, keys and logs.</p>
+              </div>
+              <div class="chips">
+                <button id="backup-open" class="btn" type="button" data-i18n="backup.download">DOWNLOAD</button>
+              </div>
+            </div>
+          </div>
+          <div class="panel language-panel">
+            <div class="panel-head">
+              <div>
+                <h2 data-i18n="transfer.panel">CONFIGURATION TRANSFER</h2>
+                <p class="note" data-i18n="transfer.summary">Move providers, models, combos, keys and settings to another server.</p>
+              </div>
+              <div class="chips">
+                <button id="export-open" class="btn" type="button" data-i18n="transfer.export">EXPORT</button>
+                <button id="import-open" class="btn" type="button" data-i18n="transfer.import">IMPORT</button>
+              </div>
+            </div>
           </div>
           <details id="settings-advanced" class="panel fold advanced-settings">
             <summary data-i18n="settings.advanced">ADVANCED SETTINGS</summary>

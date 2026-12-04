@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -11,11 +12,11 @@ import (
 func TestProbeReportsSlowAndRefusingProxies(t *testing.T) {
 	// The test server stands in for the proxy: a plain HTTP proxy receives the
 	// absolute request for the health URL.
-	delay := time.Duration(0)
-	status := http.StatusNoContent
+	var delay, status atomic.Int64
+	status.Store(http.StatusNoContent)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(delay)
-		w.WriteHeader(status)
+		time.Sleep(time.Duration(delay.Load()))
+		w.WriteHeader(int(status.Load()))
 	}))
 	t.Cleanup(server.Close)
 
@@ -33,15 +34,16 @@ func TestProbeReportsSlowAndRefusingProxies(t *testing.T) {
 	if got := check(config, 0); !got.Alive || got.Reason != "" {
 		t.Errorf("working proxy = %+v", got)
 	}
-	status = http.StatusProxyAuthRequired
+	status.Store(http.StatusProxyAuthRequired)
 	if got := check(config, 0); got.Alive || got.Reason != ReasonAuth {
 		t.Errorf("rejected login = %+v", got)
 	}
-	status, delay = http.StatusNoContent, 200*time.Millisecond
+	status.Store(http.StatusNoContent)
+	delay.Store(int64(200 * time.Millisecond))
 	if got := check(config, 20*time.Millisecond); got.Alive || got.Reason != ReasonTimeout {
 		t.Errorf("slow proxy = %+v", got)
 	}
-	delay = 0
+	delay.Store(0)
 	wrong := config
 	wrong.URL = "https" + server.URL[len("http"):]
 	wrong.Protocol = ProtocolHTTPS

@@ -13,6 +13,8 @@ import { openProviderDrawer } from './views/providers-modal.js'
 import { loadCombos, openComboDrawer } from './views/combos.js'
 import { loadClientKeys, openClientKeyDrawer } from './views/keys.js'
 import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
+import { loadUsage } from './views/usage.js'
+import { openBackupDrawer, openExportDrawer, openImportDrawer } from './views/backup.js'
 import { loadTwoFactorPanel, toggleTwoFactor } from './views/twofactor.js'
 import { loadSettings, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
 
@@ -110,6 +112,7 @@ export function rerenderCurrentSection() {
   if (currentSection === 'logs') {
     rerenderLiveRows()
     if (!$('history-view').hidden) loadHistory()
+    if (!$('usage-view').hidden) loadUsage()
     return
   }
   const loader = loaders[currentSection]
@@ -300,6 +303,11 @@ export async function chooseLanguage(next) {
 
 $('tab-live').addEventListener('click', () => showLogsView('live'))
 $('tab-history').addEventListener('click', () => showLogsView('history'))
+$('tab-usage').addEventListener('click', () => showLogsView('usage'))
+$('usage-days').addEventListener('change', loadUsage)
+$('backup-open').addEventListener('click', openBackupDrawer)
+$('export-open').addEventListener('click', openExportDrawer)
+$('import-open').addEventListener('click', openImportDrawer)
 $('quotas-refresh').addEventListener('click', loadQuotas)
 $('overview-show-live').addEventListener('click', () => showOverviewPane('live'))
 $('overview-show-quotas').addEventListener('click', () => showOverviewPane('quotas'))

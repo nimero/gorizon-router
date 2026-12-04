@@ -288,7 +288,7 @@ func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, int,
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, key_hash, key_prefix, allowed_models_json, allowed_ips_json,
 		       rpm_limit, rpd_limit, tpm_limit, budget_limit, budget_used, budget_window_start, reset_period,
-		       cache_enabled, compression_config_json
+		       cache_enabled, compression_config_json, expires_at
 		FROM client_keys
 		WHERE is_active = 1
 	`)
@@ -308,11 +308,15 @@ func loadClientKeys(ctx context.Context, conn queryer) ([]domain.ClientKey, int,
 			resetPeriod     string
 			cacheEnabled    int
 			compressionJSON sql.NullString
+			expiresAt       sql.NullInt64
 		)
 		if err := rows.Scan(&k.ID, &k.Name, &k.KeyHash, &k.KeyPrefix, &allowedJSON, &allowedIPsJSON,
 			&k.RPMLimit, &k.RPDLimit, &k.TPMLimit, &k.BudgetLimit, &k.BudgetUsed, &budgetWindow, &resetPeriod,
-			&cacheEnabled, &compressionJSON); err != nil {
+			&cacheEnabled, &compressionJSON, &expiresAt); err != nil {
 			return nil, 0, fmt.Errorf("store: scan client key: %w", err)
+		}
+		if expiresAt.Valid && expiresAt.Int64 > 0 {
+			k.ExpiresAt = time.Unix(expiresAt.Int64, 0).UTC()
 		}
 		if budgetWindow > 0 {
 			k.BudgetWindowStart = time.Unix(budgetWindow, 0).UTC()

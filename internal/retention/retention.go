@@ -73,7 +73,8 @@ type dailyTotals struct {
 // idx_request_logs_created_at instead of a full table scan with date().
 const foldChunkQuery = `
 	SELECT rowid, client_key_id, prompt_tokens, completion_tokens,
-	       saved_tokens, cost_in_base_currency, saved_cost
+	       saved_tokens, cost_in_base_currency, saved_cost,
+	       CASE WHEN model_used <> '' OR is_cache_hit = 1 THEN model_requested ELSE '' END
 	FROM request_logs
 	WHERE created_at >= ? AND created_at < ?
 	ORDER BY rowid
@@ -111,6 +112,7 @@ func foldChunk(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 		return 0, fmt.Errorf("retention: query log chunk: %w", err)
 	}
 	totals := map[int64]*dailyTotals{}
+	models := map[string]*dailyTotals{}
 	var ids []int64
 	for rows.Next() {
 		var (
@@ -121,8 +123,9 @@ func foldChunk(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 			saved      int64
 			cost       float64
 			savedCost  float64
+			model      string
 		)
-		if err := rows.Scan(&id, &clientKey, &prompt, &completion, &saved, &cost, &savedCost); err != nil {
+		if err := rows.Scan(&id, &clientKey, &prompt, &completion, &saved, &cost, &savedCost, &model); err != nil {
 			rows.Close()
 			return 0, fmt.Errorf("retention: scan log chunk: %w", err)
 		}
@@ -142,6 +145,15 @@ func foldChunk(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 		total.saved += saved
 		total.cost += cost
 		total.savedCost += savedCost
+		byModel := models[model]
+		if byModel == nil {
+			byModel = &dailyTotals{}
+			models[model] = byModel
+		}
+		byModel.requests++
+		byModel.prompt += prompt
+		byModel.completion += completion
+		byModel.cost += cost
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -171,6 +183,20 @@ func foldChunk(ctx context.Context, conn *sql.DB, cutoff int64) (int64, error) {
 		`, day, key, total.requests, total.prompt, total.completion,
 			total.saved, total.cost, total.savedCost); err != nil {
 			return 0, fmt.Errorf("retention: fold logs into daily_stats: %w", err)
+		}
+	}
+
+	for model, total := range models {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO daily_model_stats (day, model, requests, prompt_tokens, completion_tokens, cost_in_base_currency)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (day, model) DO UPDATE SET
+				requests              = requests + excluded.requests,
+				prompt_tokens         = prompt_tokens + excluded.prompt_tokens,
+				completion_tokens     = completion_tokens + excluded.completion_tokens,
+				cost_in_base_currency = cost_in_base_currency + excluded.cost_in_base_currency
+		`, day, model, total.requests, total.prompt, total.completion, total.cost); err != nil {
+			return 0, fmt.Errorf("retention: fold logs into daily_model_stats: %w", err)
 		}
 	}
 

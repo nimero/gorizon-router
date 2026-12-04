@@ -23,6 +23,12 @@ type ClientKey struct {
 	ResetPeriod       ResetPeriod
 	CacheEnabled      bool
 	Compression       CompressionConfig
+	ExpiresAt         time.Time // zero means the key never expires
+}
+
+// Expired reports that the key stopped working before now.
+func (k ClientKey) Expired(now time.Time) bool {
+	return !k.ExpiresAt.IsZero() && !now.Before(k.ExpiresAt)
 }
 
 // AllowsModel reports whether the key may call the model or combo publicID.
