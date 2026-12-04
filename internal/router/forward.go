@@ -40,6 +40,7 @@ type delivery struct {
 	key              domain.ProviderKey
 	model            domain.Model
 	ttft             time.Duration
+	hideUsage        bool
 	subProvider      string
 	upstreamProtocol domain.APIProtocol
 	upstreamPath     string
@@ -105,10 +106,17 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	if err != nil {
 		return nil, err
 	}
+	plainBody, plainShape := body, shape
+	body, shape, askedUsage, err := requestStreamUsage(body, shape, provider)
+	if err != nil {
+		return nil, err
+	}
 	body, shape, err = applyProviderCompat(body, shape, provider.Compat)
 	if err != nil {
 		return nil, err
 	}
+	// A compat profile may strip the option again.
+	askedUsage = askedUsage && streamIncludesUsage(shape.Raw)
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
 			return !tried[candidate.ID] && !s.quotaExhausted(candidate)
@@ -187,6 +195,19 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			return nil, err
 		}
 
+		if askedUsage && rejectedStreamUsage(resp) {
+			cancel()
+			closeBody(resp.Body)
+			s.breakerAbort(provider.ID)
+			body, shape, err = applyProviderCompat(plainBody, plainShape, provider.Compat)
+			if err != nil {
+				return nil, err
+			}
+			askedUsage = false
+			delete(tried, key.ID)
+			continue
+		}
+
 		if retriableKeyStatus(resp.StatusCode) {
 			if resp.StatusCode == http.StatusTooManyRequests {
 				s.metrics.ObserveUpstreamError(provider.ID, "429")
@@ -249,6 +270,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			subProvider:      subProviderFromHeader(resp.Header),
 			upstreamProtocol: upstreamProtocol(provider),
 			upstreamPath:     upstreamPath(r.URL.Path, shape),
+			hideUsage:        askedUsage && shape.ClientPath == chatCompletionsPath && shape.ClientProtocol != domain.ProtocolAnthropic,
 		}, nil
 	}
 }

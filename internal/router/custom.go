@@ -1,9 +1,11 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -28,8 +30,40 @@ func hasDotSegment(path string) bool {
 	return false
 }
 
+// maxReplayBody bounds the custom request kept in memory for a key retry.
+const maxReplayBody = 1 << 20
+
+// replayableBody buffers a small body of known length when another key exists to
+// retry with. Otherwise it returns nil and the body is streamed.
+func (s *Server) replayableBody(r *http.Request, providerID int64) ([]byte, func()) {
+	none := func() {}
+	if r.ContentLength < 0 || r.ContentLength > maxReplayBody || len(s.cache.ProviderKeys(providerID)) < 2 {
+		return nil, none
+	}
+	slots := s.bodyLimiter.slotCount(r.ContentLength)
+	if !s.bodyLimiter.acquire(r.Context(), slots) {
+		return nil, none
+	}
+	release := func() { s.bodyLimiter.release(slots) }
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		// What was read is gone, so the upstream request fails on the same error.
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(data), errorReader{err}))
+		release()
+		return nil, none
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	return data, release
+}
+
+type errorReader struct{ err error }
+
+func (e errorReader) Read([]byte) (int, error) { return 0, e.err }
+
 // handleCustom forwards a registered prefix to its provider with the client's
-// auth, limits and proxy rules applied, and the body streamed untouched.
+// auth, limits and proxy rules applied and the body untouched.
 func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
 	if s.routes == nil {
@@ -75,55 +109,87 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
-	ctx, cancel := context.WithCancel(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, s.customBody)
-	req, err := http.NewRequestWithContext(
-		proxy.WithRoute(ctx, routeFor(provider, upstreamKey)),
-		r.Method, target, r.Body,
+	replay, release := s.replayableBody(r, provider.ID)
+	defer release()
+	tried := map[int64]bool{}
+	var (
+		resp   *http.Response
+		cancel context.CancelFunc
 	)
-	if err != nil {
-		cancel()
-		s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusBadGateway, "could not build the upstream request", start)
-		writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
-		return
-	}
-	req.ContentLength = r.ContentLength
-	copyRequestHeaders(req.Header, r.Header)
-	applyProviderHeaders(req.Header, provider.Compat)
-	req.Header.Del("Host")
-	req.Header.Del("Accept-Encoding")
-	setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
-
-	timedOut := &atomic.Bool{}
-	timer := time.AfterFunc(s.headerTimeout, func() {
-		timedOut.Store(true)
-		cancel()
-	})
-	resp, err := s.client.Do(req)
-	timer.Stop()
-	if timedOut.Load() {
-		cancel()
-		if resp != nil && resp.Body != nil {
-			resp.Body.Close()
+	for {
+		tried[upstreamKey.ID] = true
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(r.Context())
+		var body io.Reader = r.Body
+		if replay != nil {
+			body = bytes.NewReader(replay)
 		}
-		resp = nil
-		err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
-	}
-	if err != nil {
-		cancel()
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusRequestEntityTooLarge, "custom request body exceeds the limit", start)
-			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "custom request body exceeds the limit")
+		req, err := http.NewRequestWithContext(
+			proxy.WithRoute(ctx, routeFor(provider, upstreamKey)),
+			r.Method, target, body,
+		)
+		if err != nil {
+			cancel()
+			s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusBadGateway, "could not build the upstream request", start)
+			writeError(w, http.StatusBadGateway, "upstream_unavailable", "could not build the upstream request")
 			return
 		}
+		req.ContentLength = r.ContentLength
+		copyRequestHeaders(req.Header, r.Header)
+		applyProviderHeaders(req.Header, provider.Compat)
+		req.Header.Del("Host")
+		req.Header.Del("Accept-Encoding")
+		setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
+
+		timedOut := &atomic.Bool{}
+		timer := time.AfterFunc(s.headerTimeout, func() {
+			timedOut.Store(true)
+			cancel()
+		})
+		resp, err = s.client.Do(req)
+		timer.Stop()
 		if timedOut.Load() {
+			cancel()
+			if resp != nil && resp.Body != nil {
+				resp.Body.Close()
+			}
+			resp = nil
 			err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 		}
-		status := statusForError(err)
-		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
-		s.writeDispatchError(w, err, status)
-		return
+		if err != nil {
+			cancel()
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				s.logRejection(key, r, "custom:"+route.Prefix, "chat", false, http.StatusRequestEntityTooLarge, "custom request body exceeds the limit", start)
+				writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "custom request body exceeds the limit")
+				return
+			}
+			if timedOut.Load() {
+				err = fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
+			}
+			status := statusForError(err)
+			s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), "custom:"+route.Prefix, "chat", false, nil, status, false, 0, 0, 0, err.Error(), start)
+			s.writeDispatchError(w, err, status)
+			return
+		}
+		if replay == nil || !retriableKeyStatus(resp.StatusCode) {
+			break
+		}
+		// These statuses mean the provider did not run the request, so another key
+		// may. The current answer is kept when no other key is left.
+		next, nextErr := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
+			return !tried[candidate.ID] && !s.quotaExhausted(candidate)
+		})
+		if nextErr != nil {
+			break
+		}
+		s.keys.Report(provider.ID, upstreamKey.ID, resp.StatusCode, resp.Header)
+		s.quotas.Observe(upstreamKey.ID, quota.ParseHeaders(resp.Header, s.now()))
+		s.quotas.Record(upstreamKey.ID, 0)
+		cancel()
+		closeBody(resp.Body)
+		upstreamKey = next
 	}
 	defer cancel()
 	resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)

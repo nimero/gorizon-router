@@ -657,9 +657,18 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		delivery.subProvider = sub
 	default:
 		if shape.Stream {
-			observed := newUsageReader(delivery.resp.Body, modality)
+			source := delivery.resp.Body
+			if delivery.hideUsage {
+				// The guard bytes must pass through the filter too.
+				source = delivery.takeFirst()
+				delivery.resp.Header.Del("Content-Length")
+			}
+			observed := newUsageReader(source, modality)
 			observed.observe(delivery.first)
 			delivery.resp.Body = observed
+			if delivery.hideUsage {
+				delivery.resp.Body = newUsageHider(observed)
+			}
 			_ = writeResponse(w, delivery.resp, delivery.first)
 			prompt, completion = observed.Tokens()
 			if provider := observed.Provider(); provider != "" {
