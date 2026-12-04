@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// A body without Content-Length books a slot per read. Releasing the byte
-// total rounds once, so a body of 1 MiB used to return half of what it booked.
+// A chunked body books per read, so release must return what was booked, not the
+// byte total rounded once.
 func TestChunkedBodiesReleaseTheirBudget(t *testing.T) {
 	limiter := newBodyLimiter(512 << 20)
 	payload := bytes.Repeat([]byte("a"), 1<<20)

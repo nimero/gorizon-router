@@ -253,9 +253,8 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	}
 }
 
-// poolRetryAfter returns the nearest cooldown among keys this request has not
-// tried and whose local quota is not exhausted. When only tried or quota-bound
-// keys remain, the request waits at least one second before retrying.
+// poolRetryAfter returns the nearest cooldown among untried, unexhausted keys,
+// or at least one second when none are left.
 func (s *Server) keyRetryAfter(providerID int64, tried map[int64]bool) time.Duration {
 	if s.keys != nil {
 		if wait, ok := s.keys.RetryAfterWhere(providerID, func(candidate domain.ProviderKey) bool {
@@ -319,9 +318,8 @@ func retriableKeyStatus(status int) bool {
 		status == http.StatusPaymentRequired
 }
 
-// breakerFailure counts an upstream fault. breakerSuccess closes a tripped
-// breaker; a request that never reached the upstream releases a probe without
-// changing the failure history.
+// breakerFailure counts an upstream fault. A request that never reached the
+// upstream must use breakerAbort, which leaves the history alone.
 func (s *Server) breakerFailure(providerID int64) {
 	if s.breaker != nil {
 		s.breaker.RecordFailure(providerID)

@@ -486,9 +486,8 @@ func SetSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 	return nil
 }
 
-// SetAdminPasswordAndEpoch stores the password hash and the session epoch in
-// one transaction. A failure therefore cannot revoke every session while
-// leaving the old password in place.
+// SetAdminPasswordAndEpoch writes both in one transaction, so sessions are never
+// revoked while the old password stays.
 func SetAdminPasswordAndEpoch(ctx context.Context, conn *sql.DB, hash, epoch string) error {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {

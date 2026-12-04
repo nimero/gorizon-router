@@ -36,9 +36,8 @@ type BalanceProbe struct {
 	ExtraHeaders map[string]string  `json:"extra_headers,omitempty"`
 }
 
-// balanceProbeWire is the decoding shape. low_balance belonged to a rule that
-// was never implemented; stored rows may still carry it, so it is accepted and
-// dropped instead of failing the whole probe.
+// Stored rows may still carry low_balance, which was never implemented. It is
+// accepted and dropped so the whole probe does not fail.
 type balanceProbeWire struct {
 	BalanceProbe
 	LowBalance json.RawMessage `json:"low_balance,omitempty"`

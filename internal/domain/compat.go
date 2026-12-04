@@ -20,9 +20,8 @@ type CompatConfig struct {
 	AuthPrefix            *string           `json:"auth_prefix,omitempty"`
 	ExtraHeaders          map[string]string `json:"extra_headers,omitempty"`
 	EndpointOverrides     map[string]string `json:"endpoint_overrides,omitempty"`
-	// SessionHeader names a header the provider needs to keep one
-	// conversation on one backend. The router fills it when the client did
-	// not, so callers of a combo never learn which provider sits behind it.
+	// SessionHeader keeps a conversation on one backend. The router fills it when the
+	// client did not, so combo callers need not know the provider.
 	SessionHeader string `json:"session_header,omitempty"`
 }
 

@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// Every tab builds its buttons, badges, tables and numbers from these helpers.
-// ui_canon_test.go enforces that no view rolls its own; this test guards the
-// helpers themselves so a rename cannot silently disarm that check.
+// Guards the shared UI helpers, so a rename cannot silently disarm the checks in
+// ui_canon_test.go.
 func TestUICanonHelpersExist(t *testing.T) {
 	ui := readAsset(t, "web/js/ui.js")
 	for _, name := range []string{
@@ -34,8 +33,7 @@ func TestUICanonHelpersExist(t *testing.T) {
 	}
 }
 
-// Settings panels used to share one timer, so a second panel cancelled the
-// first panel's message and every message vanished after four seconds.
+// A shared timer would let one panel cancel another panel's message.
 func TestSettingsPanelsUseTheirOwnStatusLine(t *testing.T) {
 	for _, path := range []string{
 		"web/js/views/settings.js",

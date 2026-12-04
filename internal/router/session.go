@@ -7,10 +7,8 @@ import (
 	"net/http"
 )
 
-// conversationSessionID derives a stable session id for providers that pin a
-// conversation to one backend. A conversation is identified by the calling
-// key plus its opening turns (system prompt and first user message), which
-// stay the same while the history grows. Only a digest leaves the router.
+// conversationSessionID hashes the calling key and opening turns, which stay the
+// same as history grows. Only the digest leaves the router.
 func conversationSessionID(r *http.Request, body []byte) string {
 	sum := sha256.New()
 	sum.Write([]byte(clientCredential(r)))

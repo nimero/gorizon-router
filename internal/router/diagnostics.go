@@ -46,9 +46,8 @@ func (s *Server) setDispatchDiagnostics(w http.ResponseWriter, attempts int) {
 	w.Header().Set("X-Gorizon-Cache", "miss")
 }
 
-// diagnosticCost writes the cost header for a non-stream response or the
-// declared trailer for a stream. Both must be called before WriteHeader for
-// the non-stream form, and after the last byte for the trailer form.
+// diagnosticCost sets the cost header before WriteHeader for a plain response, or
+// the declared trailer after the last byte of a stream.
 func (s *Server) diagnosticCost(w http.ResponseWriter, d *delivery, prompt, completion int64, stream bool) {
 	if s.disabledDiagnostics {
 		return

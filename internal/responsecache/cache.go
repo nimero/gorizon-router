@@ -214,9 +214,8 @@ func (c *Cache) flushHits() {
 	}
 }
 
-// StoreAsync persists an entry after the response has gone to the client.
-// At most asyncStoreSlots stores or asyncStoreBytes bytes are queued; an
-// overflowing store is dropped and counted instead of pinning more memory.
+// StoreAsync persists after the response is sent. The queue is bounded by slots
+// and bytes; an overflowing store is dropped and counted.
 func (c *Cache) StoreAsync(entry Entry) {
 	// Holding the lifecycle read lock until the WaitGroup Add makes Wait
 	// either see this store or observe closed before it launches.
@@ -259,8 +258,7 @@ func (c *Cache) StoreAsync(entry Entry) {
 // DroppedStores reports background stores rejected by the async budget.
 func (c *Cache) DroppedStores() int64 { return c.droppedStores.Load() }
 
-// Wait blocks until queued stores and hit-count flushes finish, then writes
-// any remaining hit increments. It rejects later background stores, so call it
+// Wait drains queued stores and hit counts and rejects later ones, so call it
 // before closing the database.
 func (c *Cache) Wait() {
 	c.lifecycleMu.Lock()

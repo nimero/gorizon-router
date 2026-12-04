@@ -93,9 +93,8 @@ func New(cfg Config, now func() time.Time) *Breaker {
 	return &Breaker{cfg: cfg.normalized(), now: now, states: map[int64]*state{}}
 }
 
-// Allow reports whether the provider may receive a request now and, when it is
-// open, how long remains before the first probe. Exactly one request is
-// admitted when an open penalty expires.
+// Allow reports whether the provider may be tried, and the wait while it is open.
+// Exactly one probe is admitted when the penalty expires.
 func (b *Breaker) Allow(providerID int64) (bool, time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

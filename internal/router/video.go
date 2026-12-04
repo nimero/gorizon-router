@@ -98,9 +98,8 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 	s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, delivery, delivery.resp.StatusCode, false, 0, 0, 0, "", start)
 }
 
-// videoStatusPath swaps the public task id for the upstream one. Only the last
-// segment carries the task: a first-match replacement rewrites the prefix when
-// a short id such as "vid" also appears inside "/v1/video/".
+// videoStatusPath replaces only the last segment: a first-match replace would hit
+// the prefix when a short id such as "vid" occurs in "/v1/video/".
 func videoStatusPath(path, taskID, upstreamID string) string {
 	index := strings.LastIndexByte(path, '/')
 	if index < 0 || path[index+1:] != taskID {

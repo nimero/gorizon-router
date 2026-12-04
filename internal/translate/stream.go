@@ -10,9 +10,8 @@ import (
 	"sync"
 )
 
-// StreamTranslator converts an upstream SSE stream into the client protocol.
-// Write accepts arbitrary byte chunks. Close emits the terminating events that
-// the upstream omitted and is idempotent.
+// StreamTranslator converts an upstream SSE stream from arbitrary chunks. Close is
+// idempotent and emits the terminating events the upstream omitted.
 type StreamTranslator interface {
 	Write(p []byte) (int, error)
 	Close() error
@@ -81,9 +80,8 @@ func (p *sseParser) flush() []sseEvent {
 	return events
 }
 
-// Chain connects two translators: build receives a writer that feeds next, so
-// the first translator's output becomes the second one's input. Usage and
-// Close follow the outer translator.
+// Chain feeds the first translator's output into next. Usage and Close follow the
+// outer translator.
 func Chain(next StreamTranslator, build func(io.Writer) StreamTranslator) StreamTranslator {
 	first := build(chainWriter{next: next})
 	return &chainedStream{first: first, second: next}

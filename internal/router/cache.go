@@ -141,10 +141,8 @@ func usageTokens(body []byte) (int64, int64) {
 	return usageTotals(payload.Usage)
 }
 
-// estimateUsage is the last-resort bytes/4 estimate. It measures the generated
-// text only: counting the whole envelope would charge a client for ids, model
-// names and timestamps. Image, audio and video payloads carry bytes that are
-// not tokens, so they get no estimate at all.
+// estimateUsage is a bytes/4 fallback over generated text only, never ids or
+// timestamps. Media payloads get no estimate: their bytes are not tokens.
 func estimateUsage(body []byte, modality string) (int64, int64) {
 	if modality != "chat" || len(body) == 0 {
 		return 0, 0

@@ -35,9 +35,8 @@ func upstreamProtocol(provider domain.Provider) domain.APIProtocol {
 	return provider.APIProtocol
 }
 
-// translateRequest rewrites the body and the upstream path when the client
-// protocol and the provider protocol differ. It runs before model policy and
-// provider compat, which both expect the provider's own shape.
+// translateRequest adapts body and path to the provider protocol. It runs before
+// model policy and compat, which expect the provider shape.
 func (s *Server) translateRequest(body io.ReadSeeker, shape requestShape, provider domain.Provider) (io.ReadSeeker, requestShape, error) {
 	if shape.ClientPath == "/v1/responses" {
 		return s.translateResponsesRequest(body, shape, provider)
@@ -274,9 +273,8 @@ func (s *Server) translateResponses(delivery *delivery, shape requestShape) erro
 	return nil
 }
 
-// takeFirst hands the bytes read for the first-byte guard to the translator.
-// Serving them directly puts one untranslated frame in front of the translated
-// stream and keeps that frame away from the translator.
+// takeFirst feeds the first-byte guard bytes through the translator, so no
+// untranslated frame precedes the translated stream.
 func (d *delivery) takeFirst() io.ReadCloser {
 	if len(d.first) == 0 {
 		return d.resp.Body

@@ -1,6 +1,5 @@
-// Command mock is an OpenAI-compatible upstream with fixed timings. Every
-// gateway in a comparison run points at the same instance, so the differences
-// in the results come from the gateways alone.
+// Command mock is an OpenAI-compatible upstream with fixed timings, shared by all
+// gateways so only the gateways differ.
 package main
 
 import (

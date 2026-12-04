@@ -26,9 +26,8 @@ type ClientKeyInput struct {
 	Active        bool
 }
 
-// ClientKeyUpdate carries an edit of an existing key. Every optional field
-// keeps its stored value when nil, so a partial PUT cannot widen or revoke a
-// key by accident.
+// ClientKeyUpdate edits a key; a nil field keeps its stored value, so a partial
+// PUT cannot widen or revoke access by accident.
 type ClientKeyUpdate struct {
 	Name          string
 	AllowedModels *[]string

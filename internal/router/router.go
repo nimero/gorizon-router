@@ -580,9 +580,8 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		}
 	}
 
-	// A cached entry holds a complete non-stream body. Replaying it to a stream
-	// client would produce one frame that no chunk reader can parse, so stream
-	// requests always reach the provider.
+	// A cached non-stream body cannot be replayed as SSE, so stream requests always
+	// reach the provider.
 	cacheable := s.responses != nil && !shape.Stream && shape.Raw != nil && cacheEligible(key, r, modality, shape)
 	hash := ""
 	if cacheable {

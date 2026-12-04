@@ -59,9 +59,8 @@ func LoadAdminAuth(ctx context.Context, conn *sql.DB) (*adminauth.Auth, error) {
 // replaced by the reset-admin-password command in another process.
 const DefaultCredentialPoll = 10 * time.Second
 
-// WatchAdminCredentials follows the persisted session epoch. When it grows, the
-// server swaps in the new hash and every session issued with the old one stops
-// verifying, so a leaked password cannot keep working until a restart.
+// WatchAdminCredentials reloads the hash when the session epoch grows, so a leaked
+// password stops working without a restart.
 func WatchAdminCredentials(ctx context.Context, conn *sql.DB, auth *adminauth.Auth, interval time.Duration) {
 	if conn == nil || auth == nil {
 		return

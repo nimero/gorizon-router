@@ -1,14 +1,10 @@
 //go:build e2e
 
-// Package e2e runs the real gorizon binary against a scripted upstream over
-// real sockets: admin API, routing, retries, accounting, headers, currency and
-// balance probes.
+// Package e2e runs the real gorizon binary against a scripted upstream.
 //
 //	go test -tags e2e -count=1 -v ./e2e
 //
-// GORIZON_E2E_BIN reuses a prebuilt binary instead of running go build.
-// GORIZON_E2E_REAL_* variables add a run against a real provider; see
-// real_test.go.
+// GORIZON_E2E_BIN reuses a built binary; GORIZON_E2E_REAL_* adds a real provider run.
 package e2e
 
 import (

@@ -109,9 +109,8 @@ type usageBlock struct {
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
 }
 
-// usageTotals folds one reported usage block into billable totals. A native
-// Anthropic response reports cached prompt tokens apart from input tokens, so
-// the shared helper adds them back the same way the translators do.
+// usageTotals makes billable totals. Native Anthropic reports cached prompt
+// tokens apart from input tokens, so they are added back.
 func usageTotals(usage usageBlock) (int64, int64) {
 	input := maxInt64(usage.PromptTokens, usage.InputTokens)
 	completion := maxInt64(usage.CompletionTokens, usage.OutputTokens)

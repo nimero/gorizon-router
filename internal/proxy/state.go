@@ -1,6 +1,5 @@
-// Package proxy is the network boundary: pools, sticky bindings, kill switch.
-// A pooled route never falls back to direct (ErrKillSwitchTriggered), and a dead
-// sticky proxy blocks because a changed IP can ban an account.
+// Package proxy is the network boundary. A pooled route never falls back to
+// direct, and a dead sticky proxy blocks: a changed IP can ban an account.
 package proxy
 
 import (

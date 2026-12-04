@@ -56,9 +56,8 @@ func (s *Server) currencySyncTime(r *http.Request) (time.Time, bool) {
 	return time.Unix(seconds, 0).UTC(), true
 }
 
-// syncDetailForClient turns a sync error into one line the operator can act on.
-// Sync errors are built from the endpoint host and the status, never from the
-// full URL, so the detail cannot carry a credential from the query string.
+// syncDetailForClient makes one actionable line. Sync errors carry only host and
+// status, never the full URL, so no query credential leaks.
 func syncDetailForClient(err error) string {
 	detail := strings.TrimSpace(strings.TrimPrefix(err.Error(), "currency: "))
 	if detail == "" {

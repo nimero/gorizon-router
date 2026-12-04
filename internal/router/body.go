@@ -115,9 +115,8 @@ func readJSONBody(r *http.Request, limiter *bodyLimiter) ([]byte, func(), error)
 	return buf.Bytes(), release, nil
 }
 
-// multipartBody keeps the spooled upload open across retries. Each attempt
-// gets its own section reader, so a transport still draining the previous
-// attempt cannot move the next attempt's offset.
+// multipartBody keeps the spooled upload across retries. Each attempt gets its own
+// section reader, so a draining transport cannot move the next offset.
 type multipartBody struct {
 	file *os.File
 	size int64

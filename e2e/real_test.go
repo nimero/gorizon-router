@@ -13,16 +13,14 @@ import (
 	"time"
 )
 
-// TestRealProvider sends real traffic through gorizon to a real provider.
-// It runs only when the variables are set; the key never leaves the process
-// and is not printed.
+// TestRealProvider runs only when these are set; the key is never printed.
 //
 //	GORIZON_E2E_REAL_BASE_URL   https://openrouter.ai/api/v1
 //	GORIZON_E2E_REAL_KEY        provider API key
 //	GORIZON_E2E_REAL_MODEL      model id at the provider
 //	GORIZON_E2E_REAL_PROTOCOL   openai (default) or anthropic
-//	GORIZON_E2E_REAL_CURRENCY   price currency of the provider, e.g. RUB (optional)
-//	GORIZON_E2E_REAL_PROBE      balance probe JSON, e.g. {"path":"/v1/credits","fields":{"balance":"data.balance"}} (optional)
+//	GORIZON_E2E_REAL_CURRENCY   price currency, e.g. RUB (optional)
+//	GORIZON_E2E_REAL_PROBE      balance probe JSON (optional)
 func TestRealProvider(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("GORIZON_E2E_REAL_BASE_URL"))
 	secret := strings.TrimSpace(os.Getenv("GORIZON_E2E_REAL_KEY"))

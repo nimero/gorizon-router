@@ -182,11 +182,8 @@ func UpsertSyncedModels(ctx context.Context, conn *sql.DB, providerID int64, mod
 	return result.Added, err
 }
 
-// SyncModels applies one synchronization pass. Full mode explicitly overwrites
-// prices, context length and modalities on existing rows. A row whose price was
-// set by hand keeps both its price and its price_source: only an explicit edit
-// changes them. Missing upstream values never erase a stored value, and the
-// stored currency is never touched.
+// SyncModels never erases a value or touches currency. Full mode overwrites prices,
+// context and modalities, except prices set by hand.
 func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []SyncedModel, full bool) (SyncResult, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {

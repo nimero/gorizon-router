@@ -22,9 +22,8 @@ var (
 	metadataIPv4 = netip.MustParseAddr("100.100.100.200")
 )
 
-// Control rejects link-local unicast, which covers 169.254.0.0/16 and
-// fe80::/10, the unspecified address, the AWS and Alibaba metadata addresses.
-// A zone suffix such as fe80::1%eth0 is handled.
+// Control rejects link-local (including zoned) and unspecified addresses and the
+// AWS and Alibaba metadata endpoints.
 func Control(network, address string, _ syscall.RawConn) error {
 	switch network {
 	case "tcp", "tcp4", "tcp6":

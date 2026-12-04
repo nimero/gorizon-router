@@ -10,10 +10,8 @@ import (
 	"gorizon-router/internal/domain"
 )
 
-// withUpstreamModel names the chosen target's upstream model in a JSON body.
-// Clients address combos and aliases by their public name, which providers
-// do not know. A body that already names the upstream model passes through
-// byte-identical.
+// withUpstreamModel swaps a public combo or alias name for the upstream model.
+// A body that already names it passes through byte-identical.
 func withUpstreamModel(body io.ReadSeeker, shape requestShape, upstreamID string) (io.ReadSeeker, requestShape, error) {
 	if shape.Raw == nil || upstreamID == "" || shape.Model == upstreamID {
 		return body, shape, nil

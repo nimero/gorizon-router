@@ -51,9 +51,8 @@ func NewSyncer(client *http.Client, source Source, interval time.Duration, targe
 
 var defaultSyncClient = netguard.Client(15 * time.Second)
 
-// Configured reports whether a source URL is set, without fetching anything.
-// A configured source that never synced has no rates at all, which the admin
-// status has to report as stale rather than fresh.
+// Configured reports a source URL without fetching. A source that never synced
+// has no rates, which admin status must report as stale.
 func (s *Syncer) Configured(ctx context.Context) bool {
 	if s == nil || s.source == nil {
 		return false
@@ -153,9 +152,8 @@ func (s *Syncer) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	return nil, lastErr
 }
 
-// retryableSyncError reports a failure worth one more attempt: a transport
-// error, a throttle or a server-side fault. A 4xx from a healthy endpoint is a
-// configuration problem and retrying it only wastes the operator's time.
+// retryableSyncError is true for transport errors, throttling and 5xx. Any other
+// 4xx is a configuration problem that retrying cannot fix.
 func retryableSyncError(err error) bool {
 	var statusErr *statusError
 	if errors.As(err, &statusErr) {

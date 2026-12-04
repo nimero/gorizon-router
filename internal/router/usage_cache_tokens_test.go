@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// A native Anthropic response reports cached prompt tokens apart from
-// input_tokens. The translator adds them back, so the native path must too,
-// or the same conversation is billed differently depending on the route.
+// Native Anthropic reports cached tokens apart from input_tokens. Both routes must
+// add them back or the same conversation is billed differently.
 func TestNativeAnthropicUsageCountsCacheTokens(t *testing.T) {
 	body := []byte(`{"id":"msg_1","usage":{"input_tokens":10,"output_tokens":4,` +
 		`"cache_read_input_tokens":6,"cache_creation_input_tokens":2}}`)

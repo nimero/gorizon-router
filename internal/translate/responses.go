@@ -7,9 +7,8 @@ import (
 	"strings"
 )
 
-// ResponsesRequestToOpenAI rewrites a minimal OpenAI Responses request into a
-// Chat Completions request. Stateful and built-in tool features are rejected
-// because the router keeps no conversation state.
+// ResponsesRequestToOpenAI converts a minimal Responses request. Stateful and
+// built-in tool features are rejected: the router keeps no state.
 func ResponsesRequestToOpenAI(in []byte) ([]byte, error) {
 	payload, err := decodeObject(in)
 	if err != nil {

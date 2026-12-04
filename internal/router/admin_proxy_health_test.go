@@ -11,9 +11,8 @@ import (
 	"time"
 )
 
-// startLocalForwardProxy is a real HTTP forward proxy: it receives absolute
-// requests and forwards them to the origin. This is the same shape as a proxy
-// provider, unlike a handler that only returns a status code.
+// startLocalForwardProxy is a real forward proxy that relays absolute requests,
+// the shape a proxy provider has.
 func startLocalForwardProxy(t *testing.T) string {
 	t.Helper()
 	transport := &http.Transport{}

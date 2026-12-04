@@ -125,9 +125,8 @@ func (w *Writer) Run(ctx context.Context) {
 	}
 }
 
-// Batch retry policy: a busy database is transient, so the whole batch waits
-// and tries again with a growing pause. Splitting only helps when one row is
-// permanently unwritable, so it is reserved for that case.
+// A busy database is transient, so the whole batch backs off and retries.
+// Splitting is only for a row that can never be written.
 const (
 	batchWriteAttempts = 5
 	batchRetryBase     = 100 * time.Millisecond
@@ -135,9 +134,8 @@ const (
 	batchWriteTimeout  = 2 * time.Second
 )
 
-// insertWithRetry keeps a batch together while SQLite reports itself busy.
-// Splitting a transient failure to single rows multiplies the attempts by the
-// batch size and still loses events, which is what the old policy did.
+// insertWithRetry keeps the batch whole while SQLite is busy: splitting would
+// multiply attempts by the batch size and still lose events.
 func (w *Writer) insertWithRetry(ctx context.Context, batch []Event) {
 	delay := batchRetryBase
 	var lastErr error

@@ -1,6 +1,5 @@
-// Package secretbox encrypts credentials with AES-256-GCM. GORIZON_MASTER_KEY is
-// 64 hex bytes or a hashed passphrase; a missing key is a startup error. The key
-// is never written to disk.
+// Package secretbox encrypts credentials with AES-256-GCM under
+// GORIZON_MASTER_KEY (64 hex bytes or a hashed passphrase), never written to disk.
 package secretbox
 
 import (

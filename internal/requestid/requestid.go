@@ -1,6 +1,5 @@
-// Package requestid resolves or generates a per-request correlation id. The
-// generated value is ULID-like: a millisecond timestamp and 80 random bits in
-// Crockford base32.
+// Package requestid resolves or generates a correlation id: ULID-like, a
+// millisecond timestamp and 80 random bits in Crockford base32.
 package requestid
 
 import (

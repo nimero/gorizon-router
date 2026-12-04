@@ -1,6 +1,5 @@
-// Package metrics keeps process counters and histograms for the Prometheus
-// text exposition format. The hot path uses atomic counters behind a read
-// lock; rendering happens only on scrape.
+// Package metrics holds Prometheus counters and histograms. The hot path uses
+// atomics behind a read lock; rendering happens only on scrape.
 package metrics
 
 import (

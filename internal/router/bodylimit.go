@@ -24,9 +24,8 @@ func newBodyLimiter(limit int64) *bodyLimiter {
 	return &bodyLimiter{slots: make(chan struct{}, count)}
 }
 
-// slotCount rounds a byte total up to whole slots. A body without
-// Content-Length grows one read at a time, so each read books the difference
-// between the rounded totals instead of a fresh slot.
+// slotCount rounds up to whole slots. A chunked body books the difference between
+// rounded totals on each read, not a new slot.
 func (l *bodyLimiter) slotCount(n int64) int {
 	if l == nil || n <= 0 {
 		return 0
@@ -34,9 +33,8 @@ func (l *bodyLimiter) slotCount(n int64) int {
 	return int((n + bodySlotBytes - 1) / bodySlotBytes)
 }
 
-// acquire books every requested slot in one non-blocking pass. A partial
-// acquisition is rolled back immediately, so concurrent requests cannot hold
-// slots while waiting for the rest of the budget.
+// acquire books all slots or none without blocking, so requests never hold slots
+// while waiting for the rest.
 func (l *bodyLimiter) acquire(ctx context.Context, slots int) bool {
 	if l == nil || slots <= 0 {
 		return true

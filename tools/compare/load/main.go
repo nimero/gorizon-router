@@ -1,7 +1,5 @@
-// Command load drives one OpenAI-compatible endpoint with a fixed number of
-// parallel clients and prints latency percentiles. For streams, time to first
-// byte is the time to the first chunk that carries content, so a gateway that
-// sends headers early but holds the tokens back is not rewarded.
+// Command load measures latency of an OpenAI-compatible endpoint. Stream TTFB is
+// the first content chunk, so early headers alone are not rewarded.
 package main
 
 import (

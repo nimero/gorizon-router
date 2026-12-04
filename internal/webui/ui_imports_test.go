@@ -22,9 +22,8 @@ func exportNames(t *testing.T, path string) []string {
 	return names
 }
 
-// TestViewsImportEveryHelperTheyUse catches a helper that a view calls without
-// importing it. The module still loads, the render throws when the helper is
-// first reached, and only the browser notices.
+// TestViewsImportEveryHelperTheyUse catches a missing import, which loads fine and
+// fails only when the helper is first called in a browser.
 func TestViewsImportEveryHelperTheyUse(t *testing.T) {
 	helperModules := map[string]string{
 		"../ui.js":    "web/js/ui.js",

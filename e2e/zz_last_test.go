@@ -15,13 +15,11 @@ import (
 	"time"
 )
 
-// These tests change the admin password, exhaust the login throttle or may
-// leave the body budget drained, so they run after every other scenario (Go
-// runs files in name order).
+// These tests change the password, trip the login throttle or may drain the body
+// budget, so they run last (Go runs files in name order).
 
-// TestZYChunkedBodiesReleaseTheirBudget sends JSON bodies without
-// Content-Length. Every request must give back what it booked; with an 8 MB
-// budget a leak turns into 503 server_busy within a few requests.
+// A body without Content-Length must return all it booked: under an 8 MB budget
+// a leak turns into 503 server_busy within a few requests.
 func TestZYChunkedBodiesReleaseTheirBudget(t *testing.T) {
 	a := newAdmin(t, adminPassword)
 	a.provider(t, providerSpec{Name: "e2e-chunked", Keys: []string{"sk-chunked"},

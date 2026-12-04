@@ -47,6 +47,8 @@ docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
 docker logs gorizon | grep /admin/setup              # одноразовая ссылка для пароля администратора
 ```
 
+Тег `edge` обновляется при ручном запуске CI, поэтому может отставать от `main`.
+
 Дальше в админке на `http://127.0.0.1:8080/admin/`:
 
 1. «Провайдеры и ключи» → «Добавить провайдера», выберите пресет, вставьте ключи по одному в строке.
@@ -59,7 +61,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"ping"}]}'
 ```
 
-Без Docker: бинарник из [Releases](https://github.com/nimero/gorizon-router/releases) запускается командой `./gorizon serve`, из исходников `go run ./cmd/gorizon` (Go 1.27).
+Без Docker, из исходников: `go run ./cmd/gorizon` (Go 1.27). Готовых релизов пока нет.
 
 ## Подключение клиентов
 
@@ -194,7 +196,7 @@ go test -race ./...
 node scripts/visual-check.mjs   # нужны Node 22+ и Chrome или Edge
 ```
 
-CI на каждый push проверяет `gofmt`, `go vet`, `go mod tidy`, тесты с `-race`, `govulncheck`, визуальные проверки админки в обеих темах на десктопе и 390 px, end-to-end сценарии и Docker-образ. Устройство кода, глоссарий и профили совместимости описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+CI на каждый push в `main` проверяет `gofmt`, `go vet`, `go mod tidy`, тесты с `-race`, `govulncheck`, end-to-end сценарии и примеры. На pull request, тегах и при ручном запуске добавляются Docker-образ и визуальные проверки админки в обеих темах на десктопе и 390 px. Устройство кода, глоссарий и профили совместимости описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Лицензия
 

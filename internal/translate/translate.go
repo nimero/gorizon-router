@@ -1,6 +1,5 @@
-// Package translate converts requests, responses and SSE streams between the
-// OpenAI Chat Completions and Anthropic Messages wire formats. The functions
-// are pure: no network, no stored state.
+// Package translate converts requests, responses and SSE streams between OpenAI
+// and Anthropic formats. It is pure: no network, no state.
 package translate
 
 import (
@@ -34,10 +33,8 @@ func IsUnsupported(err error) bool {
 	return ok
 }
 
-// PromptCompletion folds one usage report into billable totals. Anthropic
-// reports cache reads and cache writes apart from input tokens; for billing
-// they are prompt tokens. Both the native path and the translators use this so
-// a cached prompt is charged the same way either way.
+// PromptCompletion bills Anthropic cache reads and writes as prompt tokens, the
+// same way on the native and translated paths.
 func PromptCompletion(input, output, cacheRead, cacheCreation int64) (int64, int64) {
 	return input + cacheRead + cacheCreation, output
 }

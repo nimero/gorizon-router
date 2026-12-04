@@ -15,9 +15,8 @@ func readAsset(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// The model picker adds its checkboxes to the drawer body after the baseline
-// snapshot and re-renders them on every search. If the snapshot read them, an
-// untouched drawer would report unsaved changes.
+// The model picker re-renders its checkboxes after the baseline snapshot, so the
+// snapshot must skip them or an untouched drawer looks edited.
 func TestDrawerSnapshotIgnoresPickerControls(t *testing.T) {
 	ui := readAsset(t, "web/js/ui.js")
 	if !strings.Contains(ui, `hasAttribute('data-dirty-ignore')`) {

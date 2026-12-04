@@ -106,9 +106,8 @@ func EncryptLegacySecrets(ctx context.Context, conn *sql.DB, box *secretbox.Box)
 	return total, nil
 }
 
-// ScrubPlaintextSecrets removes historical plaintext after the encryption
-// migration. SQLite keeps old pages in the WAL and free pages, so checkpoint
-// plus VACUUM deletes them.
+// ScrubPlaintextSecrets checkpoints and vacuums after encryption, because SQLite
+// keeps old plaintext in the WAL and free pages.
 func ScrubPlaintextSecrets(ctx context.Context, conn *sql.DB) error {
 	if _, err := conn.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return fmt.Errorf("store: checkpoint before scrub: %w", err)

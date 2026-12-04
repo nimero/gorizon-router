@@ -127,9 +127,8 @@ func (a *Auth) Configured() bool {
 	return len(a.hash) > 0
 }
 
-// SetupToken returns the single-use setup token, generating a new one when the
-// previous token expired. fresh reports that the returned token was created
-// now, so the caller can print the link again.
+// SetupToken returns the single-use setup token, replacing an expired one. fresh
+// reports a new token, so the caller can print the link again.
 func (a *Auth) SetupToken() (token string, fresh bool) {
 	a.setupMu.Lock()
 	defer a.setupMu.Unlock()
@@ -276,9 +275,8 @@ func (a *Auth) allowsLocked(ip string, now time.Time) bool {
 	return state.count < bruteLimit
 }
 
-// pruneLocked drops expired per-IP windows. It runs at most once a second:
-// expired entries never grant access, so the scan is memory hygiene, not a
-// correctness requirement.
+// pruneLocked drops expired windows at most once a second. This is memory
+// hygiene only: an expired entry never grants access.
 func (a *Auth) pruneLocked(now time.Time) {
 	if now.Sub(a.lastPrune) < time.Second {
 		return

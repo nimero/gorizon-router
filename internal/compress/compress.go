@@ -47,9 +47,8 @@ func Apply(body []byte, cfg domain.CompressionConfig) ([]byte, error) {
 	return out, nil
 }
 
-// truncateToolOutputs shortens tool output in both wire formats: an OpenAI
-// tool message carries a string, an Anthropic tool_result block carries a
-// string or a list of text blocks.
+// truncateToolOutputs handles both wire formats: an OpenAI tool message holds a
+// string, an Anthropic tool_result a string or a list of text blocks.
 func truncateToolOutputs(messages []any, limit int) bool {
 	changed := false
 	for _, raw := range messages {
@@ -198,9 +197,8 @@ func applyWindow(payload map[string]any, messages []any, cfg domain.CompressionC
 	return true
 }
 
-// groupMessages pairs every assistant tool-call turn with the results that
-// answer it. OpenAI sends them as tool messages, Anthropic as tool_result
-// blocks inside the next user turn. A stray result forms its own group.
+// groupMessages keeps a tool call with its results (OpenAI tool messages or
+// Anthropic tool_result blocks). A stray result forms its own group.
 func groupMessages(conversation []any) [][]any {
 	groups := make([][]any, 0, len(conversation))
 	for i := 0; i < len(conversation); {

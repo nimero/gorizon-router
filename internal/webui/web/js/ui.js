@@ -29,10 +29,8 @@ export function setSectionState(name, state) {
 
 const sectionLoads = {}
 
-// refreshSection runs one load of a section at a time. A call that arrives
-// while a load is running queues a single extra pass, so a burst of actions
-// costs at most two fetches and the last change is still picked up. Only the
-// first load shows the loading state; later ones swap the rows in place.
+// One load per section at a time; calls during a load queue a single extra pass.
+// Only the first load shows the loading state.
 export function refreshSection(name, load) {
   const slot = sectionLoads[name] || (sectionLoads[name] = { running: null, again: false })
   if (slot.running) {
@@ -178,9 +176,8 @@ export function setDrawerGuard(guard, warningKey = 'drawer.unsaved') {
 }
 
 function drawerFormState() {
-  // A picker owns the value of its controls and publishes it through
-  // [data-select]; the controls themselves are skipped, so a re-render does
-  // not look like an edit.
+  // A picker publishes its value through [data-select]; its inner controls are
+  // skipped so a re-render does not look like an edit.
   const nodes = $('drawer-body').querySelectorAll('input, textarea, select, [data-select]')
   return Array.from(nodes)
     .filter((node) => !node.hasAttribute('data-dirty-ignore'))
@@ -276,9 +273,8 @@ export function makeButton(label, opts = {}) {
   return button
 }
 
-// busyWhile wraps a click handler so the button stays disabled until the
-// promise the handler returns settles, which stops a double click from
-// sending the same request twice.
+// busyWhile disables the button until the handler settles, so a double click
+// cannot send the request twice.
 export function busyWhile(button, handler) {
   return async (event) => {
     const pending = handler(event)
@@ -294,9 +290,8 @@ export function busyWhile(button, handler) {
   }
 }
 
-// drawerForm returns the nodes; callers decide where to append them. The submit
-// label follows from the mode, so a create form cannot say SAVE and an edit
-// form cannot say CREATE.
+// The submit label follows the mode, so a create form cannot say SAVE. Callers
+// decide where to append the nodes.
 export function drawerForm(options = {}) {
   const object = typeof options === 'object' && options !== null
   const editing = object ? !!options.editing : options === 'common.save'
@@ -698,9 +693,8 @@ export function dataTable(headers, { compact = false, align = [] } = {}) {
   return table
 }
 
-// armConfirm guards a destructive control with one extra press. The first
-// click relabels it, the second lets the caller's handler run. Any other
-// action, a blur or Escape disarms it.
+// armConfirm needs a second press for a destructive action; any other action,
+// blur or Escape disarms it.
 export function armConfirm(button, { labelKey, confirmKey, ms = 3000 } = {}) {
   const idle = labelKey ? t(labelKey) : button.textContent
   const confirm = t(confirmKey)
@@ -974,9 +968,8 @@ export function cellNode(node) {
   return td
 }
 
-// statusLine reports the outcome of one settings panel. Each panel owns its
-// timer, a success clears itself, and an error stays until the next attempt so
-// the operator can read it.
+// Each settings panel owns its timer. Success clears itself; an error stays until
+// the next attempt.
 const statusLineTimers = new Map()
 
 export function statusLine(id, key, { tone = 'ok', vars } = {}) {

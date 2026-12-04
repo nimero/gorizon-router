@@ -11,9 +11,8 @@ import (
 	"gorizon-router/internal/requestid"
 )
 
-// handleResponses serves POST /v1/responses. Providers that speak the Responses
-// API receive the body untouched; every other target gets a Chat Completions
-// request, translated again to Anthropic when needed.
+// handleResponses serves POST /v1/responses: untouched for Responses providers,
+// translated through Chat Completions for the rest.
 func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key domain.ClientKey) {
 	start := time.Now()
 	modality := "chat"
