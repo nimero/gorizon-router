@@ -74,14 +74,17 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 	var prompt, completion int64
 	if shape.Stream {
 		observed := newUsageReader(delivery.resp.Body, modality)
+		observed.since = start
 		observed.observe(delivery.first)
 		delivery.resp.Body = observed
 		_ = writeResponse(w, delivery.resp, delivery.first)
 		prompt, completion = observed.Tokens()
+		delivery.firstContent = observed.FirstContent()
 		if provider := observed.Provider(); provider != "" {
 			delivery.subProvider = provider
 		}
-		s.diagnosticCost(w, delivery, prompt, completion, true)
+		estimated, _ := fillPrompt(modality, delivery.resp.StatusCode, shape.Raw, prompt, completion)
+		s.diagnosticCost(w, delivery, estimated, completion, true)
 	} else if strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json") {
 		var sub string
 		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality,
@@ -96,6 +99,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 			prompt, completion = translatedPrompt, translatedCompletion
 		}
 	}
+	prompt, completion = fillPrompt(modality, delivery.resp.StatusCode, shape.Raw, prompt, completion)
 	if s.limits != nil {
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}

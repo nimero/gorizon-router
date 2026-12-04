@@ -38,7 +38,11 @@ func (s *Server) logEvent(requestID string, key domain.ClientKey, clientIP, requ
 		event.SubProvider = d.subProvider
 		event.ModelUsed = d.model.PublicID()
 		event.RouteReason = d.routeReason
-		event.TTFTms = d.ttft.Milliseconds()
+		// The logged TTFT is the first generated output of a stream; a plain
+		// response arrives whole, so only its duration means something.
+		if stream {
+			event.TTFTms = d.firstContent.Milliseconds()
+		}
 		event.Cost = s.cost(d.model, prompt, completion)
 	} else if cacheHit {
 		// A cache hit costs nothing, but the avoided spend is still useful on

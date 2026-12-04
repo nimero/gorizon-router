@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"gorizon-router/internal/translate"
 )
@@ -23,6 +24,23 @@ type usageReader struct {
 	prompt       int64
 	completion   int64
 	provider     string
+	since        time.Time
+	firstContent time.Duration
+}
+
+// FirstContent is how long after since the first generated output arrived, or
+// zero when none did.
+func (u *usageReader) FirstContent() time.Duration {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.firstContent
+}
+
+// markContent is called with the lock held.
+func (u *usageReader) markContent() {
+	if u.firstContent == 0 && !u.since.IsZero() {
+		u.firstContent = max(time.Since(u.since), time.Millisecond)
+	}
 }
 
 func newUsageReader(body io.ReadCloser, modality string) *usageReader {
@@ -92,11 +110,16 @@ type sseUsage struct {
 	} `json:"response"`
 	Choices []struct {
 		Delta struct {
-			Content string `json:"content"`
+			Content          string            `json:"content"`
+			ReasoningContent string            `json:"reasoning_content"`
+			Reasoning        string            `json:"reasoning"`
+			ToolCalls        []json.RawMessage `json:"tool_calls"`
 		} `json:"delta"`
 	} `json:"choices"`
 	Delta struct {
-		Text string `json:"text"`
+		Text        string `json:"text"`
+		Thinking    string `json:"thinking"`
+		PartialJSON string `json:"partial_json"`
 	} `json:"delta"`
 }
 
@@ -126,6 +149,10 @@ func (u *usageReader) observeLine(line string) {
 	if payload == "" || payload == "[DONE]" {
 		return
 	}
+	// Responses events carry delta as a plain string, so they are recognized by type.
+	if strings.Contains(payload, `"type":"response.`) && strings.Contains(payload, `.delta"`) {
+		u.markContent()
+	}
 	var usage sseUsage
 	if err := json.Unmarshal([]byte(payload), &usage); err != nil {
 		return
@@ -143,6 +170,13 @@ func (u *usageReader) observeLine(line string) {
 	u.completion = maxInt64(u.completion, completion)
 	for _, choice := range usage.Choices {
 		u.contentBytes += int64(len(choice.Delta.Content))
+		delta := choice.Delta
+		if delta.Content != "" || delta.ReasoningContent != "" || delta.Reasoning != "" || len(delta.ToolCalls) > 0 {
+			u.markContent()
+		}
+	}
+	if usage.Delta.Text != "" || usage.Delta.Thinking != "" || usage.Delta.PartialJSON != "" {
+		u.markContent()
 	}
 	u.contentBytes += int64(len(usage.Delta.Text))
 }

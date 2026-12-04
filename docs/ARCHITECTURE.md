@@ -48,7 +48,7 @@ gorizon-router/
 | Rolling window | A local count of requests and tokens over a window (`quota_config_json`: `{"requests":45,"window":"5h"}`) for providers without precise headers. |
 | Quota poller | Background balance polling by `providers.balance_probe_json` for each active key. The interval is configured (1 minute to 24 hours), errors back off up to 1 hour and do not change the key state. |
 | Combo | A virtual model name with a chain of targets. `fallback` goes in order, `weighted_round_robin` picks by weight, `cheapest_first` sorts by price, `least_latency` by the provider latency EWMA. |
-| TTFT | Time to the upstream response headers, or to the first byte when a fallback is available. In a combo chain a silent upstream is cancelled after `FirstByteTimeout` (3 s by default) and the request moves to the next target. |
+| TTFT | In logs: time from the request to the first generated output of a stream (text, reasoning or a tool call); empty for plain responses. Metrics and `least_latency` measure the time to upstream headers. In a combo chain a silent upstream is cancelled after `FirstByteTimeout` (3 s by default) and the request moves to the next target. |
 | RPM / TPM / RPD | Client key limits: requests per minute, requests over a sliding 24 hours, tokens per minute. RPM and RPD are checked before a request; TPM is filled from `usage` in JSON and SSE (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`). `0` means no limit. |
 | IP ACL | `allowed_ips_json` of a key: IP and CIDR list. Another address gets 403 `ip_not_allowed` before any provider call, and the attempt is logged with `client_ip`. The address comes from the socket; `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` are read only from `GORIZON_TRUSTED_PROXIES`. |
 | Upstream routing | `models.upstream_config_json`: `order`, `ignore`, `allow_fallbacks`, `quantizations`, `sort`, `extra_body`, `extra_headers`. For aggregators a `"provider"` object is injected into the JSON body, and the actual host from the response goes to `request_logs.sub_provider`. |
@@ -80,7 +80,7 @@ gorizon-router/
 | Kill switch | With a pool assigned and no healthy proxy at request time, the request is blocked (`ErrKillSwitchTriggered` -> 503) and never falls back to a direct connection. A dead sticky proxy also blocks instead of rotating. The admin API refuses a kill switch without a pool and refuses to delete a pool a kill-switch provider uses (409). |
 | Sticky proxy | A proxy pinned to one provider key (`provider_keys.sticky_proxy_id`), so its requests leave from one address. |
 | Route | Request metadata in the context: provider -> proxy pool -> sticky proxy. The router computes it, `proxy.State` executes it. |
-| Health check | An HTTP probe of each proxy every 60 s against `health_check_url` with RTT; an empty URL means a TCP ping. `2xx`, `3xx` and `401/403/404/429` from the target count as a working tunnel; `407` and `5xx` from the proxy itself give `alive=false`. The flag starts `false` (fail closed). A forward proxy resolves the target on its side: netguard protects the connection to the proxy, not the destination. |
+| Health check | An HTTP probe of each proxy every `check_interval_sec` of its pool (60 s by default, 5 s at least) against `health_check_url` with RTT; an empty URL means a TCP ping. `2xx`, `3xx` and `401/403/404/429` from the target count as a working tunnel; `407` and `5xx` from the proxy itself give `alive=false`. The flag starts `false` (fail closed). A forward proxy resolves the target on its side: netguard protects the connection to the proxy, not the destination. |
 
 ## Compatibility profiles
 
@@ -109,7 +109,7 @@ The admin UI has presets for Mistral, DeepSeek, Gemini, OpenCode Go and OpenRout
 - Runtime state is written every 15 seconds and on shutdown: a crash loses the last seconds, and a quota window comes back as a total without its history.
 - Without remaining quota in headers and without a balance probe, usage is counted from our own requests in a sliding window.
 - Conditional combos, cost routing and context compression estimate size as `bytes/4`.
-- An OpenAI-protocol stream asks for `stream_options.include_usage` and hides the extra chunk from the client; a 400 naming the option is retried without it. If `usage` never arrives, the completion is estimated as `bytes/4` and the prompt counts as zero.
+- An OpenAI-protocol stream asks for `stream_options.include_usage` and hides the extra chunk from the client; a 400 naming the option is retried without it. If `usage` never arrives, the completion and the prompt text are estimated as `bytes/4`.
 - `/custom/*` switches keys on 401, 402 and 429 only for a body of known length up to 1 MiB and with two or more keys; everything else is streamed without a retry.
 
 ## Conventions

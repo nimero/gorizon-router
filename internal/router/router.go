@@ -644,16 +644,20 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 	s.prepareDiagnostics(w, delivery, tries, "miss", shape.Stream)
 
 	var prompt, completion int64
+	cost := func(prompt, completion int64, trailer bool) {
+		prompt, completion = fillPrompt(modality, delivery.resp.StatusCode, shape.Raw, prompt, completion)
+		s.diagnosticCost(w, delivery, prompt, completion, trailer)
+	}
 	switch {
 	case hash != "" && !shape.Stream && delivery.resp.StatusCode >= 200 && delivery.resp.StatusCode < 300:
 		var sub string
 		prompt, completion, sub = s.writeCacheable(w, r, key.ID, hash, shape.Model, modality, delivery.resp,
-			func(prompt, completion int64) { s.diagnosticCost(w, delivery, prompt, completion, false) })
+			func(prompt, completion int64) { cost(prompt, completion, false) })
 		delivery.subProvider = sub
 	case !shape.Stream && strings.HasPrefix(delivery.resp.Header.Get("Content-Type"), "application/json"):
 		var sub string
 		prompt, completion, sub = s.writeMeasured(w, delivery.resp, modality,
-			func(prompt, completion int64) { s.diagnosticCost(w, delivery, prompt, completion, false) })
+			func(prompt, completion int64) { cost(prompt, completion, false) })
 		delivery.subProvider = sub
 	default:
 		if shape.Stream {
@@ -664,6 +668,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 				delivery.resp.Header.Del("Content-Length")
 			}
 			observed := newUsageReader(source, modality)
+			observed.since = start
 			observed.observe(delivery.first)
 			delivery.resp.Body = observed
 			if delivery.hideUsage {
@@ -671,10 +676,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			}
 			_ = writeResponse(w, delivery.resp, delivery.first)
 			prompt, completion = observed.Tokens()
+			delivery.firstContent = observed.FirstContent()
 			if provider := observed.Provider(); provider != "" {
 				delivery.subProvider = provider
 			}
-			s.diagnosticCost(w, delivery, prompt, completion, true)
+			cost(prompt, completion, true)
 		} else {
 			// The response may already be partially written; the client is gone then.
 			s.diagnosticCost(w, delivery, 0, 0, false)
@@ -686,6 +692,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 			prompt, completion = translatedPrompt, translatedCompletion
 		}
 	}
+	prompt, completion = fillPrompt(modality, delivery.resp.StatusCode, shape.Raw, prompt, completion)
 	if s.limits != nil {
 		s.limits.RecordTokens(key.ID, prompt+completion)
 	}

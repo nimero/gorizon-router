@@ -41,6 +41,7 @@ type delivery struct {
 	model            domain.Model
 	ttft             time.Duration
 	hideUsage        bool
+	firstContent     time.Duration
 	subProvider      string
 	upstreamProtocol domain.APIProtocol
 	upstreamPath     string

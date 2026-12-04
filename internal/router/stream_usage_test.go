@@ -168,3 +168,31 @@ func TestHiddenUsageIsStillCountedBehindTheFirstByteGuard(t *testing.T) {
 		t.Errorf("18 reported tokens did not fill the minute: %d", second.StatusCode)
 	}
 }
+
+func TestStreamWithoutUsageStillCountsThePrompt(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		sse(t, w, `data: {"choices":[{"delta":{"content":"`+strings.Repeat("b", 40)+`"}}]}`+"\n\n", doneFrame)
+	}))
+	t.Cleanup(upstream.Close)
+	// Ten estimated prompt tokens and ten completion tokens fill a limit of 20;
+	// the completion alone would not.
+	client := domain.ClientKey{ID: 1, Name: "app", KeyHash: hashKey(testClientKey), TPMLimit: 20}
+	f := newFixture(fixtureOpts{
+		providers: []domain.Provider{provider(1, "openai", upstream.URL)},
+		models:    []domain.Model{model(1, 1, "chat-model", 1)},
+		keys:      []domain.ProviderKey{key(1, 1, "a")},
+		client:    client,
+		limits:    ratelimit.NewRegistry(time.Now),
+	})
+	url := f.server(t).URL + "/v1/chat/completions"
+	body := `{"model":"chat-model","stream":true,"messages":[{"role":"user","content":"` + strings.Repeat("a", 40) + `"}]}`
+
+	first := f.request(t, http.MethodPost, url, strings.NewReader(body), "application/json")
+	defer first.Body.Close()
+	readBody(t, first)
+	second := f.request(t, http.MethodPost, url, strings.NewReader(body), "application/json")
+	defer second.Body.Close()
+	if second.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("the prompt was not counted: %d", second.StatusCode)
+	}
+}
