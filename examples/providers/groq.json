@@ -1,0 +1,10 @@
+{
+  "name": "groq",
+  "type": "groq",
+  "base_url": "https://api.groq.com/openai",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}

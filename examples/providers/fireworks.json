@@ -1,0 +1,10 @@
+{
+  "name": "fireworks",
+  "type": "custom",
+  "base_url": "https://api.fireworks.ai/inference",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}

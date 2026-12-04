@@ -1,0 +1,17 @@
+{
+  "name": "gemini",
+  "type": "custom",
+  "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true,
+  "compat": {
+    "endpoint_overrides": {
+      "/v1/chat/completions": "/chat/completions",
+      "/v1/embeddings": "/embeddings",
+      "/v1/models": "/models"
+    }
+  }
+}

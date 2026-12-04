@@ -1,0 +1,16 @@
+{
+  "name": "opencode-go",
+  "type": "opencode-go",
+  "base_url": "https://opencode.ai/inference/go",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true,
+  "compat": {
+    "extra_headers": {
+      "User-Agent": "gorizon-router/0.1.0"
+    },
+    "session_header": "x-opencode-session"
+  }
+}

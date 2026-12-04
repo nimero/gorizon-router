@@ -301,6 +301,18 @@ func CompatPresets() []CompatPreset {
 			},
 		},
 		{
+			ID:          "gemini",
+			Name:        "Gemini",
+			Description: "Maps the OpenAI paths onto the compatibility base under /v1beta/openai.",
+			Config: CompatConfig{
+				EndpointOverrides: map[string]string{
+					"/v1/chat/completions": "/chat/completions",
+					"/v1/embeddings":       "/embeddings",
+					"/v1/models":           "/models",
+				},
+			},
+		},
+		{
 			ID:          "opencode-go",
 			Name:        "OpenCode Go",
 			Description: "Sends a stable client user agent and an x-opencode-session per conversation.",

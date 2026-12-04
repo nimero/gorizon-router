@@ -1,0 +1,10 @@
+{
+  "name": "ollama",
+  "type": "ollama",
+  "base_url": "http://localhost:11434",
+  "auth_scheme": "none",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}

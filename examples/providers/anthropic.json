@@ -1,0 +1,10 @@
+{
+  "name": "anthropic",
+  "type": "anthropic",
+  "base_url": "https://api.anthropic.com",
+  "auth_scheme": "x-api-key",
+  "api_protocol": "anthropic",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}

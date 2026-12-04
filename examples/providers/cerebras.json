@@ -1,0 +1,10 @@
+{
+  "name": "cerebras",
+  "type": "custom",
+  "base_url": "https://api.cerebras.ai",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}

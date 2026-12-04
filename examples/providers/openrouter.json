@@ -1,0 +1,16 @@
+{
+  "name": "openrouter",
+  "type": "openrouter",
+  "base_url": "https://openrouter.ai/api",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true,
+  "compat": {
+    "extra_headers": {
+      "HTTP-Referer": "https://github.com/nimero/gorizon-router",
+      "X-Title": "gorizon-router"
+    }
+  }
+}

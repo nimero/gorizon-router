@@ -7,7 +7,7 @@ import { compatPresets, balanceProbePresets, rotationOptions, poolOptions, modal
 export const providerPresets = [
   { label: 'Anthropic', name: 'anthropic', type: 'anthropic', base: 'https://api.anthropic.com', auth: 'x-api-key' },
   { label: 'OpenAI', name: 'openai', type: 'openai', base: 'https://api.openai.com', auth: 'bearer' },
-  { label: 'Gemini', name: 'gemini', type: 'gemini', base: 'https://generativelanguage.googleapis.com', auth: 'x-goog-api-key' },
+  { label: 'Gemini', name: 'gemini', type: 'custom', base: 'https://generativelanguage.googleapis.com/v1beta/openai', auth: 'bearer', compatPreset: 'gemini' },
   { label: 'Mistral', name: 'mistral', type: 'mistral', base: 'https://api.mistral.ai', auth: 'bearer', compatPreset: 'mistral' },
   { label: 'DeepSeek', name: 'deepseek', type: 'deepseek', base: 'https://api.deepseek.com', auth: 'bearer', compatPreset: 'deepseek' },
   { label: 'OpenRouter', name: 'openrouter', type: 'openrouter', base: 'https://openrouter.ai/api', auth: 'bearer', compatPreset: 'openrouter' },

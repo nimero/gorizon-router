@@ -1,0 +1,15 @@
+{
+  "name": "cohere",
+  "type": "custom",
+  "base_url": "https://api.cohere.ai/compatibility",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true,
+  "compat": {
+    "strip_fields": [
+      "stream_options"
+    ]
+  }
+}

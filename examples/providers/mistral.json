@@ -1,0 +1,24 @@
+{
+  "name": "mistral",
+  "type": "mistral",
+  "base_url": "https://api.mistral.ai",
+  "auth_scheme": "bearer",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true,
+  "compat": {
+    "strip_fields": [
+      "store",
+      "stream_options"
+    ],
+    "rename_fields": {
+      "max_completion_tokens": "max_tokens"
+    },
+    "role_mapping": {
+      "developer": "system"
+    },
+    "merge_consecutive_roles": true,
+    "strip_empty_tool_content": true
+  }
+}

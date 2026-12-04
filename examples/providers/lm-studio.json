@@ -1,0 +1,10 @@
+{
+  "name": "lm-studio",
+  "type": "custom",
+  "base_url": "http://localhost:1234",
+  "auth_scheme": "none",
+  "api_protocol": "openai",
+  "key_rotation": "round_robin",
+  "auto_sync_models": true,
+  "enabled": true
+}
