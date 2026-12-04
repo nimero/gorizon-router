@@ -1,0 +1,19 @@
+name: Feature request
+description: Something the router should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task, and what stands in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would solve it?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds you tried

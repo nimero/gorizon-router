@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Remove API keys, client keys, passwords and private addresses before you
+        paste anything. Security problems go to a private report, not here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `gorizon version`, or the image tag.
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and client
+      placeholder: "DeepSeek, Claude Code"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server log lines or the `X-Request-Id` and `X-Gorizon-*` response headers.
+      render: text
