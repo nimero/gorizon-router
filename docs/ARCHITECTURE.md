@@ -1,111 +1,120 @@
-# Gorizon: устройство
+# Gorizon: how it works
 
-Справочник для тех, кто читает или меняет код. Как пользоваться роутером, описано в [README](../README.md).
+A reference for people who read or change the code. How to use the router is described in the [README](../README.en.md).
 
-## Структура (границы из ТЗ)
+## Layout
 
 ```
 gorizon-router/
-├── cmd/gorizon/          # точка входа: ENV, воркеры, HTTP, graceful shutdown
+├── cmd/gorizon/          # entry point: environment, workers, HTTP, graceful shutdown
 ├── internal/
-│   ├── adminauth/        # bcrypt + JWT HttpOnly cookie, brute-force guard
-│   ├── domain/           # чистый домен: типы, делающие невалидные состояния невозможными
-│   ├── cache/            # ГРАНИЦА 1: горячий путь — immutable snapshot за atomic pointer
-│   ├── compress/         # сжатие контекста: tool truncation + sliding window
-│   ├── currency/         # конвертация стоимости в базовую валюту
-│   ├── customroute/       # реестр /custom/* -> provider (longest prefix)
-│   ├── totp/             # TOTP (RFC 6238) и резервные коды для второго фактора админки
-│   ├── store/            # МОСТ: SQLite -> Snapshot (единственный writer кэша)
-│   ├── retention/        # воркер TTL: свёртка логов в daily_stats (7 дней), очистка response_cache
-│   ├── db/               # ГРАНИЦА 3: SQLite (WAL), прагмы, миграции (embed SQL)
+│   ├── adminauth/        # bcrypt, JWT in an HttpOnly cookie, brute-force guard
+│   ├── domain/           # pure domain: types that make invalid states impossible
+│   ├── cache/            # BOUNDARY 1: hot path, an immutable snapshot behind an atomic pointer
+│   ├── compress/         # context compression: tool truncation and a sliding window
+│   ├── currency/         # converting cost to the base currency
+│   ├── customroute/      # registry of /custom/* -> provider (longest prefix)
+│   ├── totp/             # TOTP (RFC 6238) and recovery codes for the admin second factor
+│   ├── store/            # BRIDGE: SQLite -> snapshot (the only writer of the cache)
+│   ├── retention/        # TTL worker: folds logs into daily_stats (7 days), cleans response_cache
+│   ├── db/               # BOUNDARY 3: SQLite (WAL), pragmas, embedded SQL migrations
 │   │   └── migrations/
-│   ├── keypool/          # ротация ключей провайдера, Cooldown (429), Dead (401/402), Registry
-│   ├── livetail/         # SSE-хаб живых событий для админки
-│   ├── quota/            # квоты: парсинг заголовков, скользящее окно, поллер балансов
-│   ├── proxy/            # ГРАНИЦА 2: RoundTripper, прокси-пулы, sticky, health-check, Kill Switch
-│   ├── ratelimit/        # RPM/TPM клиентских ключей скользящим окном
-│   ├── requestlog/       # асинхронный batched writer request_logs (переполнение -> drop, не блокировка)
-│   ├── router/           # ГРАНИЦА 4: HTTP /v1 — auth, /v1/models, потоковый прокси, Комбо
-│   ├── videotask/        # маппинг video task_id -> provider/key
-│   ├── webui/            # embed админки (HTML/CSS/JS без сборки)
-│   └── runtimepersist/   # фоновый flush статусов ключей и окон квот в SQLite
-├── Dockerfile            # multi-stage: Go build -> alpine nonroot
-└── docker-compose.yml    # порт, volume ./data:/app/data, healthcheck
+│   ├── keypool/          # provider key rotation, cooldown (429), dead keys (401/402)
+│   ├── livetail/         # SSE hub of live events for the admin UI
+│   ├── quota/            # quotas: header parsing, sliding window, balance poller
+│   ├── proxy/            # BOUNDARY 2: RoundTripper, proxy pools, sticky, health checks, kill switch
+│   ├── ratelimit/        # RPM, RPD and TPM of client keys over sliding windows
+│   ├── requestlog/       # asynchronous batched writer of request_logs (overflow drops, never blocks)
+│   ├── router/           # BOUNDARY 4: HTTP /v1 auth, /v1/models, streaming proxy, combos
+│   ├── videotask/        # video task_id -> provider and key
+│   ├── webui/            # embedded admin UI (HTML, CSS, JS without a build step)
+│   └── runtimepersist/   # background flush of key state, quota and limit windows to SQLite
+├── Dockerfile            # multi-stage: Go build -> alpine, nonroot
+└── docker-compose.yml    # port, data volume, healthcheck
 ```
 
-## Глоссарий домена
+## Domain glossary
 
-| Термин | Значение |
+| Term | Meaning |
 | --- | --- |
-| Model | Нормализованная модель провайдера. `PublicID` (alias, иначе `ModelID`) — то, что запрашивает клиент; `ModelID` — то, что уходит провайдеру. |
-| Modality | Род работы модели: `chat`, `embedding`, `tts`, `stt`, `image`, `video`, `rerank`. |
-| ClientKey | Виртуальный ключ `sk-grzn-...` для приложений-клиентов. В кэше и логах — только SHA-256 хеш и префикс. |
-| ProviderKey | Один upstream-ключ/аккаунт внутри пула провайдера. Статусы: `active`, `cooldown`, `exhausted`, `disabled`. |
-| Cooldown | Авто-заморозка ключа до `cooldown_until` после 429/исчерпания окна подписки. Окно берётся из `Retry-After` или `x-ratelimit-reset*` (побеждает самое длинное), по умолчанию 60 с, потолок 30 мин. |
-| Dead key | Ключ, который апстрим отклонил (401/402). Статус `exhausted`; 429 его не воскрешает. |
-| Rotation | Стратегия выбора ключа внутри провайдера: `round_robin` (взвешенный, smooth), `least_used`, `failover` (первый по id — основной). |
-| Passive sniffing | Чтение остатков из заголовков ответа провайдера (`x-ratelimit-*`, `anthropic-ratelimit-*`) на лету, без задержки стрима. |
-| Rolling window | Локальный счётчик запросов/токенов за окно (`quota_config_json`: `{"requests":45,"window":"5h"}`) для подписок без точных заголовков. |
-| Quota poller | Фоновый опрос балансов по `providers.balance_probe_json` для каждого активного ключа. Интервал задаётся в конфиге (1 минута–24 часа), ошибки повторяются с экспоненциальной задержкой до 1 часа и не меняют статус ключа. |
-| Combo | Виртуальное имя модели с цепочкой целей. `fallback` идёт по порядку, `weighted_round_robin` выбирает по весам, `cheapest_first` сортирует по цене, `least_latency` — по EWMA задержки провайдера. |
-| TTFT | Время до первого байта ответа. В комбо-цепочке молчащий апстрим отменяется через `FirstByteTimeout` (по умолчанию 3 с) и запрос уходит следующей цели. |
-| RPM / TPM / RPD | Лимиты клиентского ключа: запросы в минуту, запросы за скользящие 24 часа и токены в минуту. RPM/RPD проверяются до запроса; TPM пополняется токенами из `usage` non-stream JSON и SSE-чанков (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`), а без `usage` — оценкой `bytes/4`. `0` — без лимита. |
-| IP ACL | `allowed_ips_json` ключа: список IP/CIDR. Чужой адрес получает 403 `ip_not_allowed` до обращения к провайдеру, попытка пишется в лог с `client_ip`. Адрес берётся из сокета, а `X-Forwarded-For`/`CF-Connecting-IP`/`X-Real-IP` читаются только от `GORIZON_TRUSTED_PROXIES`. |
-| Upstream routing | `models.upstream_config_json`: `order`, `ignore`, `allow_fallbacks`, `quantizations`, `sort`, `extra_body`, `extra_headers`. Для агрегаторов объект `"provider"` инжектится в JSON-тело, а фактический хостер из ответа (`provider` или заголовок) пишется в `request_logs.sub_provider`. |
-| Budget | Финансовый лимит ключа в базовой валюте. Расход начисляется в памяти, сбрасывается в SQLite раз в 15 с и учитывает `reset_period` (daily/monthly); исчерпанный бюджет отвечает 402 до обращения к провайдеру. |
-| Async writer | `requestlog.Writer`: буферизированный канал + пакетная запись в `request_logs`; при переполнении событие дропается (счётчик `Dropped`), HTTP-ответ не ждёт SQLite. При shutdown очередь дочищается. |
-| Cost | Стоимость = `prompt*input_price + completion*output_price` за 1M токенов. Валюта: явная `models.currency`, иначе `providers.price_currency`, иначе базовая из `settings["currency"]`; конвертация в базу идёт по этой эффективной валюте. |
-| Price currency | `providers.price_currency` задаёт валюту цен провайдера. Пустая `models.currency` наследует её, `POST /admin/providers/{id}/models/reset-currency` с `{"scope":"all"\|"sync"}` очищает явные валюты моделей. |
-| Balance probe | `providers.balance_probe_json`: путь, метод, JSON-пути полей, валюта, делитель, интервал и переопределение auth. Пресеты OpenRouter и DeepSeek, проверка через `POST /admin/providers/{id}/balance-probe/test`. |
-| Video task | `POST /v1/video/generations` возвращает id и сохраняет маппинг id -> provider + provider key (миграция `0008` с каскадным удалением). `GET` поллит только владелец ключа ровно тем ключом, который создал задачу; маппинги живут 30 дней и ограничены 1000 на ключ. |
-| Custom route | Префикс из `settings["custom_routes"]` (`{"routes":[{"prefix":"/custom/x","provider_id":1}]}`) проксируется как есть: тот же метод, тело, query; auth, лимиты и прокси-пулы применяет Gorizon. Ключ с непустым `allowed_models` получает маршрут только явным разрешением `custom:<prefix>`. |
-| Compression | `compression_config_json` ключа: обрезка tool-выводов в середине и скользящее окно (system-промпт и последние N сообщений). Оценка токенов — `bytes/4`. |
-| Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
-| Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
-| Admin 2FA | Необязательный второй фактор: `settings[admin_totp]` (секрет, последний принятый шаг, хеши резервных кодов) зашифрован мастер-ключом и скрыт из API настроек. `POST /admin/login` принимает `code`; `GET /admin/2fa`, `POST /admin/2fa/setup`, `/enable`, `/disable`. Принятый код повторно не действует, включение завершает остальные сессии, аварийное снятие: `gorizon disable-2fa`. |
-| Currency sync | Воркер `currency.Syncer` забирает курсы из `settings["currency_sync"]` (JSON, CBR XML, ECB XML или свой XML-маппинг) и атомарно заменяет живой конвертер; ручные курсы работают без воркера. |
-| Admin UI | `/admin/` — встроенная через `embed` админка по локальной UI-спецификации: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage, локализация EN/RU в `settings["ui_language"]`. Интерактивный CRUD: action headers с поиском, правый drawer 460px, пресеты провайдеров, inline-ключи и квоты, редактор комбо, массовый импорт прокси и ping. |
-| Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`, `/admin/quotas`: только с admin-сессией. Ключи отдаются маской, proxy URL без credentials, секреты settings как `[redacted]`. |
-| Admin CRUD | `POST/PUT/PATCH/DELETE /admin/providers`, `/admin/providers/{id}/keys`, `/admin/providers/{id}/models`, `/admin/combos`, `/admin/client-keys`, `/admin/proxy-pools`, `/admin/proxy-pools/{id}/proxies`, `/admin/settings`; `POST /admin/providers/{id}/models/sync`, `/admin/providers/{id}/models/reset-currency`, `/admin/providers/{id}/balance-probe/test`, `/admin/currency/sync`; `PUT /admin/password`. После записи hot snapshot и keypool/quota перезагружаются без рестарта. |
-| Admin language | `PUT /admin/settings/ui_language` с `{"value":"en|ru"}`: сохраняет язык в `settings`, `/admin/session` возвращает его для начальной загрузки. |
-| Admin quotas | `GET /admin/quotas`: runtime-окна по каждому provider key (requests/tokens, reset) и последнее upstream-наблюдение (balance, remaining, reset). Данные из памяти `quota.Registry`, без SQLite на горячем пути. |
-| Provider key reset | `POST /admin/providers/{providerID}/keys/{keyID}/reset`: снимает cooldown/exhausted, пишет `status='active'` в SQLite и сразу обновляет живой pool, без рестарта. |
-| Log history | `GET /admin/logs?limit=&client_key_id=&provider_key_id=&model=&status=&cache=1&client_ip=`: до 500 последних строк `request_logs`, новые сверху; в каждой строке есть `client_ip`, `sub_provider` и признак стрима. |
-| Snapshot | Неизменяемый срез горячего состояния; публикация заменой указателя. |
-| daily_stats | Компактные суточные суммы по клиентским ключам. Заполняется воркером ретенции перед удалением логов; `client_key_id = 0` — запрос без ключа. |
-| Retention | Логи живут строго 7 дней: перед удалением суммы сворачиваются в `daily_stats` в той же транзакции. Просроченный `response_cache` и video-маппинги старше 30 дней удаляются тем же проходом. |
-| Provider | Upstream AI-сервис в горячем состоянии: name, type, base_url, привязка к прокси-пулу. Креды лежат отдельно в `provider_keys`. |
-| Kill Switch | Строгий режим (ТЗ модуль 6): если у провайдера назначен пул прокси и в момент запроса нет ни одного здорового прокси — запрос блокируется до дозвона (`ErrKillSwitchTriggered` → 503), фоллбэк на прямой IP запрещён. Мёртвый sticky-прокси тоже блокирует вместо ротации. Admin API не даёт включить kill switch без пула и не даёт удалить пул, назначенный kill-switch провайдеру (409). |
-| Sticky proxy | Прокси, закреплённый за конкретным ключом провайдера (`provider_keys.sticky_proxy_id`) — критично для подписок Claude/ChatGPT. |
-| Route | Метаданные запроса в контексте: provider → пул прокси → sticky-прокси. Вычисляет роутер (фаза 3), исполняет `proxy.State`. |
-| Health check | HTTP-проба каждого прокси раз в 60 с по `health_check_url` с замером RTT; пустой URL означает TCP-пинг. Ответы `2xx`, `3xx`, а также `401/403/404/429` от цели считаются признаком рабочего туннеля; `407` и `5xx` от самого прокси дают `alive=false`. Флаг стартует `false` (fail-closed). Forward-прокси резолвит цель на своей стороне: netguard защищает соединение с прокси, а не адрес назначения. |
+| Model | A normalized provider model. `PublicID` (the alias, otherwise `ModelID`) is what a client asks for; `ModelID` is what goes to the provider. |
+| Modality | The kind of work a model does: `chat`, `embedding`, `tts`, `stt`, `image`, `video`, `rerank`. |
+| ClientKey | A virtual `sk-grzn-...` key for client applications. Cache and logs hold only its SHA-256 hash and prefix. |
+| ProviderKey | One upstream key or account in a provider's pool. States: `active`, `cooldown`, `exhausted`, `disabled`. |
+| Cooldown | A key is frozen until `cooldown_until` after a 429 or an exhausted subscription window. The wait comes from `Retry-After` or `x-ratelimit-reset*` (the longest wins), 60 s by default, 30 min at most. |
+| Dead key | A key the upstream rejected (401/402). Status `exhausted`; a 429 does not revive it. |
+| Rotation | How a key is picked inside a provider: `round_robin` (smooth, weighted), `least_used`, `failover` (the first by id is primary). |
+| Passive sniffing | Reading remaining quota from provider response headers (`x-ratelimit-*`, `anthropic-ratelimit-*`) without delaying the stream. |
+| Rolling window | A local count of requests and tokens over a window (`quota_config_json`: `{"requests":45,"window":"5h"}`) for providers without precise headers. |
+| Quota poller | Background balance polling by `providers.balance_probe_json` for each active key. The interval is configured (1 minute to 24 hours), errors back off up to 1 hour and do not change the key state. |
+| Combo | A virtual model name with a chain of targets. `fallback` goes in order, `weighted_round_robin` picks by weight, `cheapest_first` sorts by price, `least_latency` by the provider latency EWMA. |
+| TTFT | Time to the upstream response headers, or to the first byte when a fallback is available. In a combo chain a silent upstream is cancelled after `FirstByteTimeout` (3 s by default) and the request moves to the next target. |
+| RPM / TPM / RPD | Client key limits: requests per minute, requests over a sliding 24 hours, tokens per minute. RPM and RPD are checked before a request; TPM is filled from `usage` in JSON and SSE (OpenAI `usage`, Anthropic `input_tokens`/`output_tokens`). `0` means no limit. |
+| IP ACL | `allowed_ips_json` of a key: IP and CIDR list. Another address gets 403 `ip_not_allowed` before any provider call, and the attempt is logged with `client_ip`. The address comes from the socket; `X-Forwarded-For`, `CF-Connecting-IP` and `X-Real-IP` are read only from `GORIZON_TRUSTED_PROXIES`. |
+| Upstream routing | `models.upstream_config_json`: `order`, `ignore`, `allow_fallbacks`, `quantizations`, `sort`, `extra_body`, `extra_headers`. For aggregators a `"provider"` object is injected into the JSON body, and the actual host from the response goes to `request_logs.sub_provider`. |
+| Budget | A key's spending limit in the base currency. Spend is counted in memory, written to SQLite every 15 s and follows `reset_period` (daily/monthly); an exhausted budget answers 402 before any provider call. |
+| Async writer | `requestlog.Writer`: a buffered channel and batched inserts into `request_logs`; on overflow the event is dropped (`Dropped` counter), and the HTTP response never waits for SQLite. The queue is drained on shutdown. |
+| Cost | `prompt*input_price + completion*output_price` per 1M tokens. Currency: `models.currency`, otherwise `providers.price_currency`, otherwise the base one from `settings["currency"]`. |
+| Price currency | `providers.price_currency` sets the currency of a provider's prices. An empty `models.currency` inherits it; `POST /admin/providers/{id}/models/reset-currency` with `{"scope":"all"\|"sync"}` clears explicit model currencies. |
+| Balance probe | `providers.balance_probe_json`: path, method, JSON paths of the fields, currency, divisor, interval and auth override. Presets for OpenRouter and DeepSeek, tested with `POST /admin/providers/{id}/balance-probe/test`. |
+| Video task | `POST /v1/video/generations` returns an id and stores id -> provider and key. Only the owning client key may poll it, with the same provider key that created the task; mappings live 30 days, at most 1000 per key. |
+| Custom route | A prefix from `settings["custom_routes"]` (`{"routes":[{"prefix":"/custom/x","provider_id":1}]}`) is proxied as is: same method, body and query, with Gorizon applying auth, limits and proxy pools. A key with a non-empty `allowed_models` needs an explicit `custom:<prefix>` grant. |
+| Compression | `compression_config_json` of a key: truncating tool output in the middle and a sliding window (system prompt and the last N messages). Tokens are estimated as `bytes/4`. |
+| Live Tail | `GET /admin/logs/stream` (SSE) streams request events; a slow subscriber loses events but never blocks the proxy. Needs an admin session. |
+| Admin session | `POST /admin/login` checks the bcrypt hash in `settings[admin_password_hash]` and sets a JWT (HS256) in an HttpOnly SameSite=Strict cookie; 5 failures from one IP in 5 minutes give 429. |
+| Admin 2FA | Optional second factor: `settings[admin_totp]` (secret, last accepted step, recovery code hashes) is encrypted with the master key and hidden from the settings API. `POST /admin/login` takes `code`; `GET /admin/2fa`, `POST /admin/2fa/setup`, `/enable`, `/disable`. An accepted code cannot be replayed, enabling ends other sessions, and `gorizon disable-2fa` is the way back in. |
+| Model sync | `router.RunModelSync` syncs providers with `auto_sync_models` every `settings["model_sync_hours"]` hours (24 by default, `0` off), the same way as the button: new models and empty fields. The last run is in `model_sync_at`. |
+| Runtime state | `runtimepersist` writes key state, quota windows, budgets and client RPM/TPM/RPD windows every 15 seconds and on shutdown. |
+| Currency sync | The `currency.Syncer` worker fetches rates from `settings["currency_sync"]` (JSON, CBR XML, ECB XML or a custom XML mapping) and swaps the live converter atomically; manual rates work without it. |
+| Admin UI | `/admin/` is embedded with `embed`: square industrial tokens, monospaced data, dark and light themes kept in localStorage, English and Russian in `settings["ui_language"]`. |
+| Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`, `/admin/quotas` need an admin session. Keys are masked, proxy URLs lose their credentials, secret settings read `[redacted]`. |
+| Admin CRUD | `POST/PUT/PATCH/DELETE` on `/admin/providers`, their `/keys` and `/models`, `/admin/combos`, `/admin/client-keys`, `/admin/proxy-pools` and their `/proxies`, `/admin/settings`; `POST /admin/providers/{id}/models/sync`, `/models/reset-currency`, `/balance-probe/test`, `/admin/currency/sync`; `PUT /admin/password`. After a write the hot snapshot, key pool and quotas reload without a restart. |
+| Admin language | `PUT /admin/settings/ui_language` with `{"value":"en\|ru"}`; `/admin/session` returns it for the first render. |
+| Admin quotas | `GET /admin/quotas`: runtime windows per provider key and the last upstream observation (balance, remaining, reset), from `quota.Registry` memory without SQLite on the hot path. |
+| Provider key reset | `POST /admin/providers/{providerID}/keys/{keyID}/reset` clears cooldown or exhausted, writes `status='active'` and updates the live pool. |
+| Log history | `GET /admin/logs?limit=&client_key_id=&provider_key_id=&model=&status=&cache=1&client_ip=`: up to 500 latest `request_logs` rows, newest first, with `client_ip`, `sub_provider` and the stream flag. |
+| Snapshot | An immutable slice of hot state, published by swapping a pointer. |
+| daily_stats | Compact daily totals per client key, filled by the retention worker before logs are deleted; `client_key_id = 0` is a request without a key. |
+| Retention | Logs live 7 days: totals are folded into `daily_stats` in the same transaction. Expired `response_cache` rows and video mappings older than 30 days go in the same pass. |
+| Provider | An upstream AI service in hot state: name, type, base URL, proxy pool. Credentials are kept apart in `provider_keys`. |
+| Kill switch | With a pool assigned and no healthy proxy at request time, the request is blocked (`ErrKillSwitchTriggered` -> 503) and never falls back to a direct connection. A dead sticky proxy also blocks instead of rotating. The admin API refuses a kill switch without a pool and refuses to delete a pool a kill-switch provider uses (409). |
+| Sticky proxy | A proxy pinned to one provider key (`provider_keys.sticky_proxy_id`), so its requests leave from one address. |
+| Route | Request metadata in the context: provider -> proxy pool -> sticky proxy. The router computes it, `proxy.State` executes it. |
+| Health check | An HTTP probe of each proxy every 60 s against `health_check_url` with RTT; an empty URL means a TCP ping. `2xx`, `3xx` and `401/403/404/429` from the target count as a working tunnel; `407` and `5xx` from the proxy itself give `alive=false`. The flag starts `false` (fail closed). A forward proxy resolves the target on its side: netguard protects the connection to the proxy, not the destination. |
 
-## Профили совместимости
+## Compatibility profiles
 
-Провайдер может хранить `compat_json`: декларативные правки для API, которые отличаются от OpenAI. Конфиг разбирается при загрузке провайдера, горячий путь его не парсит.
+A provider may store `compat_json`: declarative rewrites for APIs that differ from OpenAI. It is parsed when the provider loads, never on the hot path.
 
-| Поле | Что делает |
+| Field | What it does |
 | --- | --- |
-| `strip_fields` | удаляет поля из корня JSON |
-| `rename_fields` | переименовывает поля; цепочки запрещены |
-| `role_mapping` | заменяет роли в `messages` |
-| `merge_consecutive_roles` | склеивает подряд идущие сообщения одной роли; `tool` и сообщения с `tool_calls` не трогает |
-| `strip_empty_tool_content` | удаляет пустой `content` при наличии `tool_calls` |
-| `auth_header`, `auth_prefix` | свой заголовок и префикс; `"auth_prefix": ""` отправляет ключ как есть |
-| `extra_headers` | статичные заголовки |
-| `endpoint_overrides` | точная замена пути, например `/v1/chat/completions` → `/chat/completions` |
-| `session_header` | имя заголовка, в который Gorizon кладёт идентификатор диалога, если клиент его не прислал |
+| `strip_fields` | removes fields from the JSON root |
+| `rename_fields` | renames fields; chains are not allowed |
+| `role_mapping` | replaces roles in `messages` |
+| `merge_consecutive_roles` | merges consecutive messages of one role; leaves `tool` and messages with `tool_calls` |
+| `strip_empty_tool_content` | removes empty `content` next to `tool_calls` |
+| `auth_header`, `auth_prefix` | a custom header and prefix; `"auth_prefix": ""` sends the key as is |
+| `extra_headers` | static headers |
+| `endpoint_overrides` | exact path replacement, for example `/v1/chat/completions` -> `/chat/completions` |
+| `session_header` | name of a header that receives a conversation id when the client sent none |
 
-Правки тела применяются после `upstream_config_json` модели и только к JSON-запросам. Custom routes не проходят через правки тела.
+Body rewrites run after the model's `upstream_config_json` and only on JSON requests. Custom routes skip them.
 
-В админке есть пресеты Mistral, DeepSeek, OpenCode Go и OpenRouter. Пресет OpenCode Go задаёт `User-Agent` и `session_header: "x-opencode-session"`: Gorizon сам отправляет этот заголовок, стабильный для каждого диалога (хеш клиентского ключа и начала переписки), а значение от клиента не перезаписывает.
+The admin UI has presets for Mistral, DeepSeek, Gemini, OpenCode Go and OpenRouter. The OpenCode Go preset sets `User-Agent` and `session_header: "x-opencode-session"`: Gorizon sends a value that is stable per conversation (a hash of the client key and the opening turns) and never overwrites the client's own.
 
-`compat_json` хранится открытым текстом: не кладите туда API-ключи. Секреты живут в `provider_keys`.
+`compat_json` is stored in plain text: do not put API keys there. Secrets live in `provider_keys`.
 
-## Соглашения
+## Known boundaries
 
-- Лимиты `0` означают «без лимита» (RPM/TPM/бюджет).
-- Время в БД — unix-секунды (INTEGER); NULL — «не задано».
-- Все таблицы STRICT, перечисления защищены CHECK: невалидное значение не записывается.
-- Горячий путь (`/v1/models`, валидация ключей) не касается SQLite.
+- Runtime state is written every 15 seconds and on shutdown: a crash loses the last seconds, and a quota window comes back as a total without its history.
+- Without remaining quota in headers and without a balance probe, usage is counted from our own requests in a sliding window.
+- Conditional combos, cost routing and context compression estimate size as `bytes/4`.
+- An OpenAI-protocol stream asks for `stream_options.include_usage` and hides the extra chunk from the client; a 400 naming the option is retried without it. If `usage` never arrives, the completion is estimated as `bytes/4` and the prompt counts as zero.
+- `/custom/*` switches keys on 401, 402 and 429 only for a body of known length up to 1 MiB and with two or more keys; everything else is streamed without a retry.
 
+## Conventions
+
+- A limit of `0` means no limit (RPM, TPM, budget).
+- Time in the database is Unix seconds (INTEGER); NULL means not set.
+- All tables are STRICT and enumerations are guarded by CHECK: an invalid value is not written.
+- The hot path (`/v1/models`, client key validation) never touches SQLite.
