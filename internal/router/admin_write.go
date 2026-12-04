@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -54,7 +53,7 @@ func (s *Server) reloadProxies(ctx context.Context, poolID int64, check bool) er
 		return err
 	}
 	s.proxies.Replace(configs)
-	checker := proxy.NewHealthChecker(s.proxies, 2*time.Second)
+	checker := proxy.NewHealthChecker(s.proxies, proxy.DefaultHealthTimeout)
 	if check {
 		if poolID > 0 {
 			checker.CheckPool(ctx, poolID)

@@ -51,8 +51,9 @@ type Config struct {
 	PoolID         int64
 	URL            string
 	Protocol       Protocol
-	Strategy       string // pool strategy: round_robin, random
-	HealthCheckURL string // pool probe target; empty falls back to a TCP dial
+	Strategy       string        // pool strategy: round_robin, random
+	HealthCheckURL string        // pool probe target; empty falls back to a TCP dial
+	CheckInterval  time.Duration // zero checks on every pass of Run
 }
 
 // Route tells the transport how to reach a provider: which pool, and which
@@ -83,10 +84,12 @@ type entry struct {
 	url            *url.URL
 	proto          Protocol
 	healthCheckURL string
+	interval       time.Duration
 	dialer         proxy.Dialer // set for socks5
 	alive          atomic.Bool
 	latency        atomic.Int64 // last health check RTT, milliseconds
 	checkedAt      atomic.Int64 // last health check, unix seconds
+	reason         atomic.Pointer[string]
 	rt             atomic.Pointer[http.Transport]
 }
 
@@ -149,7 +152,7 @@ func (s *State) Replace(configs []Config) {
 			slog.Warn("proxy: skipping config with unusable URL", "id", c.ID, "error_type", errorType)
 			continue
 		}
-		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol, healthCheckURL: c.HealthCheckURL}
+		e := &entry{id: c.ID, poolID: c.PoolID, url: u, proto: c.Protocol, healthCheckURL: c.HealthCheckURL, interval: c.CheckInterval}
 		if c.Protocol == ProtocolSOCKS5 {
 			dialer, err := proxy.SOCKS5("tcp", u.Host, socksAuth(u), netguard.Dialer())
 			if err != nil {
@@ -167,6 +170,7 @@ func (s *State) Replace(configs []Config) {
 				e.alive.Store(old.alive.Load())
 				e.latency.Store(old.latency.Load())
 				e.checkedAt.Store(old.checkedAt.Load())
+				e.reason.Store(old.reason.Load())
 				if transport := old.rt.Load(); transport != nil {
 					e.rt.Store(transport)
 				}
@@ -278,6 +282,7 @@ type ProxyHealth struct {
 	Alive     bool
 	Latency   time.Duration
 	CheckedAt time.Time
+	Reason    string // why the last probe failed, empty when it passed
 }
 
 // ProxyStatus reports the live health of one proxy: (status, exists).
@@ -290,7 +295,12 @@ func (s *State) ProxyStatus(id int64) (ProxyHealth, bool) {
 	if unix := e.checkedAt.Load(); unix > 0 {
 		checked = time.Unix(unix, 0).UTC()
 	}
+	reason := ""
+	if stored := e.reason.Load(); stored != nil {
+		reason = *stored
+	}
 	return ProxyHealth{
+		Reason:    reason,
 		Alive:     e.alive.Load(),
 		Latency:   time.Duration(e.latency.Load()) * time.Millisecond,
 		CheckedAt: checked,

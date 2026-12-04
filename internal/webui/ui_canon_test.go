@@ -105,7 +105,7 @@ func i18nKeys(t *testing.T, source, from, to string) map[string]bool {
 	return keys
 }
 
-var i18nKeyPattern = regexp.MustCompile(`'([A-Za-z0-9_.]+)':`)
+var i18nKeyPattern = regexp.MustCompile(`'([A-Za-z0-9_.-]+)':`)
 
 // A message that exists in one language only renders as a raw key for half the
 // audience.

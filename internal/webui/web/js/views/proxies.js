@@ -115,7 +115,7 @@ export function renderPool(pool) {
       endpoint,
       cell(formatDateTime(proxy.LastCheckedAt)),
       cell(proxy.Alive ? formatMs(proxy.LatencyMs) : '-', 'num'),
-      cellNode(statusBadge(proxy.Alive ? 'ok' : 'bad', proxy.Alive ? 'proxies.alive' : 'proxies.dead')),
+      healthCell(proxy),
       actions,
     )
     body.append(row)
@@ -124,6 +124,13 @@ export function renderPool(pool) {
   wrap.append(table)
   card.append(wrap)
   return card
+}
+
+// A dead proxy says why, so a wrong protocol or password is visible at once.
+function healthCell(proxy) {
+  const td = cellNode(statusBadge(proxy.Alive ? 'ok' : 'bad', proxy.Alive ? 'proxies.alive' : 'proxies.dead'))
+  if (!proxy.Alive && proxy.DownReason) td.append(el('span', 'note proxy-reason', t('proxies.down.' + proxy.DownReason)))
+  return td
 }
 
 export async function pingPool(pool) {

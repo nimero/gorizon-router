@@ -173,7 +173,7 @@ func run() error {
 		return fmt.Errorf("load proxies: %w", err)
 	}
 	proxies := proxy.NewState(proxyConfigs)
-	proxyHealth := proxy.NewHealthChecker(proxies, 2*time.Second)
+	proxyHealth := proxy.NewHealthChecker(proxies, proxy.DefaultHealthTimeout)
 
 	adminAuth, err := store.LoadAdminAuth(signalCtx, conn)
 	if err != nil {
@@ -274,7 +274,7 @@ func run() error {
 	start(runtimepersist.NewWriter(writeConn, keys, quotas, budgets, 0).PersistLimits(limits).Run)
 	start(routerServer.RunModelSync)
 	start(retention.NewWorker(writeConn, time.Hour).Run)
-	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
+	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthTick) })
 
 	probeClient := &http.Client{Transport: proxies, Timeout: 10 * time.Second, CheckRedirect: netguard.SameOriginRedirect}
 	poller := quota.NewPoller(quotas, probeClient, time.Minute)

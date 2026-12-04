@@ -109,6 +109,7 @@ type ProxyAdmin struct {
 	Alive         bool
 	LatencyMs     int64
 	LastCheckedAt *time.Time
+	DownReason    string
 }
 
 // Setting is one settings row.

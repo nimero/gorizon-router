@@ -214,7 +214,7 @@ func runDoctor(ctx context.Context) []doctorCheck {
 	}
 	proxyState := proxy.NewState(proxyConfigs)
 	if len(proxyConfigs) > 0 {
-		proxy.NewHealthChecker(proxyState, 3*time.Second).Check(ctx)
+		proxy.NewHealthChecker(proxyState, proxy.DefaultHealthTimeout).Check(ctx)
 	}
 	alive, total := proxyState.Stats()
 	status := "OK"

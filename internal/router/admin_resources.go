@@ -144,6 +144,7 @@ func (s *Server) applyProxyRuntime(pools []store.ProxyPoolAdmin) {
 			if health, ok := s.proxies.ProxyStatus(proxy.ID); ok {
 				proxy.Alive = health.Alive
 				proxy.LatencyMs = 0
+				proxy.DownReason = health.Reason
 				if health.Alive {
 					proxy.LatencyMs = health.Latency.Milliseconds()
 				}
