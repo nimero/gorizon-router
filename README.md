@@ -136,7 +136,7 @@ Claude Code работает и через OpenAI-совместимых про�
 ```sh
 export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
 export GORIZON_ADMIN_PASSWORD=change-me
-docker compose up -d --build
+docker compose up -d            # готовый образ; сборка из исходников: up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 

@@ -37,6 +37,8 @@ archives:
           - zip
     files:
       - README.md
+      - README.en.md
+      - CHANGELOG.md
       - LICENSE
 
 checksum:

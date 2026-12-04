@@ -129,7 +129,7 @@ Responses carry diagnostic headers: `X-Gorizon-Provider`, `X-Gorizon-Attempts`, 
 ```sh
 export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
 export GORIZON_ADMIN_PASSWORD=change-me
-docker compose up -d --build
+docker compose up -d            # published image; build from source with up -d --build
 curl http://127.0.0.1:8080/healthz
 ```
 

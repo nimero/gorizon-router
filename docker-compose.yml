@@ -4,7 +4,8 @@ services:
       context: .
       args:
         VERSION: ${GORIZON_VERSION:-0.1.0-dev}
-    image: gorizon-router:${GORIZON_VERSION:-latest}
+    # `up` pulls this image; `up --build` builds it from the source tree instead.
+    image: ghcr.io/nimero/gorizon-router:${GORIZON_VERSION:-latest}
     container_name: gorizon-router
     ports:
       - "127.0.0.1:8080:8080"

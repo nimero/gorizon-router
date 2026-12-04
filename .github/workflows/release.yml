@@ -1,8 +1,13 @@
 name: Release
 
+# Called by CI after its checks pass, so a tag that fails them is never released.
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      snapshot:
+        description: "Build the archives without signing or publishing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,6 +41,6 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: ${{ inputs.snapshot && 'release --snapshot --clean --skip=sign,publish' || 'release --clean' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
