@@ -131,7 +131,7 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<10))
-		return nil, fmt.Errorf("model sync: %s returned %s: %s", url, resp.Status, strings.TrimSpace(string(body)))
+		return nil, &modelListError{url: url, status: resp.Status, body: strings.TrimSpace(string(body))}
 	}
 
 	var payload struct {
@@ -261,6 +261,13 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 		models = append(models, store.SyncedModel{ModelID: name, Modalities: canonicalModalities(set)})
 	}
 	return models, nil
+}
+
+// modelListError is a non-200 answer to the model list request.
+type modelListError struct{ url, status, body string }
+
+func (e *modelListError) Error() string {
+	return fmt.Sprintf("model sync: %s returned %s: %s", e.url, e.status, e.body)
 }
 
 func decodeModalitiesField(raw json.RawMessage) (flat, inputs, outputs []string) {

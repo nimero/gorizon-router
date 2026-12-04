@@ -409,6 +409,13 @@ func (s *Server) reload(ctx context.Context) error {
 	if s.limits != nil {
 		s.limits.Sync(cfg.ClientKeys)
 	}
+	if s.responses != nil {
+		ttl, budgets, err := store.LoadCacheSettings(ctx, s.db)
+		if err != nil {
+			return err
+		}
+		s.responses.Configure(ttl, budgets)
+	}
 	if s.budget != nil {
 		s.budget.Sync(cfg.ClientKeys)
 	}

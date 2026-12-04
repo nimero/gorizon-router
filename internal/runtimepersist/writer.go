@@ -13,6 +13,7 @@ import (
 	"gorizon-router/internal/budget"
 	"gorizon-router/internal/keypool"
 	"gorizon-router/internal/quota"
+	"gorizon-router/internal/ratelimit"
 )
 
 // DefaultInterval is how often runtime state is flushed.
@@ -50,8 +51,10 @@ type Writer struct {
 	quotas     *quota.Registry
 	budgets    *budget.Ledger
 	interval   time.Duration
+	limits     *ratelimit.Registry
 	mu         sync.Mutex
 	lastKeys   map[int64]keyRecord
+	lastLimits map[int64]string
 	lastQuota  map[int64]string
 	lastBudget map[int64]budgetRecord
 }
@@ -70,7 +73,14 @@ func NewWriter(conn *sql.DB, keys *keypool.Registry, quotas *quota.Registry, bud
 		lastKeys:   map[int64]keyRecord{},
 		lastQuota:  map[int64]string{},
 		lastBudget: map[int64]budgetRecord{},
+		lastLimits: map[int64]string{},
 	}
+}
+
+// PersistLimits adds the client rate-limit windows to every flush.
+func (w *Writer) PersistLimits(limits *ratelimit.Registry) *Writer {
+	w.limits = limits
+	return w
 }
 
 // Run flushes at start, on every tick and once more when ctx is cancelled.
@@ -132,6 +142,17 @@ func (w *Writer) Flush(ctx context.Context) error {
 		}
 	}
 
+	limitRecords := map[int64]string{}
+	if w.limits != nil {
+		for keyID, state := range w.limits.Snapshots() {
+			raw, err := json.Marshal(state)
+			if err != nil {
+				return err
+			}
+			limitRecords[keyID] = string(raw)
+		}
+	}
+
 	tx, err := w.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -182,8 +203,24 @@ func (w *Writer) Flush(ctx context.Context) error {
 			return err
 		}
 	}
+	limitStmt, err := tx.PrepareContext(ctx, `UPDATE client_keys SET limit_state_json = ? WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer limitStmt.Close()
+	for keyID, raw := range limitRecords {
+		if previous, ok := w.lastLimits[keyID]; ok && previous == raw {
+			continue
+		}
+		if _, err := limitStmt.ExecContext(ctx, raw, keyID); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	for keyID, raw := range limitRecords {
+		w.lastLimits[keyID] = raw
 	}
 	for keyID, record := range keyRecords {
 		w.lastKeys[keyID] = record

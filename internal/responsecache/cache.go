@@ -53,10 +53,10 @@ type Entry struct {
 // Cache is the SQLite-backed exact response cache.
 type Cache struct {
 	db       *sql.DB
-	ttl      time.Duration
+	ttl      atomic.Int64
 	now      func() time.Time
-	maxBytes int64
-	maxRows  int
+	maxBytes atomic.Int64
+	maxRows  atomic.Int64
 
 	stores        sync.WaitGroup
 	storeSlots    chan struct{}
@@ -82,32 +82,40 @@ type hitKey struct {
 // New returns a cache that keeps entries for ttl within an aggregate budget.
 // Omit limits to use DefaultMaxBytes and DefaultMaxRows.
 func New(db *sql.DB, ttl time.Duration, now func() time.Time, limits ...Limits) *Cache {
-	if ttl <= 0 {
-		ttl = 24 * time.Hour
-	}
 	if now == nil {
 		now = time.Now
 	}
-	budget := Limits{MaxBytes: DefaultMaxBytes, MaxRows: DefaultMaxRows}
-	if len(limits) > 0 {
-		if limits[0].MaxBytes > 0 {
-			budget.MaxBytes = limits[0].MaxBytes
-		}
-		if limits[0].MaxRows > 0 {
-			budget.MaxRows = limits[0].MaxRows
-		}
-	}
-	return &Cache{
+	c := &Cache{
 		db:            db,
-		ttl:           ttl,
 		now:           now,
-		maxBytes:      budget.MaxBytes,
-		maxRows:       budget.MaxRows,
 		storeSlots:    make(chan struct{}, asyncStoreSlots),
 		asyncMaxBytes: asyncStoreBytes,
 		hits:          map[hitKey]int64{},
 		lastFlush:     time.Now(),
 	}
+	var budget Limits
+	if len(limits) > 0 {
+		budget = limits[0]
+	}
+	c.Configure(ttl, budget)
+	return c
+}
+
+// Configure changes the lifetime and budget of a running cache. Zero values mean
+// the defaults. Stored entries keep the expiry they were written with.
+func (c *Cache) Configure(ttl time.Duration, limits Limits) {
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
+	}
+	if limits.MaxBytes <= 0 {
+		limits.MaxBytes = DefaultMaxBytes
+	}
+	if limits.MaxRows <= 0 {
+		limits.MaxRows = DefaultMaxRows
+	}
+	c.ttl.Store(int64(ttl))
+	c.maxBytes.Store(limits.MaxBytes)
+	c.maxRows.Store(int64(limits.MaxRows))
 }
 
 // Hash canonicalizes the path and JSON body into the cache key: field order
@@ -275,11 +283,11 @@ func (c *Cache) Store(ctx context.Context, entry Entry) error {
 	if entry.ClientKeyID <= 0 {
 		return errors.New("responsecache: store: client key id is required")
 	}
-	if int64(len(entry.Body)) > c.maxBytes {
+	if int64(len(entry.Body)) > c.maxBytes.Load() {
 		return nil
 	}
 	if entry.ExpiresAt.IsZero() {
-		entry.ExpiresAt = c.now().Add(c.ttl)
+		entry.ExpiresAt = c.now().Add(time.Duration(c.ttl.Load()))
 	}
 	if entry.ContentType == "" {
 		entry.ContentType = "application/json"
@@ -326,7 +334,8 @@ func (c *Cache) evict(ctx context.Context, tx *sql.Tx) error {
 		`SELECT total_rows, total_bytes FROM response_cache_stats WHERE id = 1`).Scan(&rows, &bytes); err != nil {
 		return fmt.Errorf("responsecache: read cache budget: %w", err)
 	}
-	if rows <= int64(c.maxRows) && bytes <= c.maxBytes {
+	maxRows, maxBytes := c.maxRows.Load(), c.maxBytes.Load()
+	if rows <= maxRows && bytes <= maxBytes {
 		return nil
 	}
 
@@ -348,7 +357,7 @@ func (c *Cache) evict(ctx context.Context, tx *sql.Tx) error {
 		ids = append(ids, id)
 		rows--
 		bytes -= size
-		if rows <= int64(c.maxRows) && bytes <= c.maxBytes {
+		if rows <= maxRows && bytes <= maxBytes {
 			break
 		}
 	}

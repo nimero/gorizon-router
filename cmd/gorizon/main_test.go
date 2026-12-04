@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -268,25 +267,7 @@ func TestBootstrapAdminEncryptsJWTSecret(t *testing.T) {
 	}
 }
 
-func TestSettingDurationAndEnv(t *testing.T) {
-	conn, err := db.Open(filepath.Join(t.TempDir(), "duration.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	ctx := context.Background()
-	if err := db.Migrate(ctx, conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if got := settingDuration(ctx, conn, "cache_ttl_seconds", time.Hour); got != time.Hour {
-		t.Errorf("missing duration = %v", got)
-	}
-	if err := store.SetSetting(ctx, conn, "cache_ttl_seconds", "120"); err != nil {
-		t.Fatalf("set duration: %v", err)
-	}
-	if got := settingDuration(ctx, conn, "cache_ttl_seconds", time.Hour); got != 2*time.Minute {
-		t.Errorf("duration = %v, want 2m", got)
-	}
+func TestEnvFallback(t *testing.T) {
 	if got := env("GORIZON_TEST_UNSET", "fallback"); got != "fallback" {
 		t.Errorf("env fallback = %q", got)
 	}
@@ -317,33 +298,6 @@ func TestEnvBool(t *testing.T) {
 	t.Setenv("GORIZON_TEST_BOOL", "")
 	if !envBool("GORIZON_TEST_BOOL", true) {
 		t.Error("empty value did not use the fallback")
-	}
-}
-
-func TestSettingInt64(t *testing.T) {
-	conn, err := db.Open(filepath.Join(t.TempDir(), "int64.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	ctx := context.Background()
-	if err := db.Migrate(ctx, conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if got := settingInt64(ctx, conn, "cache_max_bytes", 512); got != 512 {
-		t.Errorf("missing int = %d, want fallback", got)
-	}
-	if err := store.SetSetting(ctx, conn, "cache_max_bytes", "2048"); err != nil {
-		t.Fatalf("set int: %v", err)
-	}
-	if got := settingInt64(ctx, conn, "cache_max_bytes", 512); got != 2048 {
-		t.Errorf("int = %d, want 2048", got)
-	}
-	if err := store.SetSetting(ctx, conn, "cache_max_bytes", "-1"); err != nil {
-		t.Fatalf("set negative int: %v", err)
-	}
-	if got := settingInt64(ctx, conn, "cache_max_bytes", 512); got != 512 {
-		t.Errorf("negative int = %d, want the fallback", got)
 	}
 }
 

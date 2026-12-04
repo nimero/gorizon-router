@@ -11,7 +11,7 @@ export function matchSettings(setting, term) {
 // stay out of the raw table so it lists what an operator can tune by hand.
 const panelKeys = new Set([
   'admin_password_hash', 'admin_jwt_secret', 'admin_session_epoch', 'master_key_canary',
-  'ui_language', 'currency', 'currency_sync', 'currency_sync_at',
+  'ui_language', 'currency', 'currency_sync', 'currency_sync_at', 'model_sync_at',
 ])
 
 const editableSettings = (rows) => rows.filter((setting) => !panelKeys.has(setting.Key))

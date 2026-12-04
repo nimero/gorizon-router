@@ -160,6 +160,11 @@ func run() error {
 	quotas.Restore(quotaStates)
 	limits := ratelimit.NewRegistry(time.Now)
 	limits.Sync(hotConfig.ClientKeys)
+	limitStates, err := store.LoadLimitStates(signalCtx, conn)
+	if err != nil {
+		return fmt.Errorf("load limit states: %w", err)
+	}
+	limits.Restore(limitStates)
 	budgets := budget.New(time.Now)
 	budgets.Sync(hotConfig.ClientKeys)
 
@@ -192,11 +197,11 @@ func run() error {
 	routeRegistry := customroute.NewRegistry()
 	routeRegistry.Sync(routes)
 
-	ttl := settingDuration(signalCtx, conn, "cache_ttl_seconds", 24*time.Hour)
-	responses := responsecache.New(writeConn, ttl, time.Now, responsecache.Limits{
-		MaxBytes: settingInt64(signalCtx, conn, "cache_max_bytes", responsecache.DefaultMaxBytes),
-		MaxRows:  int(settingInt64(signalCtx, conn, "cache_max_rows", int64(responsecache.DefaultMaxRows))),
-	})
+	cacheTTL, cacheLimits, err := store.LoadCacheSettings(signalCtx, conn)
+	if err != nil {
+		return fmt.Errorf("load cache settings: %w", err)
+	}
+	responses := responsecache.New(writeConn, cacheTTL, time.Now, cacheLimits)
 	live := livetail.NewHub()
 	video := videotask.NewStore(writeConn)
 	writer := requestlog.NewWriter(writeConn, 2048, 256, time.Second)
@@ -266,7 +271,8 @@ func run() error {
 		}()
 	}
 	start(writer.Run)
-	start(runtimepersist.NewWriter(writeConn, keys, quotas, budgets, 0).Run)
+	start(runtimepersist.NewWriter(writeConn, keys, quotas, budgets, 0).PersistLimits(limits).Run)
+	start(routerServer.RunModelSync)
 	start(retention.NewWorker(writeConn, time.Hour).Run)
 	start(func(ctx context.Context) { proxyHealth.Run(ctx, proxy.DefaultHealthInterval) })
 
@@ -464,30 +470,6 @@ func bootstrapAdmin(ctx context.Context, conn *sql.DB) error {
 		return fmt.Errorf("hash admin password: %w", err)
 	}
 	return store.SetSetting(ctx, conn, "admin_password_hash", string(digest))
-}
-
-func settingDuration(ctx context.Context, conn *sql.DB, key string, fallback time.Duration) time.Duration {
-	raw, err := store.GetSetting(ctx, conn, key)
-	if err != nil || raw == "" {
-		return fallback
-	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value <= 0 {
-		return fallback
-	}
-	return time.Duration(value) * time.Second
-}
-
-func settingInt64(ctx context.Context, conn *sql.DB, key string, fallback int64) int64 {
-	raw, err := store.GetSetting(ctx, conn, key)
-	if err != nil || raw == "" {
-		return fallback
-	}
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 {
-		return fallback
-	}
-	return value
 }
 
 func currencySyncConfig(ctx context.Context, conn *sql.DB) (currency.SyncConfig, error) {
