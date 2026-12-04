@@ -308,6 +308,11 @@ span.chip { border-color: transparent; background: transparent; color: var(--tex
 .drawer-fold { border: 1.5px solid var(--border-color); flex-shrink: 0; }
 .drawer-fold > .form-grid { padding: 12px; border-top: 1.5px solid var(--border-color); }
 .form-error { margin: 0; color: var(--danger-color); font-family: var(--mono); font-size: 11px; }
+.note.error { color: var(--danger-color); }
+.totp-qr { width: 232px; max-width: 100%; height: auto; align-self: flex-start; image-rendering: pixelated; border: 1.5px solid var(--border-color); flex-shrink: 0; }
+.totp-secret { display: block; padding: 8px; background: var(--bg-main); border: 1.5px solid var(--border-color); overflow-wrap: anywhere; user-select: all; }
+.totp-copy { align-self: flex-start; }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0; padding: 12px; list-style: none; background: var(--bg-main); border: 1.5px solid var(--border-color); user-select: all; flex-shrink: 0; }
 .model-picker { position: relative; }
 .model-picker-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
@@ -617,6 +622,7 @@ details.fold summary:hover { background: var(--bg-elevated); }
 }
 .login-panel input:focus { outline: 2px solid var(--focus); outline-offset: -3px; border-color: var(--accent-ink); }
 .login-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.login-code { display: flex; flex-direction: column; gap: 10px; }
 .error { color: var(--danger-color); font-family: var(--mono); font-size: 12px; margin: 0; }
 
 input[type="checkbox"] {

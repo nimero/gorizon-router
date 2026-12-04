@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GORIZON ADMIN</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
-  <link rel="stylesheet" href="app.css?v=8">
+  <link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -13,6 +13,11 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 7H9V25H23V16H16" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/><rect x="13.5" y="13.5" width="5" height="5" fill="currentColor"/></svg></span> GORIZON <span class="ver">ADMIN</span></div>
       <label for="password" data-i18n="auth.password">ADMIN PASSWORD</label>
       <input id="password" type="password" autocomplete="current-password" required>
+      <div id="totp-field" class="login-code" hidden>
+        <label for="totp-code" data-i18n="auth.code">AUTHENTICATION CODE</label>
+        <input id="totp-code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="totp-hint">
+        <p id="totp-hint" class="note" data-i18n="auth.codeHint">From your authenticator app, or a recovery code.</p>
+      </div>
       <button type="submit" class="btn accent" data-i18n="auth.signIn">SIGN IN</button>
       <p id="login-error" class="error" role="alert" hidden>INVALID PASSWORD</p>
     </form>
@@ -274,6 +279,17 @@
               </div>
             </div>
             <p id="language-status" class="note language-status" aria-live="polite" hidden></p>
+          </div>
+          <div class="panel language-panel">
+            <div class="panel-head">
+              <div>
+                <h2 data-i18n="twofa.title">TWO-FACTOR AUTHENTICATION</h2>
+                <p id="totp-status" class="note" role="status"></p>
+              </div>
+              <div class="chips">
+                <button id="totp-toggle" class="btn" type="button" hidden></button>
+              </div>
+            </div>
           </div>
           <div class="panel language-panel">
             <div class="panel-head">

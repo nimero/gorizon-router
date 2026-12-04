@@ -351,7 +351,7 @@ export function showIssuedKey(rawKey) {
   actions.append(copy, done)
   panel.append(actions)
   body.append(panel)
-  setDrawerGuard(() => !copied)
+  setDrawerGuard(() => !copied, 'clientKeys.closeWarning')
   copy.focus()
 }
 

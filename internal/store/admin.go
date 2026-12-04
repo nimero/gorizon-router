@@ -525,7 +525,7 @@ func CreateSetting(ctx context.Context, conn *sql.DB, key, value string) error {
 // row would offer an edit that the settings API refuses.
 func ReservedSetting(key string) bool {
 	switch key {
-	case "admin_password_hash", "admin_jwt_secret", "admin_session_epoch":
+	case "admin_password_hash", "admin_jwt_secret", "admin_session_epoch", AdminTOTPSetting:
 		return true
 	}
 	return false

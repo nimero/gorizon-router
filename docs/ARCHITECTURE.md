@@ -14,6 +14,7 @@ gorizon-router/
 │   ├── compress/         # сжатие контекста: tool truncation + sliding window
 │   ├── currency/         # конвертация стоимости в базовую валюту
 │   ├── customroute/       # реестр /custom/* -> provider (longest prefix)
+│   ├── totp/             # TOTP (RFC 6238) и резервные коды для второго фактора админки
 │   ├── store/            # МОСТ: SQLite -> Snapshot (единственный writer кэша)
 │   ├── retention/        # воркер TTL: свёртка логов в daily_stats (7 дней), очистка response_cache
 │   ├── db/               # ГРАНИЦА 3: SQLite (WAL), прагмы, миграции (embed SQL)
@@ -61,6 +62,7 @@ gorizon-router/
 | Compression | `compression_config_json` ключа: обрезка tool-выводов в середине и скользящее окно (system-промпт и последние N сообщений). Оценка токенов — `bytes/4`. |
 | Live Tail | `GET /admin/logs/stream` (SSE) отдаёт события запросов в реальном времени; медленный подписчик теряет события, но не блокирует прокси. Доступ — admin-сессия или legacy bearer-токен. |
 | Admin session | `POST /admin/login` проверяет bcrypt-хеш из `settings[admin_password_hash]` и кладёт JWT (HS256) в HttpOnly SameSite=Strict cookie; 5 неудач с одного IP за 5 минут дают 429. |
+| Admin 2FA | Необязательный второй фактор: `settings[admin_totp]` (секрет, последний принятый шаг, хеши резервных кодов) зашифрован мастер-ключом и скрыт из API настроек. `POST /admin/login` принимает `code`; `GET /admin/2fa`, `POST /admin/2fa/setup`, `/enable`, `/disable`. Принятый код повторно не действует, включение завершает остальные сессии, аварийное снятие: `gorizon disable-2fa`. |
 | Currency sync | Воркер `currency.Syncer` забирает курсы из `settings["currency_sync"]` (JSON, CBR XML, ECB XML или свой XML-маппинг) и атомарно заменяет живой конвертер; ручные курсы работают без воркера. |
 | Admin UI | `/admin/` — встроенная через `embed` админка по локальной UI-спецификации: индустриальные токены, нулевые скругления, mono-данные, тема dark/light в localStorage, локализация EN/RU в `settings["ui_language"]`. Интерактивный CRUD: action headers с поиском, правый drawer 460px, пресеты провайдеров, inline-ключи и квоты, редактор комбо, массовый импорт прокси и ping. |
 | Admin reads | `GET /admin/providers`, `/admin/client-keys`, `/admin/combos`, `/admin/proxies`, `/admin/settings`, `/admin/status`, `/admin/quotas`: только с admin-сессией. Ключи отдаются маской, proxy URL без credentials, секреты settings как `[redacted]`. |

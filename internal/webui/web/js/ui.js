@@ -10,6 +10,7 @@ let drawerOnClose = null
 let drawerBaseline = ''
 let drawerHasForm = false
 let drawerGuard = null
+let drawerGuardWarning = 'drawer.unsaved'
 let drawerCloseArmed = false
 
 const noticeTimers = {}
@@ -143,6 +144,7 @@ export function openDrawer(title, build, onClose, returnFocus) {
   drawerBaseline = drawerFormState()
   drawerHasForm = body.querySelector('input, textarea, select, [data-select]') !== null
   drawerGuard = null
+  drawerGuardWarning = 'drawer.unsaved'
   drawerCloseArmed = false
   $('drawer').hidden = false
   $('drawer-scrim').hidden = false
@@ -158,7 +160,7 @@ export function requestCloseDrawer() {
   const dirty = (drawerGuard && drawerGuard()) || (drawerHasForm && drawerFormState() !== drawerBaseline)
   if (dirty && !drawerCloseArmed) {
     drawerCloseArmed = true
-    showDrawerError(t('drawer.unsaved'))
+    showDrawerError(t(drawerGuardWarning))
     setTimeout(() => {
       drawerCloseArmed = false
     }, 4000)
@@ -168,8 +170,9 @@ export function requestCloseDrawer() {
 }
 
 // setDrawerGuard clears the form baseline: guard-only drawers have no fields.
-export function setDrawerGuard(guard) {
+export function setDrawerGuard(guard, warningKey = 'drawer.unsaved') {
   drawerGuard = guard
+  drawerGuardWarning = warningKey
   drawerBaseline = ''
   drawerHasForm = false
 }

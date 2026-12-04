@@ -437,6 +437,40 @@ func commandResetPassword(args []string, in io.Reader, out, errOut io.Writer) in
 	return 0
 }
 
+// commandDisableTOTP recovers a lost authenticator. Access to the database file
+// is the proof of ownership, so it asks for nothing else.
+func commandDisableTOTP(args []string, out, errOut io.Writer) int {
+	flags := flag.NewFlagSet("disable-2fa", flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	dbPath := filepath.Join(env("GORIZON_DATA_DIR", "./data"), "gorizon.db")
+	if _, err := os.Stat(dbPath); err != nil {
+		fmt.Fprintln(errOut, "disable-2fa:", err)
+		return 1
+	}
+	conn, err := db.OpenWrite(dbPath)
+	if err != nil {
+		fmt.Fprintln(errOut, "disable-2fa:", err)
+		return 1
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	wasOn, err := store.DisableAdminTOTP(ctx, conn)
+	if err != nil {
+		fmt.Fprintln(errOut, "disable-2fa:", err)
+		return 1
+	}
+	if !wasOn {
+		fmt.Fprintln(out, "two-factor authentication was already off")
+		return 0
+	}
+	fmt.Fprintln(out, "two-factor authentication disabled")
+	return 0
+}
+
 func readPassword(in io.Reader) (string, error) {
 	reader := bufio.NewReader(io.LimitReader(in, 256))
 	line, err := reader.ReadString('\n')

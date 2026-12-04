@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
-import { requestCloseDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
+import { requestCloseDrawer, closeDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
 import { loadQuotas, renderOverviewLive, showOverviewPane } from './views/overview.js'
 import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
@@ -13,6 +13,7 @@ import { openProviderDrawer } from './views/providers-modal.js'
 import { loadCombos, openComboDrawer } from './views/combos.js'
 import { loadClientKeys, openClientKeyDrawer } from './views/keys.js'
 import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
+import { loadTwoFactorPanel, toggleTwoFactor } from './views/twofactor.js'
 import { loadSettings, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
 
 export const login = $('login')
@@ -117,6 +118,8 @@ export function rerenderCurrentSection() {
 
 export function showLogin() {
   login.hidden = false
+  closeDrawer()
+  resetCodeStep()
   setup.hidden = true
   app.hidden = true
   stopStream()
@@ -239,6 +242,29 @@ export async function bootstrap() {
   }
 }
 
+function resetCodeStep() {
+  $('totp-field').hidden = true
+  $('totp-code').required = false
+  $('totp-code').value = ''
+}
+
+function askForCode() {
+  $('totp-field').hidden = false
+  $('totp-code').required = true
+  $('totp-code').value = ''
+  $('totp-code').focus()
+}
+
+async function errorCodeOf(response) {
+  try {
+    const payload = await response.json()
+    return (payload.error && payload.error.code) || ''
+  } catch {
+    // A failed response without a JSON body is told apart by its status only.
+    return ''
+  }
+}
+
 export function showLoginError(key) {
   loginErrorKey = key
   $('login-error').textContent = t(key)
@@ -248,6 +274,7 @@ export function showLoginError(key) {
 export function loginErrorKeyFor(status) {
   if (status === 429) return 'auth.tooMany'
   if (status === 503) return 'auth.disabled'
+  if (status >= 500) return 'auth.requestFailed'
   return 'auth.invalid'
 }
 
@@ -326,6 +353,7 @@ $('client-keys-create').addEventListener('click', () => openClientKeyDrawer(null
 $('proxies-create').addEventListener('click', () => openProxyPoolDrawer(null))
 $('settings-create').addEventListener('click', () => openSettingDrawer(null))
 $('settings-password').addEventListener('click', openPasswordDrawer)
+$('totp-toggle').addEventListener('click', toggleTwoFactor)
 
 $('drawer-close').addEventListener('click', requestCloseDrawer)
 $('drawer-scrim').addEventListener('click', requestCloseDrawer)
@@ -415,17 +443,29 @@ $('login-form').addEventListener('submit', async (event) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ password: $('password').value }),
+      body: JSON.stringify({ password: $('password').value, code: $('totp-code').value.trim() }),
     })
   } catch {
     showLoginError('auth.requestFailed')
     return
   }
   if (!response.ok) {
+    const code = await errorCodeOf(response)
+    if (code === 'totp_required') {
+      askForCode()
+      return
+    }
+    if (code === 'invalid_totp') {
+      askForCode()
+      showLoginError('auth.invalidCode')
+      return
+    }
+    if (code === 'invalid_password') resetCodeStep()
     showLoginError(loginErrorKeyFor(response.status))
     return
   }
   $('password').value = ''
+  resetCodeStep()
   refreshStatus()
   loadQuotas()
   loadCurrencyPanel()
@@ -445,7 +485,10 @@ export const loaders = {
   combos: loadCombos,
   'client-keys': loadClientKeys,
   proxies: loadProxies,
-  settings: loadSettings,
+  settings: () => {
+    loadTwoFactorPanel()
+    loadSettings()
+  },
 }
 
 document.querySelectorAll('.nav[data-section]').forEach((button) => {

@@ -112,6 +112,8 @@ type Deps struct {
 
 // Server serves the /v1 API.
 type Server struct {
+	totpMu              sync.Mutex
+	totpPending         pendingTOTP
 	cache               *cache.Cache
 	keys                *keypool.Registry
 	quotas              *quota.Registry
@@ -330,6 +332,10 @@ func New(d Deps) *Server {
 	mux.Put("/admin/settings/{key}", s.handleAdminSettingUpdate)
 	mux.Delete("/admin/settings/{key}", s.handleAdminSettingDelete)
 	mux.Put("/admin/password", s.handleAdminPasswordChange)
+	mux.Get("/admin/2fa", s.handleAdminTOTPStatus)
+	mux.Post("/admin/2fa/setup", s.handleAdminTOTPSetup)
+	mux.Post("/admin/2fa/enable", s.handleAdminTOTPEnable)
+	mux.Post("/admin/2fa/disable", s.handleAdminTOTPDisable)
 	mux.Post("/admin/providers/{providerID}/keys/{keyID}/reset", s.handleAdminKeyReset)
 	mux.Post("/admin/providers/{providerID}/breaker/reset", s.handleAdminBreakerReset)
 	mux.Get("/admin", func(w http.ResponseWriter, r *http.Request) {

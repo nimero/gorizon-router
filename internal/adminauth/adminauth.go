@@ -28,6 +28,11 @@ const (
 	maxFailures  = 10000
 
 	setupTTL = 30 * time.Minute
+
+	// Wrong codes also count across all addresses, so rotating source IPs does
+	// not make six digits guessable. Only a password holder can reach this.
+	codeWindow = 15 * time.Minute
+	codeLimit  = 10
 )
 
 type attempts struct {
@@ -58,6 +63,8 @@ type Auth struct {
 	globalCount int
 	globalReset time.Time
 	lastPrune   time.Time
+	codeCount   int
+	codeReset   time.Time
 
 	setupMu    sync.Mutex
 	setupToken string
@@ -79,12 +86,14 @@ func (a *Auth) TTL() time.Duration { return a.ttl }
 
 // Login checks the password and returns a signed token on success.
 func (a *Auth) Login(password string) (string, bool) {
-	a.hashMu.RLock()
-	hash := a.hash
-	a.hashMu.RUnlock()
-	if len(hash) == 0 || bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
+	if !a.CheckPassword(password) {
 		return "", false
 	}
+	return a.IssueSession()
+}
+
+// IssueSession signs a token for a caller whose credentials were verified.
+func (a *Auth) IssueSession() (string, bool) {
 	claims := sessionClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   "admin",
@@ -218,6 +227,38 @@ func (a *Auth) RecordSuccess(ip string) {
 	if a.globalCount > 0 && a.now().Before(a.globalReset) {
 		a.globalCount--
 	}
+}
+
+// Release returns the attempt booked by Reserve without clearing earlier
+// failures. A login that still owes its second factor is not a failure.
+func (a *Auth) Release(ip string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if state := a.failures[ip]; state != nil && state.count > 0 {
+		state.count--
+	}
+	if a.globalCount > 0 && a.now().Before(a.globalReset) {
+		a.globalCount--
+	}
+}
+
+// CodeAllowed reports whether another second-factor guess may be checked.
+func (a *Auth) CodeAllowed() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return !a.now().Before(a.codeReset) || a.codeCount < codeLimit
+}
+
+// RecordCodeFailure counts one wrong second factor.
+func (a *Auth) RecordCodeFailure() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if !now.Before(a.codeReset) {
+		a.codeCount = 0
+		a.codeReset = now.Add(codeWindow)
+	}
+	a.codeCount++
 }
 
 func (a *Auth) allowsLocked(ip string, now time.Time) bool {

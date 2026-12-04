@@ -66,8 +66,10 @@ func main() {
 			code = commandBackup(args[1:], os.Stdout, os.Stderr)
 		case "reset-admin-password":
 			code = commandResetPassword(args[1:], os.Stdin, os.Stdout, os.Stderr)
+		case "disable-2fa":
+			code = commandDisableTOTP(args[1:], os.Stdout, os.Stderr)
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: gorizon [serve|version|doctor|backup <file>|reset-admin-password]\n", args[0])
+			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: gorizon [serve|version|doctor|backup <file>|reset-admin-password|disable-2fa]\n", args[0])
 			code = 2
 		}
 		os.Exit(code)

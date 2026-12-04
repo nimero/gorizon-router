@@ -17,6 +17,7 @@ var migratedViews = []string{
 	"keys.js",
 	"providers.js",
 	"providers-modal.js",
+	"twofactor.js",
 }
 
 func readView(t *testing.T, name string) string {

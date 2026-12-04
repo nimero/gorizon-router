@@ -85,14 +85,34 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 
 	var payload struct {
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&payload); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "invalid login body")
 		return
 	}
-	token, ok := s.adminAuth.Login(payload.Password)
-	if !ok {
+	if !s.adminAuth.CheckPassword(payload.Password) {
 		writeError(w, http.StatusUnauthorized, "invalid_password", "invalid password")
+		return
+	}
+	switch s.checkSecondFactor(r.Context(), payload.Code) {
+	case secondFactorMissing:
+		s.adminAuth.Release(ip)
+		writeError(w, http.StatusUnauthorized, "totp_required", "enter the authentication code")
+		return
+	case secondFactorWrong:
+		writeError(w, http.StatusUnauthorized, "invalid_totp", "invalid authentication code")
+		return
+	case secondFactorLocked:
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many wrong authentication codes")
+		return
+	case secondFactorUnavailable:
+		writeError(w, http.StatusInternalServerError, "totp_unavailable", "the second factor could not be checked")
+		return
+	}
+	token, ok := s.adminAuth.IssueSession()
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "session_failed", "could not create the admin session")
 		return
 	}
 	s.adminAuth.RecordSuccess(ip)
