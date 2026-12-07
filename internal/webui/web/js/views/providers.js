@@ -1,8 +1,8 @@
 import { t } from '../i18n.js'
-import { el, cell, badge, chip, formatDateTime, formatDecimal, remaining, grid } from '../utils.js'
+import { el, cell, formatDateTime, formatDecimal, remaining } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
-import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, makeButton, armConfirm, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
+import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
 import { adminPools, setAdminPools, rotationOptions, poolOptions, modalityIcons, modelModalities, setReloadProviders } from './providers-shared.js'
 import { openModelDrawer, openProviderDrawer } from './providers-modal.js'
 
@@ -67,53 +67,24 @@ export async function patchProvider(provider, patch) {
 }
 
 export function renderProvider(provider) {
-  const card = el('article', provider.Enabled ? 'panel' : 'panel provider-off')
+  const card = el('article', provider.Enabled ? 'panel provider-card' : 'panel provider-card provider-off')
   const head = el('header', 'panel-head')
   const titleBlock = el('div')
   const title = el('h2', 'provider-name')
   title.append(el('span', '', provider.Name))
-
-  const enabled = toggleSwitch(provider.Enabled, (on) => patchProvider(provider, { enabled: on }))
-  title.append(enabled)
-
-  const lock = makeButton(t(provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff'), { className: 'toggle' })
-  if (provider.KillSwitch) lock.classList.add('danger')
-  lock.setAttribute('aria-pressed', String(provider.KillSwitch))
-  armConfirm(lock, {
-    labelKey: provider.KillSwitch ? 'providers.killSwitch' : 'providers.killSwitchOff',
-    confirmKey: provider.KillSwitch ? 'providers.killSwitchResumeConfirm' : 'providers.killSwitchConfirm',
-  })
-  lock.addEventListener('click', () => {
-    if (!provider.KillSwitch && !provider.ProxyPoolID) {
-      openProviderDrawer(provider)
-      showDrawerError(t('providers.killSwitchNeedsPool'))
-      return
-    }
-    patchProvider(provider, { kill_switch: !provider.KillSwitch })
-  })
-  title.append(lock)
+  title.append(toggleSwitch(provider.Enabled, (on) => patchProvider(provider, { enabled: on })))
+  if (provider.KillSwitch) title.append(statusPill('bad', t('providers.killSwitch')))
   if (provider.BreakerState && provider.BreakerState !== 'closed') {
     const label = provider.BreakerState === 'open'
       ? t('providers.breakerOpen', { value: formatMs(provider.BreakerRetryAfter * 1000) })
       : t('providers.breakerProbing')
     title.append(statusPill(provider.BreakerState === 'open' ? 'bad' : 'warn', label))
   }
-  titleBlock.append(title, el('p', 'note mono', provider.Type + ' // ' + provider.BaseURL))
+  titleBlock.append(title, providerMeta(provider))
 
-  const chips = el('div', 'chips mono')
-  const rotationWrap = el('label', 'chip', t('providers.rotationLabel') + ' ')
-  const rotation = makeSelect(rotationOptions(), provider.KeyRotation, { label: t('providers.rotationLabel') })
-  rotation.addEventListener('change', () => patchProvider(provider, { key_rotation: rotation.value }))
-  rotationWrap.append(rotation)
-  chips.append(rotationWrap)
-
-  const poolWrap = el('label', 'chip', t('providers.proxyPool') + ' ')
-  const pool = makeSelect(poolOptions(provider.ProxyPoolID), provider.ProxyPoolID || 0, { label: t('providers.proxyPool') })
-  pool.addEventListener('change', () => patchProvider(provider, { proxy_pool_id: Number(pool.value) }))
-  poolWrap.append(pool)
-  chips.append(poolWrap)
+  const tools = el('div', 'chips mono')
   if (provider.BreakerState && provider.BreakerState !== 'closed') {
-    chips.append(smallButton(t('providers.breakerReset'), async () => {
+    tools.append(smallButton(t('providers.breakerReset'), async () => {
       const result = await api('/admin/providers/' + provider.ID + '/breaker/reset', { method: 'POST' })
       if (!result.ok) {
         showApiNotice('providers', result)
@@ -122,11 +93,12 @@ export function renderProvider(provider) {
       loadProviders()
     }))
   }
-  chips.append(actionMenu([
+  tools.append(actionMenu([
     { label: t('common.edit'), action: () => openProviderDrawer(provider) },
     { label: t('providers.addKey'), action: () => openProviderKeyDrawer(provider, null) },
+    killSwitchItem(provider),
   ]))
-  head.append(titleBlock, chips)
+  head.append(titleBlock, tools)
   card.append(head)
 
   card.append(renderProviderKeys(provider.Keys || [], provider))
@@ -134,23 +106,60 @@ export function renderProvider(provider) {
   return card
 }
 
+function providerMeta(provider) {
+  const rotation = rotationOptions().find((option) => option.value === provider.KeyRotation)
+  const pool = poolOptions(provider.ProxyPoolID).find((option) => Number(option.value) === Number(provider.ProxyPoolID || 0))
+  const meta = el('p', 'note mono provider-meta')
+  meta.append(
+    el('span', '', provider.Type),
+    el('span', '', provider.BaseURL),
+    el('span', '', t('providers.rotationLabel') + ': ' + (rotation ? rotation.label : provider.KeyRotation)),
+    el('span', '', t('providers.proxyPool') + ': ' + (pool ? pool.label : '-')),
+  )
+  return meta
+}
+
+function killSwitchItem(provider) {
+  return {
+    label: t(provider.KillSwitch ? 'providers.killSwitchDisable' : 'providers.killSwitchEnable'),
+    confirmLabel: t(provider.KillSwitch ? 'providers.killSwitchResumeConfirm' : 'providers.killSwitchConfirm'),
+    action: () => {
+      if (!provider.KillSwitch && !provider.ProxyPoolID) {
+        openProviderDrawer(provider)
+        showDrawerError(t('providers.killSwitchNeedsPool'))
+        return
+      }
+      return patchProvider(provider, { kill_switch: !provider.KillSwitch })
+    },
+  }
+}
+
+const keyColumns = ['key-name', 'key-hint', 'key-weight', 'key-status', 'key-used', 'key-actions']
+
 export function renderProviderKeys(keys, provider) {
   const wrap = el('div', 'table-wrap provider-keys')
   const table = dataTable([
     t('providers.key'), t('providers.hint'), t('providers.weight'), t('common.status'),
-    t('providers.cooldown'), t('providers.stickyProxy'), t('providers.lastUsed'), t('common.actions'),
+    t('providers.lastUsed'), '',
   ])
-  table.classList.add('compact')
+  table.classList.add('compact', 'fixed-cols')
+  const columns = el('colgroup')
+  for (const name of keyColumns) columns.append(el('col', name))
+  table.prepend(columns)
   const body = el('tbody')
   for (const key of keys) {
     const row = el('tr')
+    const nameCell = el('td')
+    nameCell.append(el('span', 'key-label', key.Name))
+    if (key.StickyProxyID) nameCell.append(el('span', 'note key-sub', t('providers.stickyProxy') + ': ' + stickyLabel(key.StickyProxyID)))
+    const statusCell = el('td')
+    statusCell.append(keyStatus(key.Status))
+    if (key.Status === 'cooldown') statusCell.append(el('span', 'note key-sub', remaining(key.CooldownUntil)))
     row.append(
-      cell(key.Name),
+      nameCell,
       cell(key.KeyHint),
       cell(key.Weight),
-      cellNode(keyStatus(key.Status)),
-      cell(key.Status === 'cooldown' ? remaining(key.CooldownUntil) : '-'),
-      cell(key.StickyProxyID ? key.StickyProxyID : '-'),
+      statusCell,
       cell(formatDateTime(key.LastUsedAt)),
       keyActionsCell(key, provider),
     )
@@ -159,7 +168,7 @@ export function renderProviderKeys(keys, provider) {
   if (!keys.length) {
     const row = el('tr')
     const td = cell(t('providers.noKeys'))
-    td.colSpan = 8
+    td.colSpan = keyColumns.length
     td.className = 'note'
     row.append(td)
     body.append(row)
@@ -169,8 +178,13 @@ export function renderProviderKeys(keys, provider) {
   return wrap
 }
 
+function stickyLabel(id) {
+  const proxy = adminProxies.find((item) => item.ID === id)
+  return proxy ? proxy.poolName + ' #' + id : '#' + id
+}
+
 export function keyActionsCell(key, provider) {
-  const td = el('td')
+  const td = el('td', 'cell-actions')
   const path = '/admin/providers/' + provider.ID + '/keys/' + key.ID
   const items = []
   if (key.Status === 'cooldown' || key.Status === 'exhausted') {
@@ -287,7 +301,6 @@ function resetCurrencyItem(provider, scope, labelKey) {
   return {
     label: t(labelKey),
     confirmLabel: t('common.confirmOverwrite'),
-    danger: true,
     action: async () => {
       const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
         method: 'POST',
@@ -323,7 +336,7 @@ export function renderModels(provider) {
       })
       loadProviders()
     }),
-    chip(t('providers.modelSources', {
+    el('span', 'note model-sources', t('providers.modelSources', {
       sync: provider.SyncModelCount || 0,
       manual: provider.ManualModelCount || 0,
     })),
@@ -331,7 +344,6 @@ export function renderModels(provider) {
       {
         label: t('providers.fullSync'),
         confirmLabel: t('common.confirmOverwrite'),
-        danger: true,
         action: async () => {
           const result = await api('/admin/providers/' + provider.ID + '/models/sync?full=1', { method: 'POST' })
           if (!result.ok) {

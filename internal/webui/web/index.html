@@ -111,45 +111,16 @@
           <h1 data-i18n="logs.title">LIVE LOGS &amp; HISTORY</h1>
           <div class="toolbar">
             <div class="tabs" role="group" aria-label="Log views" data-i18n-aria-label="logs.views">
-              <button id="tab-live" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.live">LIVE</button>
-              <button id="tab-history" class="btn tab" type="button" aria-pressed="false" data-i18n="logs.history">HISTORY</button>
+              <button id="tab-history" class="btn tab active" type="button" aria-pressed="true" data-i18n="logs.history">JOURNAL</button>
               <button id="tab-usage" class="btn tab" type="button" aria-pressed="false" data-i18n="usage.tab">USAGE</button>
             </div>
-          </div>
-
-          <div id="live-view">
-            <button class="btn filters-toggle" type="button" aria-controls="live-filters" aria-expanded="false" data-i18n="filters.toggle">FILTERS</button>
-            <form id="live-filters" class="filters" data-folded="true">
-              <label><span data-i18n="filters.model">MODEL</span><input id="live-filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
-              <label><span data-i18n="filters.requestId">REQUEST ID</span><input id="live-filter-request" type="text" autocomplete="off" placeholder="01J..."></label>
-              <label><span data-i18n="filters.clientIp">CLIENT IP</span><input id="live-filter-ip" type="text" autocomplete="off" placeholder="203.0.113.7"></label>
-              <label><span data-i18n="filters.clientKeyName">CLIENT KEY</span><select id="live-filter-client"><option value="" data-i18n="filters.allKeys">ALL</option></select></label>
-              <label><span data-i18n="filters.status">STATUS</span><select id="live-filter-status">
-                <option value="" data-i18n="filters.allStatuses">ALL</option>
-                <option value="2xx">2XX</option>
-                <option value="4xx">4XX</option>
-                <option value="5xx">5XX</option>
-              </select></label>
-              <label class="check"><input id="live-filter-cache" type="checkbox"> <span data-i18n="filters.cacheOnly">CACHE HIT ONLY</span></label>
-              <button id="live-pause" class="btn keep-folded" type="button" aria-pressed="false" data-i18n="logs.pause">PAUSE</button>
-            </form>
-            <div id="live-table" class="table-wrap" hidden>
-              <table class="grid mono logs">
-                <thead>
-                  <tr>
-                    <th data-i18n="logs.time">TIME</th><th data-i18n="logs.status">STATUS</th><th data-i18n="logs.traceId">REQUEST ID</th><th data-i18n="logs.clientKey">CLIENT KEY</th>
-                    <th data-i18n="logs.clientIp">CLIENT IP</th><th data-i18n="logs.model">MODEL</th>
-                    <th data-i18n="logs.providerKey">PROVIDER KEY</th><th data-i18n="logs.modality">MODALITY</th><th data-i18n="logs.ttftTotal">TTFT / TOTAL</th>
-                    <th data-i18n="logs.tokens">TOKENS</th><th data-i18n="logs.cost">COST</th>
-                  </tr>
-                </thead>
-                <tbody id="rows"></tbody>
-              </table>
+            <div id="journal-tools" class="journal-tools">
+              <button id="journal-new" class="btn" type="button" hidden></button>
+              <button id="journal-live" class="toggle on" type="button" aria-pressed="true">LIVE</button>
             </div>
-            <p id="empty" class="empty" data-i18n="logs.liveEmpty">No requests yet. Send a request through the router to see it here.</p>
           </div>
 
-          <div id="history-view" hidden>
+          <div id="history-view">
             <button class="btn filters-toggle" type="button" aria-controls="history-filters" aria-expanded="false" data-i18n="filters.toggle">FILTERS</button>
             <form id="history-filters" class="filters" data-folded="true">
               <label><span data-i18n="filters.model">MODEL</span><input id="filter-model" type="text" autocomplete="off" placeholder="gpt-4o"></label>
@@ -245,6 +216,21 @@
               <button id="client-keys-create" class="btn accent" type="button" data-i18n="clientKeys.add">[ + ISSUE KEY ]</button>
             </div>
           </div>
+          <section class="panel endpoint-panel" aria-labelledby="endpoint-title">
+            <header class="panel-head">
+              <h2 id="endpoint-title" data-i18n="clientKeys.endpointTitle">API ADDRESS</h2>
+            </header>
+            <div class="endpoint-row">
+              <span class="endpoint-label" data-i18n="clientKeys.endpointOpenAI">OPENAI FORMAT</span>
+              <code id="endpoint-openai" class="endpoint-url"></code>
+              <button class="btn" type="button" data-copy="endpoint-openai" data-i18n="common.copy">COPY</button>
+            </div>
+            <div class="endpoint-row">
+              <span class="endpoint-label" data-i18n="clientKeys.endpointAnthropic">ANTHROPIC FORMAT</span>
+              <code id="endpoint-anthropic" class="endpoint-url"></code>
+              <button class="btn" type="button" data-copy="endpoint-anthropic" data-i18n="common.copy">COPY</button>
+            </div>
+          </section>
           <p id="client-keys-loading" class="empty" data-i18n="clientKeys.loading" hidden>Loading client keys...</p>
           <p id="client-keys-error" class="empty error-state" data-i18n="clientKeys.error" hidden>Could not load client keys. Try again.</p>
           <p id="client-keys-empty" class="empty" data-i18n="clientKeys.empty" hidden>No client keys configured. Create one to let a client call the router.</p>

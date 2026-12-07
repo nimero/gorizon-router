@@ -433,3 +433,20 @@ export function modelsCell(models) {
   td.title = models.join(', ')
   return td
 }
+
+function fillEndpoints() {
+  const origin = window.location.origin
+  $('endpoint-openai').textContent = origin + '/v1'
+  $('endpoint-anthropic').textContent = origin
+  document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      if (await copyToClipboard($(button.dataset.copy).textContent)) {
+        flashLabel(button, 'clientKeys.copied')
+        return
+      }
+      showNotice('client-keys', 'clientKeys.endpointCopyFailed', true)
+    })
+  })
+}
+
+fillEndpoints()

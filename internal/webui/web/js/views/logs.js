@@ -8,13 +8,29 @@ export let liveSeeding = false
 
 export let liveEvents = []
 
-export let livePaused = false
+let journalLive = true
 
-export function syncPauseLabel() {
-  const button = $('live-pause')
+let journalPending = 0
+
+let journalLoaded = false
+
+let journalFiltered = false
+
+export function syncJournalLive() {
+  const button = $('journal-live')
   if (!button) return
-  button.textContent = t(livePaused ? 'logs.resume' : 'logs.pause')
-  button.setAttribute('aria-pressed', String(livePaused))
+  button.textContent = t(journalLive ? 'logs.liveOn' : 'logs.liveOff')
+  button.classList.toggle('on', journalLive)
+  button.setAttribute('aria-pressed', String(journalLive))
+  const pending = $('journal-new')
+  pending.hidden = journalPending === 0
+  pending.textContent = t('logs.newRequests', { count: journalPending })
+}
+
+export function toggleJournalLive() {
+  journalLive = !journalLive
+  syncJournalLive()
+  if (journalLive && journalPending) loadHistory()
 }
 
 export function sameLiveEvent(a, b) {
@@ -34,24 +50,24 @@ export function sameLiveEvent(a, b) {
 export function addRow(entry) {
   if (liveEvents.some((existing) => sameLiveEvent(existing, entry))) return
   liveEvents.unshift(entry)
-  let dropped = null
-  if (liveEvents.length > 200) dropped = liveEvents.pop()
-  syncLiveClientOptions(entry)
+  if (liveEvents.length > 200) liveEvents.pop()
   announceLiveChange()
-  if (livePaused) return
+  addJournalRow(entry)
+}
 
-  const rows = $('rows')
-  const filter = liveFilters()
-  const view = $('live-view')
-  if (view && !view.hidden) {
-    if (dropped && liveMatch(dropped, filter) && rows.lastChild) {
-      rows.removeChild(rows.lastChild)
-    }
-    if (liveMatch(entry, filter)) {
-      rows.insertBefore(renderRow(entry), rows.firstChild)
-    }
+function addJournalRow(entry) {
+  if (!journalLoaded || $('logs').hidden || $('history-view').hidden) return
+  if (!journalLive || journalFiltered) {
+    journalPending++
+    syncJournalLive()
+    return
   }
-  syncLiveEmpty()
+  const rows = $('history-rows')
+  rows.insertBefore(renderRow(entry, true), rows.firstChild)
+  const limit = Number($('filter-limit').value) || 200
+  while (rows.children.length > limit) rows.lastChild.remove()
+  $('history-table').hidden = false
+  $('history-empty').hidden = true
 }
 
 export async function seedLiveRows() {
@@ -71,7 +87,6 @@ export async function seedLiveRows() {
         continue
       }
       liveEvents.push(row)
-      syncLiveClientOptions(row)
       changed = true
     }
     if (!changed) return
@@ -82,7 +97,6 @@ export async function seedLiveRows() {
     })
     if (liveEvents.length > 200) liveEvents.length = 200
     announceLiveChange()
-    rerenderLiveRows()
   } finally {
     liveSeeding = false
   }
@@ -90,61 +104,6 @@ export async function seedLiveRows() {
 
 function announceLiveChange() {
   window.dispatchEvent(new CustomEvent('gorizon:live-changed'))
-}
-
-export function syncLiveClientOptions(entry) {
-  const control = $('live-filter-client')
-  if (!control || !entry.ClientKeyName) return
-  control.addOption({ value: entry.ClientKeyName, label: entry.ClientKeyName })
-}
-
-export function liveFilters() {
-  return {
-    model: $('live-filter-model').value.trim().toLowerCase(),
-    request: $('live-filter-request').value.trim().toLowerCase(),
-    ip: $('live-filter-ip').value.trim().toLowerCase(),
-    client: $('live-filter-client').value,
-    status: $('live-filter-status').value,
-    cache: $('live-filter-cache').checked,
-  }
-}
-
-export function liveMatch(entry, filter) {
-  if (filter.model && !String(entry.ModelRequested || '').toLowerCase().includes(filter.model)) return false
-  if (filter.request && !String(entry.RequestID || '').toLowerCase().includes(filter.request)) return false
-  if (filter.ip && !String(entry.ClientIP || '').toLowerCase().includes(filter.ip)) return false
-  if (filter.client && entry.ClientKeyName !== filter.client) return false
-  if (filter.cache && !entry.CacheHit) return false
-  if (filter.status) {
-    const code = entry.StatusCode || 0
-    if (filter.status === '2xx' && !(code >= 200 && code < 300)) return false
-    if (filter.status === '4xx' && !(code >= 400 && code < 500)) return false
-    if (filter.status === '5xx' && !(code >= 500 && code < 600)) return false
-  }
-  return true
-}
-
-// The live table says which emptiness it is: a filter that hides every row is
-// not the same as a router that has not served a request yet.
-function syncLiveEmpty() {
-  const rows = $('rows')
-  const empty = $('empty')
-  const filter = liveFilters()
-  const active = Object.values(filter).some((value) => value !== '' && value !== false)
-  empty.textContent = active ? t('common.noMatches') : t('logs.liveEmpty')
-  const hasRows = rows.children.length > 0
-  empty.hidden = hasRows
-  $('live-table').hidden = !hasRows
-}
-
-export function rerenderLiveRows() {
-  const rows = $('rows')
-  const filter = liveFilters()
-  rows.textContent = ''
-  for (const entry of liveEvents) {
-    if (liveMatch(entry, filter)) rows.append(renderRow(entry))
-  }
-  syncLiveEmpty()
 }
 
 export function renderRow(entry, withDetails) {
@@ -172,7 +131,7 @@ export function renderRow(entry, withDetails) {
   if (withDetails) {
     const details = el('td')
     const open = smallButton(t('logs.open'), () => openLogDetail(entry, open))
-    open.setAttribute('aria-label', t('logs.openAria', { id: entry.ID }))
+    open.setAttribute('aria-label', t('logs.openAria', { id: entry.ID || entry.RequestID || '-' }))
     details.append(open)
     row.append(details)
     row.classList.add('log-row')
@@ -185,7 +144,7 @@ export function renderRow(entry, withDetails) {
 }
 
 export function openLogDetail(entry, trigger) {
-  openDrawer(t('logs.detailTitle', { id: entry.ID }), (body) => {
+  openDrawer(t('logs.detailTitle', { id: entry.ID || entry.RequestID || '-' }), (body) => {
     const status = el('span', 'detail-status')
     status.append(statusCodeBadge(entry.StatusCode))
     if (entry.CacheHit) status.append(' ', badge(t('logs.cacheHit'), 'cache'))
@@ -266,6 +225,10 @@ export function historyParams() {
   return params
 }
 
+function historyFiltered(params) {
+  return ['model', 'request_id', 'client_ip', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
+}
+
 export async function loadHistory() {
   setHistoryState('loading')
   const params = historyParams()
@@ -277,35 +240,33 @@ export async function loadHistory() {
   const rows = $('history-rows')
   rows.textContent = ''
   for (const entry of result.data.data || []) rows.append(renderRow(entry, true))
+  journalLoaded = true
+  journalFiltered = historyFiltered(params)
+  journalPending = 0
+  syncJournalLive()
 
   const hasRows = rows.children.length > 0
   $('history-table').hidden = !hasRows
   $('history-empty').hidden = hasRows
-  const filtered = ['model', 'request_id', 'client_ip', 'status', 'client_key_id', 'provider_key_id', 'cache'].some((key) => params.has(key))
-  $('history-empty').textContent = filtered ? t('logs.historyFilteredEmpty') : t('logs.historyEmpty')
+  $('history-empty').textContent = journalFiltered ? t('logs.historyFilteredEmpty') : t('logs.historyEmpty')
   setHistoryState(hasRows ? 'ready' : 'empty')
 }
 
 export function showLogsView(view) {
-  for (const name of ['live', 'history', 'usage']) {
+  for (const name of ['history', 'usage']) {
     const active = name === view
     $('tab-' + name).classList.toggle('active', active)
     $('tab-' + name).setAttribute('aria-pressed', String(active))
     $(name + '-view').hidden = !active
   }
-  if (view === 'live') seedLiveRows()
-  else if (view === 'history') loadHistory()
+  $('journal-tools').hidden = view !== 'history'
+  if (view === 'history') loadHistory()
   else loadUsage()
-}
-
-export function toggleLivePause() {
-  livePaused = !livePaused
-  syncPauseLabel()
-  if (!livePaused) rerenderLiveRows()
 }
 
 window.addEventListener('gorizon:stream-open', () => {
   seedLiveRows()
+  if (journalLoaded && !$('logs').hidden && !$('history-view').hidden) loadHistory()
 })
 
 window.addEventListener('gorizon:stream-event', (event) => {

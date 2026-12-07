@@ -19,7 +19,7 @@ const VIEWPORTS = [
 const SECTIONS = ['overview', 'logs', 'providers', 'combos', 'client-keys', 'proxies', 'settings']
 const READY = {
   overview: `document.getElementById('quotas-loading').hidden && !document.getElementById('quotas-list').hidden`,
-  logs: `document.getElementById('empty') && !document.getElementById('empty').hidden`,
+  logs: `document.getElementById('history-loading').hidden && (!document.getElementById('history-empty').hidden || document.getElementById('history-rows').children.length > 0)`,
   providers: `document.getElementById('providers-loading').hidden && !document.getElementById('providers-list').hidden`,
   combos: `document.getElementById('combos-loading').hidden && !document.getElementById('combos-list').hidden`,
   'client-keys': `document.getElementById('client-keys-loading').hidden && !document.getElementById('client-keys-table').hidden`,
@@ -742,32 +742,36 @@ async function main() {
       const row = card && card.querySelector('details.models-toggle tbody tr')
       if (!row) return { found: false }
       const cells = [...row.children].map((cell) => cell.textContent.trim())
-      const chip = card.querySelector('.model-head .chip')
+      const menuToggle = card.querySelector('.model-head .action-menu-toggle')
       const buttons = [...card.querySelectorAll('.model-head .btn.mini')]
       return {
         found: true, input: cells[3], output: cells[4],
         dangerButtons: card.querySelectorAll('.model-head .btn.danger').length,
         menu: !!card.querySelector('.model-head .action-menu-toggle'),
         buttonHeights: buttons.map((button) => Math.round(button.getBoundingClientRect().height)),
-        chipHeight: chip ? Math.round(chip.getBoundingClientRect().height) : 0,
+        menuHeight: menuToggle ? Math.round(menuToggle.getBoundingClientRect().height) : 0,
       }
     })()`)
     check('model prices use two decimals', modelPrices.found && /\.\d{2} USD$/.test(modelPrices.input) && /\.\d{2} USD$/.test(modelPrices.output), JSON.stringify(modelPrices))
     check('model danger actions live in the toolbar menu', modelPrices.found && modelPrices.dangerButtons === 0 && modelPrices.menu, JSON.stringify(modelPrices))
     check('model toolbar controls share one height', modelPrices.found && modelPrices.buttonHeights.length > 0 &&
-      modelPrices.buttonHeights.every((height) => height === modelPrices.chipHeight), JSON.stringify(modelPrices))
+      modelPrices.buttonHeights.every((height) => height === modelPrices.menuHeight), JSON.stringify(modelPrices))
     const lockArm = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#providers-list .panel')]
         .find((panel) => panel.textContent.includes('openai-main'))
-      const button = card && [...card.querySelectorAll('button.toggle')]
-        .find((candidate) => /IP LOCK/.test(candidate.textContent))
-      if (!button) return { found: false }
-      const before = button.getAttribute('aria-pressed')
-      button.click()
-      return { found: true, before, after: button.getAttribute('aria-pressed'), text: button.textContent }
+      const toggle = card && card.querySelector('.panel-head .action-menu-toggle')
+      if (!toggle) return { found: false }
+      toggle.click()
+      const item = [...document.querySelectorAll('.action-menu-item')].find((candidate) => /IP LOCK/.test(candidate.textContent))
+      if (!item) return { found: false, menu: true }
+      item.click()
+      const text = item.textContent
+      const stillOpen = item.isConnected
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      return { found: true, text, stillOpen, locked: /STRICT IP LOCK/.test(card.querySelector('.provider-name').textContent) }
     })()`)
     check('kill switch requires confirmation before changing state',
-      lockArm.found && lockArm.before === 'false' && lockArm.after === 'false' && /CONFIRM/.test(lockArm.text),
+      lockArm.found && lockArm.stillOpen && !lockArm.locked && /CONFIRM/.test(lockArm.text),
       JSON.stringify(lockArm))
     await evaluate(cdp, `document.getElementById('providers-create').click(); true`)
     await waitFor(cdp, `!document.getElementById('drawer').hidden`, 'provider drawer')

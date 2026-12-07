@@ -5,7 +5,7 @@ import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
 import { requestCloseDrawer, closeDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
 import { loadQuotas, renderOverviewLive, showOverviewPane } from './views/overview.js'
-import { loadHistory, rerenderLiveRows, seedLiveRows, showLogsView, syncPauseLabel, toggleLivePause } from './views/logs.js'
+import { loadHistory, seedLiveRows, showLogsView, syncJournalLive, toggleJournalLive } from './views/logs.js'
 import { loadProviders } from './views/providers.js'
 import { loadCompatPresets } from './views/providers-shared.js'
 import { loadBalanceProbePresets } from './views/providers-shared.js'
@@ -94,7 +94,7 @@ export function updateThemeLabel() {
 export function updateDynamicLabels() {
   updateThemeLabel()
   setStreamState(streamLive)
-  syncPauseLabel()
+  syncJournalLive()
   if (!$('login-error').hidden) showLoginError(loginErrorKey)
   if (!$('language-status').hidden && languageStatusKey) {
     $('language-status').textContent = t(languageStatusKey)
@@ -110,7 +110,6 @@ export function rerenderCurrentSection() {
     return
   }
   if (currentSection === 'logs') {
-    rerenderLiveRows()
     if (!$('history-view').hidden) loadHistory()
     if (!$('usage-view').hidden) loadUsage()
     return
@@ -164,7 +163,7 @@ export function showApp() {
   if (!statusTimer) statusTimer = setInterval(refreshStatus, 5000)
   if (!liveSeedTimer) {
     liveSeedTimer = setInterval(() => {
-      if (currentSection === 'overview' || (currentSection === 'logs' && !$('live-view').hidden)) seedLiveRows()
+      if (currentSection === 'overview') seedLiveRows()
     }, 5000)
   }
 }
@@ -301,7 +300,6 @@ export async function chooseLanguage(next) {
   showLanguageStatus('', false)
 }
 
-$('tab-live').addEventListener('click', () => showLogsView('live'))
 $('tab-history').addEventListener('click', () => showLogsView('history'))
 $('tab-usage').addEventListener('click', () => showLogsView('usage'))
 $('usage-days').addEventListener('change', loadUsage)
@@ -335,11 +333,8 @@ $('currency-save').addEventListener('click', saveCurrency)
 $('currency-sync-save').addEventListener('click', saveCurrencySource)
 $('currency-sync-now').addEventListener('click', syncCurrencyNow)
 $('currency-sync-format').addEventListener('change', toggleCurrencySyncMapping)
-;['live-filter-model', 'live-filter-request', 'live-filter-ip', 'live-filter-client', 'live-filter-status', 'live-filter-cache'].forEach((id) => {
-  const node = $(id)
-  if (node) node.addEventListener('input', rerenderLiveRows)
-})
-$('live-pause').addEventListener('click', toggleLivePause)
+$('journal-live').addEventListener('click', toggleJournalLive)
+$('journal-new').addEventListener('click', loadHistory)
 document.querySelectorAll('[data-lang]').forEach((button) => {
   button.addEventListener('click', () => chooseLanguage(button.dataset.lang))
 })
