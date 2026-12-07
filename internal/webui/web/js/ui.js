@@ -93,7 +93,7 @@ export function renderStoredSection(name) {
   const items = term && match ? data.filter((item) => match(item, term)) : data
   const expanded = new Set([...rows.querySelectorAll('details[data-keep][open]')].map((node) => node.dataset.keep))
   rows.textContent = ''
-  for (const item of items) rows.append(sectionRenderers[name](item))
+  for (const item of items) rows.append(sectionRenderers[name](item, term))
   labelStackedCells($(target.panel))
   if (expanded.size) {
     for (const node of rows.querySelectorAll('details[data-keep]')) {

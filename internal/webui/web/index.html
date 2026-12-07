@@ -269,101 +269,100 @@
             <div class="section-title">
               <h1 data-i18n="settings.title">SETTINGS</h1>
             </div>
-            <div class="action-tools">
-              <button id="settings-password" class="btn" type="button" data-i18n="settings.changePassword">CHANGE PASSWORD</button>
-            </div>
           </div>
-          <div class="panel language-panel">
-            <div class="panel-head">
-              <h2 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h2>
+          <div class="panel settings-sheet">
+            <h2 class="settings-group" data-i18n="settings.groupAccount">ACCOUNT</h2>
+            <div class="settings-row">
+              <h3 data-i18n="settings.passwordRow">ADMIN PASSWORD</h3>
               <div class="chips">
-                <button class="btn lang" data-lang="en" type="button" aria-pressed="false">ENGLISH</button>
-                <button class="btn lang" data-lang="ru" type="button" aria-pressed="false">РУССКИЙ</button>
+                <button id="settings-password" class="btn" type="button" data-i18n="common.edit">EDIT</button>
               </div>
             </div>
-            <p id="language-status" class="note language-status" aria-live="polite" hidden></p>
-          </div>
-          <div class="panel language-panel">
-            <div class="panel-head">
+            <div class="settings-row">
               <div>
-                <h2 data-i18n="twofa.title">TWO-FACTOR AUTHENTICATION</h2>
+                <h3 data-i18n="twofa.title">TWO-FACTOR AUTHENTICATION</h3>
                 <p id="totp-status" class="note" role="status"></p>
               </div>
               <div class="chips">
                 <button id="totp-toggle" class="btn" type="button" hidden></button>
               </div>
             </div>
-          </div>
-          <div class="panel language-panel">
-            <div class="panel-head">
-              <h2 data-i18n="settings.currencyTitle">CURRENCY</h2>
+            <div class="settings-row">
+              <h3 data-i18n="settings.languageTitle">INTERFACE LANGUAGE</h3>
               <div class="chips">
-                <button id="currency-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
+                <button class="btn lang" data-lang="en" type="button" aria-pressed="false">ENGLISH</button>
+                <button class="btn lang" data-lang="ru" type="button" aria-pressed="false">РУССКИЙ</button>
               </div>
             </div>
-            <div class="form-grid currency-grid">
-              <label class="form-field">
-                <span data-i18n="settings.baseCurrency">BASE CURRENCY</span>
-                <select id="currency-base">
+            <p id="language-status" class="note language-status" aria-live="polite" hidden></p>
+
+            <h2 class="settings-group" data-i18n="settings.currencyTitle">CURRENCY</h2>
+            <div class="settings-row">
+              <h3 data-i18n="settings.baseCurrency">BASE CURRENCY</h3>
+              <div class="chips">
+                <select id="currency-base" class="settings-select" data-i18n-aria-label="settings.baseCurrency" aria-label="BASE CURRENCY">
                   <option value="USD">USD</option>
                   <option value="EUR">EUR</option>
                   <option value="RUB">RUB</option>
                   <option value="CNY">CNY</option>
                   <option value="KZT">KZT</option>
                 </select>
-              </label>
-              <label class="form-field wide">
-                <span data-i18n="settings.currencyRates">RATES (JSON)</span>
-                <textarea id="currency-rates" rows="3" placeholder='{"EUR": 1.08, "RUB": 0.011}'></textarea>
-              </label>
-            </div>
-            <p id="currency-status" class="note language-status" aria-live="polite" hidden></p>
-          </div>
-          <div class="panel rate-source-panel">
-            <div class="panel-head">
-              <h2 data-i18n="settings.rateSourceTitle">RATE SOURCE</h2>
-              <div class="chips">
-                <button id="currency-sync-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
-                <button id="currency-sync-now" class="btn" type="button" data-i18n="settings.syncNow">SYNC NOW</button>
+                <button id="currency-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
               </div>
             </div>
-            <div class="form-grid rate-source-grid">
-              <label class="form-field wide">
-                <span data-i18n="settings.rateSourceUrl">SOURCE URL</span>
-                <input id="currency-sync-url" type="url" autocomplete="off" placeholder="https://www.cbr.ru/scripts/XML_daily.asp">
-              </label>
-              <label class="form-field">
-                <span data-i18n="settings.rateSourceFormat">FORMAT</span>
-                <select id="currency-sync-format">
-                  <option value="json">JSON</option>
-                  <option value="cbr">CBR XML</option>
-                  <option value="ecb">ECB XML</option>
-                  <option value="xml">CUSTOM XML</option>
-                </select>
-              </label>
-              <label id="currency-sync-xml-field" class="form-field wide" hidden>
-                <span data-i18n="settings.rateSourceMapping">XML MAPPING (JSON)</span>
-                <textarea id="currency-sync-xml" rows="3" placeholder='{"base":"RUB","item":"Valute","code":"CharCode","rate":"Value"}'></textarea>
-              </label>
-            </div>
-            <p id="currency-sync-status" class="note language-status" aria-live="polite" hidden></p>
-            <p id="currency-sync-date" class="note mono rate-source-date"></p>
-          </div>
-          <div class="panel language-panel">
-            <div class="panel-head">
+            <p id="currency-status" class="note language-status" aria-live="polite" hidden></p>
+            <details class="fold settings-fold">
+              <summary data-i18n="settings.currencyRates">RATES (JSON)</summary>
+              <div class="settings-fold-body">
+                <textarea id="currency-rates" rows="6" data-i18n-aria-label="settings.currencyRates" aria-label="RATES (JSON)" placeholder='{"EUR": 1.08, "RUB": 0.011}'></textarea>
+              </div>
+            </details>
+            <details id="currency-source-fold" class="fold settings-fold">
+              <summary data-i18n="settings.rateSourceTitle">RATE SOURCE</summary>
+              <div class="settings-fold-body">
+                <div class="form-grid rate-source-grid">
+                  <label class="form-field wide">
+                    <span data-i18n="settings.rateSourceUrl">SOURCE URL</span>
+                    <input id="currency-sync-url" type="url" autocomplete="off" placeholder="https://www.cbr.ru/scripts/XML_daily.asp">
+                  </label>
+                  <label class="form-field">
+                    <span data-i18n="settings.rateSourceFormat">FORMAT</span>
+                    <select id="currency-sync-format">
+                      <option value="json">JSON</option>
+                      <option value="cbr">CBR XML</option>
+                      <option value="ecb">ECB XML</option>
+                      <option value="xml">CUSTOM XML</option>
+                    </select>
+                  </label>
+                  <label id="currency-sync-xml-field" class="form-field wide" hidden>
+                    <span data-i18n="settings.rateSourceMapping">XML MAPPING (JSON)</span>
+                    <textarea id="currency-sync-xml" rows="3" placeholder='{"base":"RUB","item":"Valute","code":"CharCode","rate":"Value"}'></textarea>
+                  </label>
+                </div>
+                <div class="settings-fold-actions">
+                  <p id="currency-sync-date" class="note mono"></p>
+                  <div class="chips">
+                    <button id="currency-sync-now" class="btn" type="button" data-i18n="settings.syncNow">SYNC NOW</button>
+                    <button id="currency-sync-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
+                  </div>
+                </div>
+                <p id="currency-sync-status" class="note language-status" aria-live="polite" hidden></p>
+              </div>
+            </details>
+
+            <h2 class="settings-group" data-i18n="settings.groupData">DATA</h2>
+            <div class="settings-row">
               <div>
-                <h2 data-i18n="backup.panel">BACKUP</h2>
+                <h3 data-i18n="backup.panel">BACKUP</h3>
                 <p class="note" data-i18n="backup.summary">A copy of the database with providers, keys and logs.</p>
               </div>
               <div class="chips">
                 <button id="backup-open" class="btn" type="button" data-i18n="backup.download">DOWNLOAD</button>
               </div>
             </div>
-          </div>
-          <div class="panel language-panel">
-            <div class="panel-head">
+            <div class="settings-row">
               <div>
-                <h2 data-i18n="transfer.panel">CONFIGURATION TRANSFER</h2>
+                <h3 data-i18n="transfer.panel">CONFIGURATION TRANSFER</h3>
                 <p class="note" data-i18n="transfer.summary">Move providers, models, combos, keys and settings to another server.</p>
               </div>
               <div class="chips">
@@ -371,23 +370,23 @@
                 <button id="import-open" class="btn" type="button" data-i18n="transfer.import">IMPORT</button>
               </div>
             </div>
+            <details id="settings-advanced" class="fold advanced-settings">
+              <summary data-i18n="settings.advanced">ADVANCED SETTINGS</summary>
+              <div class="advanced-tools">
+                <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
+                <button id="settings-create" class="btn" type="button" data-i18n="settings.add">+ ADD SETTING</button>
+              </div>
+              <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
+              <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
+              <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
+              <div id="settings-table" class="table-wrap" hidden>
+                <table class="grid mono compact stackable">
+                  <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
+                  <tbody id="settings-rows"></tbody>
+                </table>
+              </div>
+            </details>
           </div>
-          <details id="settings-advanced" class="panel fold advanced-settings">
-            <summary data-i18n="settings.advanced">ADVANCED SETTINGS</summary>
-            <div class="advanced-tools">
-              <input id="settings-search" class="search" type="search" autocomplete="off" data-i18n-placeholder="common.search" data-i18n-aria-label="common.search" placeholder="Search...">
-              <button id="settings-create" class="btn" type="button" data-i18n="settings.add">+ ADD SETTING</button>
-            </div>
-            <p id="settings-loading" class="empty" data-i18n="settings.loading" hidden>Loading settings...</p>
-            <p id="settings-error" class="empty error-state" data-i18n="settings.error" hidden>Could not load settings. Try again.</p>
-            <p id="settings-empty" class="empty" data-i18n="settings.empty" hidden>No settings yet. Add the first one to configure the router.</p>
-            <div id="settings-table" class="table-wrap" hidden>
-              <table class="grid mono compact stackable">
-                <thead><tr><th data-i18n="settings.key">KEY</th><th data-i18n="settings.value">VALUE</th><th data-i18n="common.actions">ACTIONS</th></tr></thead>
-                <tbody id="settings-rows"></tbody>
-              </table>
-            </div>
-          </details>
         </section>
       </main>
     </div>

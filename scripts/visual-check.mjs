@@ -617,6 +617,7 @@ async function main() {
     })`)
     check('settings load the saved rate source after login',
       rateSourceValues.url === RATE_URL && rateSourceValues.format === 'cbr', JSON.stringify(rateSourceValues))
+    await evaluate(cdp, `document.getElementById('currency-source-fold').open = true; true`)
     const dropdownOpen = await evaluate(cdp, `(() => {
       const control = document.getElementById('currency-sync-format')
       control.click()

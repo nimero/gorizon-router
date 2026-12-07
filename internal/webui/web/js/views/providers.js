@@ -18,11 +18,18 @@ export function flattenProxies() {
   return flat
 }
 
-export function matchProviders(provider, term) {
+function matchProviderOwn(provider, term) {
   const parts = [provider.Name, provider.Type, provider.BaseURL, provider.KeyRotation, provider.AuthScheme]
   for (const key of provider.Keys || []) parts.push(key.Name, key.KeyHint)
-  for (const model of provider.Models || []) parts.push(model.ModelID, model.Alias)
   return parts.join(' ').toLowerCase().includes(term)
+}
+
+function matchModel(model, term) {
+  return [model.ModelID, model.Alias].join(' ').toLowerCase().includes(term)
+}
+
+export function matchProviders(provider, term) {
+  return matchProviderOwn(provider, term) || (provider.Models || []).some((model) => matchModel(model, term))
 }
 
 export const loadProviders = () => refreshSection('providers', fetchProviders)
@@ -66,7 +73,7 @@ export async function patchProvider(provider, patch) {
   loadProviders()
 }
 
-export function renderProvider(provider) {
+export function renderProvider(provider, term) {
   const card = el('article', provider.Enabled ? 'panel provider-card' : 'panel provider-card provider-off')
   const head = el('header', 'panel-head')
   const titleBlock = el('div')
@@ -102,7 +109,8 @@ export function renderProvider(provider) {
   card.append(head)
 
   card.append(renderProviderKeys(provider.Keys || [], provider))
-  card.append(renderModels(provider))
+  const modelTerm = term && !matchProviderOwn(provider, term) ? term : ''
+  card.append(renderModels(provider, modelTerm))
   return card
 }
 
@@ -316,10 +324,19 @@ function resetCurrencyItem(provider, scope, labelKey) {
   }
 }
 
-export function renderModels(provider) {
+export function renderModels(provider, term) {
   const details = el('details', 'models-toggle fold')
-  details.dataset.keep = 'models-' + provider.ID
-  details.append(el('summary', '', t('providers.modelsCount', { count: (provider.Models || []).length })))
+  const allModels = provider.Models || []
+  if (term) {
+    details.open = true
+    details.append(el('summary', '', t('providers.modelsFound', {
+      found: allModels.filter((model) => matchModel(model, term)).length,
+      count: allModels.length,
+    })))
+  } else {
+    details.dataset.keep = 'models-' + provider.ID
+    details.append(el('summary', '', t('providers.modelsCount', { count: allModels.length })))
+  }
   const head = el('div', 'model-head')
   const actions = el('div', 'chips mono')
   actions.append(
@@ -365,7 +382,7 @@ export function renderModels(provider) {
   head.append(actions)
   details.append(head)
 
-  const models = provider.Models || []
+  const models = term ? allModels.filter((model) => matchModel(model, term)) : allModels
   if (!models.length) {
     details.append(el('p', 'empty', t('providers.noModels')))
     return details

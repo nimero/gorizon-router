@@ -530,6 +530,9 @@ function upgradeSelect(native) {
   }))
   const control = makeSelect(options, native.value)
   if (native.id) control.id = native.id
+  control.classList.add(...native.classList)
+  if (native.dataset.i18nAriaLabel) control.dataset.i18nAriaLabel = native.dataset.i18nAriaLabel
+  if (native.hasAttribute('aria-label')) control.setAttribute('aria-label', native.getAttribute('aria-label'))
   control.setAttribute('aria-disabled', String(native.disabled))
   const label = native.closest('label')
   const caption = label ? label.querySelector(':scope > span') : null
