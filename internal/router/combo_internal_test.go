@@ -69,3 +69,39 @@ func TestPricingDoesNotAdvanceWeightedRoundRobin(t *testing.T) {
 		t.Errorf("next pick after pricing = %s, want %s", got, want)
 	}
 }
+
+func TestComboTargetPinnedToProvider(t *testing.T) {
+	c := cache.New()
+	c.Replace(cache.NewSnapshot(
+		[]domain.Model{
+			{ID: 1, ProviderID: 1, ModelID: "first"},
+			{ID: 2, ProviderID: 2, ModelID: "shared"},
+			{ID: 3, ProviderID: 3, ModelID: "shared"},
+		},
+		nil, nil, nil,
+		[]domain.Combo{{
+			ID: 1, Name: "pinned", Strategy: domain.ComboFallback,
+			Targets: []domain.ComboTarget{
+				{Model: "first", Weight: 1},
+				{Model: "shared", ProviderID: 3, Weight: 1},
+				{Model: "shared", ProviderID: 2, Weight: 1},
+			},
+		}},
+	))
+	server := &Server{cache: c, comboWeight: map[string][]int{}}
+
+	attempts := server.attemptsFor("pinned", nil)
+	got := make([]int64, 0, len(attempts))
+	for _, model := range attempts {
+		got = append(got, model.ID)
+	}
+	want := []int64{1, 3, 2}
+	if len(got) != len(want) {
+		t.Fatalf("attempts = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("attempts = %v, want %v", got, want)
+		}
+	}
+}

@@ -81,9 +81,13 @@ export function renderCombo(combo) {
   const pipeline = el('ol', 'pipeline')
   targets.forEach((target, index) => {
     const step = el('li', 'pipeline-step')
+    const modelCell = el('span', 'pipeline-model mono')
+    const provider = target.ProviderID ? adminProviders.find((item) => Number(item.ID) === Number(target.ProviderID)) : null
+    if (provider) modelCell.append(el('span', 'pipeline-provider', provider.Name))
+    modelCell.append(document.createTextNode(target.Model))
     step.append(
       el('span', 'pipeline-index mono', String(index + 1).padStart(2, '0')),
-      el('span', 'pipeline-model mono', target.Model),
+      modelCell,
     )
     if (combo.Strategy === 'weighted_round_robin') step.append(el('span', 'note mono', t('combos.weight', { value: target.Weight })))
     pipeline.append(step)
@@ -113,7 +117,7 @@ export function providerForModel(modelName) {
 export function openComboDrawer(combo) {
   const editing = !!combo
   const steps = (combo && combo.Targets ? combo.Targets : []).map((target) => ({
-    providerID: providerForModel(target.Model),
+    providerID: target.ProviderID || providerForModel(target.Model),
     model: target.Model,
     weight: target.Weight || 1,
   }))
@@ -253,7 +257,7 @@ export function openComboDrawer(combo) {
     save.addEventListener('click', async () => {
       const targets = steps
         .filter((step) => step.model)
-        .map((step) => ({ model: step.model, weight: Number(step.weight) || 1 }))
+        .map((step) => ({ model: step.model, provider_id: Number(step.providerID) || 0, weight: Number(step.weight) || 1 }))
       if (!targets.length) {
         showDrawerError(t('combos.needStep'))
         return

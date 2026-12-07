@@ -65,3 +65,36 @@ func TestComboCRUDAndConditionalValidation(t *testing.T) {
 		t.Errorf("DeleteCombo = %v, %v", deleted, err)
 	}
 }
+
+func TestComboKeepsTargetProvider(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+
+	id, err := store.CreateCombo(ctx, conn, store.ComboInput{
+		Name:     "pinned",
+		Strategy: domain.ComboFallback,
+		Targets: []domain.ComboTarget{
+			{Model: "shared", ProviderID: 3, Weight: 1},
+			{Model: "shared", ProviderID: 2, Weight: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateCombo: %v", err)
+	}
+	var targets string
+	if err := conn.QueryRow(`SELECT targets_json FROM combos WHERE id = ?`, id).Scan(&targets); err != nil {
+		t.Fatalf("read combo: %v", err)
+	}
+	want := `[{"model":"shared","provider_id":3,"weight":1},{"model":"shared","provider_id":2,"weight":1}]`
+	if targets != want {
+		t.Errorf("targets_json = %s, want %s", targets, want)
+	}
+
+	if _, err := store.CreateCombo(ctx, conn, store.ComboInput{
+		Name:     "broken",
+		Strategy: domain.ComboFallback,
+		Targets:  []domain.ComboTarget{{Model: "shared", ProviderID: -1}},
+	}); err == nil {
+		t.Error("negative provider id was accepted")
+	}
+}

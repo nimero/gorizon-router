@@ -10,8 +10,9 @@ import (
 )
 
 type comboTargetJSON struct {
-	Model  string `json:"model"`
-	Weight int    `json:"weight"`
+	Model      string `json:"model"`
+	ProviderID int64  `json:"provider_id,omitempty"`
+	Weight     int    `json:"weight"`
 }
 
 func loadCombos(ctx context.Context, conn queryer) ([]domain.Combo, error) {
@@ -98,7 +99,10 @@ func parseComboTargets(raw string) ([]domain.ComboTarget, error) {
 		if t.Model == "" {
 			return nil, fmt.Errorf("target without a model in targets_json")
 		}
-		targets = append(targets, domain.ComboTarget{Model: t.Model, Weight: weight})
+		if t.ProviderID < 0 {
+			return nil, fmt.Errorf("target %q has an invalid provider id", t.Model)
+		}
+		targets = append(targets, domain.ComboTarget{Model: t.Model, ProviderID: t.ProviderID, Weight: weight})
 	}
 	return targets, nil
 }

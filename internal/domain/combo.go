@@ -23,10 +23,12 @@ func ParseComboStrategy(s string) (ComboStrategy, error) {
 	}
 }
 
-// ComboTarget is one model inside a combo.
+// ComboTarget is one model inside a combo. A zero ProviderID matches the
+// model on every provider that serves it.
 type ComboTarget struct {
-	Model  string
-	Weight int
+	Model      string
+	ProviderID int64
+	Weight     int
 }
 
 // ComboConfig tunes conditional routing. Zero values disable a condition.

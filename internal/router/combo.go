@@ -52,11 +52,29 @@ func (s *Server) conditionalAttempts(combo domain.Combo, raw []byte) []domain.Mo
 func (s *Server) orderedAttempts(combo domain.Combo, first string) []domain.Model {
 	var out []domain.Model
 	if first != "" {
-		out = append(out, s.cache.FindModels(first)...)
+		for _, target := range combo.Targets {
+			if target.Model == first {
+				out = append(out, s.targetModels(target)...)
+			}
+		}
 	}
 	for _, target := range combo.Targets {
-		if target.Model != first {
-			out = append(out, s.cache.FindModels(target.Model)...)
+		if first == "" || target.Model != first {
+			out = append(out, s.targetModels(target)...)
+		}
+	}
+	return out
+}
+
+func (s *Server) targetModels(target domain.ComboTarget) []domain.Model {
+	models := s.cache.FindModels(target.Model)
+	if target.ProviderID == 0 {
+		return models
+	}
+	out := make([]domain.Model, 0, 1)
+	for _, model := range models {
+		if model.ProviderID == target.ProviderID {
+			out = append(out, model)
 		}
 	}
 	return out
@@ -114,10 +132,10 @@ func (s *Server) attemptsForPrice(model string, raw []byte) []domain.Model {
 }
 
 func (s *Server) attemptsPicked(combo domain.Combo, picked int) []domain.Model {
-	out := append([]domain.Model{}, s.cache.FindModels(combo.Targets[picked].Model)...)
+	out := append([]domain.Model{}, s.targetModels(combo.Targets[picked])...)
 	for i, target := range combo.Targets {
 		if i != picked {
-			out = append(out, s.cache.FindModels(target.Model)...)
+			out = append(out, s.targetModels(target)...)
 		}
 	}
 	return out

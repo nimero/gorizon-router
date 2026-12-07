@@ -34,6 +34,9 @@ func validateComboInput(in ComboInput) error {
 		if in.Targets[i].Model == "" {
 			return fmt.Errorf("every target needs a model")
 		}
+		if in.Targets[i].ProviderID < 0 {
+			return fmt.Errorf("target %q has an invalid provider id", in.Targets[i].Model)
+		}
 		if in.Targets[i].Weight <= 0 {
 			in.Targets[i].Weight = 1
 		}
@@ -54,13 +57,9 @@ func validateComboInput(in ComboInput) error {
 }
 
 func comboJSON(in ComboInput) (string, any, error) {
-	type targetJSON struct {
-		Model  string `json:"model"`
-		Weight int    `json:"weight"`
-	}
-	targets := make([]targetJSON, 0, len(in.Targets))
+	targets := make([]comboTargetJSON, 0, len(in.Targets))
 	for _, target := range in.Targets {
-		targets = append(targets, targetJSON{Model: target.Model, Weight: target.Weight})
+		targets = append(targets, comboTargetJSON{Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight})
 	}
 	rawTargets, err := json.Marshal(targets)
 	if err != nil {

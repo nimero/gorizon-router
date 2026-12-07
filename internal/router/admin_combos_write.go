@@ -11,8 +11,9 @@ type comboPayload struct {
 	Name     string `json:"name"`
 	Strategy string `json:"strategy"`
 	Targets  []struct {
-		Model  string `json:"model"`
-		Weight int    `json:"weight"`
+		Model      string `json:"model"`
+		ProviderID int64  `json:"provider_id"`
+		Weight     int    `json:"weight"`
 	} `json:"targets"`
 	Config struct {
 		ContextThreshold int64  `json:"context_threshold"`
@@ -28,7 +29,7 @@ func (p comboPayload) input() (store.ComboInput, error) {
 	}
 	targets := make([]domain.ComboTarget, 0, len(p.Targets))
 	for _, target := range p.Targets {
-		targets = append(targets, domain.ComboTarget{Model: target.Model, Weight: target.Weight})
+		targets = append(targets, domain.ComboTarget{Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight})
 	}
 	return store.ComboInput{
 		Name:     p.Name,
