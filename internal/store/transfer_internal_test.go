@@ -16,7 +16,7 @@ func TestExportCoversEveryConfigurationColumn(t *testing.T) {
 		"proxies":       {"is_alive", "latency_ms", "last_checked_at"},
 		"provider_keys": {"cooldown_until", "quota_state_json", "last_used_at"},
 		"client_keys":   {"limit_state_json"},
-		"models":         {"upstream_io_json", "upstream_missing"},
+		"models":        {"upstream_io_json", "upstream_missing"},
 	}
 	conn, err := db.Open(filepath.Join(t.TempDir(), "columns.db"))
 	if err != nil {
