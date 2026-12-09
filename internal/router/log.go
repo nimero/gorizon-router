@@ -38,6 +38,7 @@ func (s *Server) logEvent(requestID string, key domain.ClientKey, clientIP, requ
 		event.SubProvider = d.subProvider
 		event.ModelUsed = d.model.PublicID()
 		event.RouteReason = d.routeReason
+		event.FallbackTrail = d.fallbackTrail
 		// The logged TTFT is the first generated output of a stream; a plain
 		// response arrives whole, so only its duration means something.
 		if stream {
@@ -88,4 +89,12 @@ func (s *Server) cost(model domain.Model, prompt, completion int64) float64 {
 	}
 	amount := float64(prompt)*model.InputPrice/1e6 + float64(completion)*model.OutputPrice/1e6
 	return money.Convert(amount, model.Currency)
+}
+
+// withTrail appends the failed attempts to an error message for the log only.
+func withTrail(message, trail string) string {
+	if trail == "" {
+		return message
+	}
+	return message + " [attempts: " + trail + "]"
 }

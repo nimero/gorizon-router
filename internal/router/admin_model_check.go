@@ -63,7 +63,7 @@ func (s *Server) handleAdminModelCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	start := time.Now()
-	delivery, _, err := s.dispatch(request, bytes.NewReader(body), shape, []domain.Model{model})
+	delivery, _, _, err := s.dispatch(request, bytes.NewReader(body), shape, []domain.Model{model})
 	if err != nil {
 		writeModelCheck(w, false, statusForError(err), start, "", err.Error())
 		return

@@ -260,3 +260,67 @@ func TestCreateModelRejectsInvalidModality(t *testing.T) {
 		t.Fatal("CreateModel accepted an unknown modality")
 	}
 }
+
+func TestSyncFlagsModelsTheUpstreamDropped(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'openai', 'openai', 'https://api.openai.com')`)
+	exec(t, conn, `INSERT INTO models (provider_id, model_id, modality, modalities_json) VALUES (1, 'old', 'chat', '["chat"]'), (1, 'kept', 'chat', '["chat"]')`)
+
+	result, err := store.SyncModels(ctx, conn, 1, []store.SyncedModel{
+		{ModelID: "kept", Input: []string{"text", "image"}, Output: []string{"text"}},
+		{ModelID: "fresh"},
+	}, false)
+	if err != nil {
+		t.Fatalf("SyncModels: %v", err)
+	}
+	if len(result.Missing) != 1 || result.Missing[0] != "old" {
+		t.Fatalf("missing = %v, want [old]", result.Missing)
+	}
+	var missing int
+	var io sql.NullString
+	if err := conn.QueryRow(`SELECT upstream_missing FROM models WHERE model_id = 'old'`).Scan(&missing); err != nil || missing != 1 {
+		t.Fatalf("old flag = %d, %v", missing, err)
+	}
+	if err := conn.QueryRow(`SELECT upstream_io_json FROM models WHERE model_id = 'kept'`).Scan(&io); err != nil || io.String != `{"in":["text","image"],"out":["text"]}` {
+		t.Fatalf("kept io = %q, %v", io.String, err)
+	}
+
+	if _, err := store.SyncModels(ctx, conn, 1, []store.SyncedModel{{ModelID: "old"}}, false); err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+	if err := conn.QueryRow(`SELECT upstream_missing FROM models WHERE model_id = 'old'`).Scan(&missing); err != nil || missing != 0 {
+		t.Fatalf("old flag after it returned = %d, %v", missing, err)
+	}
+
+	var before, after int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM models WHERE upstream_missing = 1`).Scan(&before); err != nil {
+		t.Fatalf("count flags: %v", err)
+	}
+	if _, err := store.SyncModels(ctx, conn, 1, nil, false); err != nil {
+		t.Fatalf("empty sync: %v", err)
+	}
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM models WHERE upstream_missing = 1`).Scan(&after); err != nil || after != before {
+		t.Fatalf("an empty upstream answer changed the flags from %d to %d", before, after)
+	}
+}
+
+func TestDeleteProviderModelsScopes(t *testing.T) {
+	conn := logDB(t)
+	ctx := context.Background()
+	exec(t, conn, `INSERT INTO providers (id, name, type, base_url) VALUES (1, 'a', 'openai', 'https://a.test'), (2, 'b', 'openai', 'https://b.test')`)
+	exec(t, conn, `INSERT INTO models (provider_id, model_id, modality, upstream_missing) VALUES (1, 'gone', 'chat', 1), (1, 'live', 'chat', 0), (2, 'other', 'chat', 0)`)
+
+	deleted, err := store.DeleteProviderModels(ctx, conn, 1, true)
+	if err != nil || deleted != 1 {
+		t.Fatalf("delete missing = %d, %v, want 1", deleted, err)
+	}
+	deleted, err = store.DeleteProviderModels(ctx, conn, 1, false)
+	if err != nil || deleted != 1 {
+		t.Fatalf("delete all = %d, %v, want 1", deleted, err)
+	}
+	var left int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM models`).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("models left = %d, %v, want the other provider's one", left, err)
+	}
+}

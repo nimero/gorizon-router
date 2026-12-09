@@ -46,13 +46,15 @@ type delivery struct {
 	upstreamProtocol domain.APIProtocol
 	upstreamPath     string
 	routeReason      string
+	fallbackTrail    string
 	usage            func() (int64, int64)
 }
 
 // dispatch tries the candidate models in order. A pool kill switch stops the
 // attempt chain: falling through to another provider would hide the block.
-func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, int, error) {
+func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShape, attempts []domain.Model) (*delivery, int, string, error) {
 	var lastErr error
+	var trail attemptTrail
 	var nearestOpen time.Duration
 	tried := make(map[int64]bool)
 	triedProviders := 0
@@ -66,6 +68,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 				if snapshot.RetryAfter > 0 && (nearestOpen == 0 || snapshot.RetryAfter < nearestOpen) {
 					nearestOpen = snapshot.RetryAfter
 				}
+				trail.add(provider, model, "breaker open, retry in "+snapshot.RetryAfter.Round(time.Second).String())
 				continue
 			}
 		}
@@ -75,21 +78,66 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, tried)
 		if err != nil {
 			lastErr = err
+			trail.add(provider, model, describeAttemptError(err))
 			if errors.Is(err, proxy.ErrKillSwitchTriggered) {
-				return nil, triedProviders, err
+				return nil, triedProviders, trail.String(), err
 			}
 			continue
 		}
 		d.model = model
-		return d, triedProviders, nil
+		d.fallbackTrail = trail.String()
+		return d, triedProviders, trail.String(), nil
 	}
 	if lastErr == nil {
 		if nearestOpen > 0 {
-			return nil, triedProviders, &breakerOpenError{wait: nearestOpen}
+			return nil, triedProviders, trail.String(), &breakerOpenError{wait: nearestOpen}
 		}
 		lastErr = errNoRoute
 	}
-	return nil, triedProviders, lastErr
+	return nil, triedProviders, trail.String(), lastErr
+}
+
+// attemptTrail lists the targets a request skipped or failed on before the
+// one that answered, so a log entry can explain a fallback.
+type attemptTrail []string
+
+func (t *attemptTrail) add(provider domain.Provider, model domain.Model, reason string) {
+	*t = append(*t, provider.Name+"/"+model.PublicID()+": "+reason)
+}
+
+func (t attemptTrail) String() string { return strings.Join(t, "; ") }
+
+// upstreamStatusError is a 5xx answer; the status stays readable for the trail.
+type upstreamStatusError struct {
+	status int
+	msg    string
+}
+
+func (e *upstreamStatusError) Error() string { return e.msg }
+
+// describeAttemptError names a failed attempt without echoing upstream text,
+// which can carry hosts or request details.
+func describeAttemptError(err error) string {
+	var status *upstreamStatusError
+	var retry *retryAfterError
+	var open *breakerOpenError
+	switch {
+	case errors.As(err, &status):
+		return fmt.Sprintf("upstream answered %d", status.status)
+	case errors.As(err, &retry):
+		if retry.status > 0 {
+			return fmt.Sprintf("no usable key, last answer %d", retry.status)
+		}
+		return "no usable key"
+	case errors.As(err, &open):
+		return "breaker open"
+	case errors.Is(err, errFirstByteTimeout), errors.Is(err, context.DeadlineExceeded):
+		return "timed out waiting for the upstream"
+	case errors.Is(err, proxy.ErrKillSwitchTriggered):
+		return "pool kill switch"
+	default:
+		return "connection failed"
+	}
 }
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
@@ -118,6 +166,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 	}
 	// A compat profile may strip the option again.
 	askedUsage = askedUsage && streamIncludesUsage(shape.Raw)
+	lastKeyStatus := 0
 	for {
 		key, err := s.keys.AcquireWhere(provider.ID, func(candidate domain.ProviderKey) bool {
 			return !tried[candidate.ID] && !s.quotaExhausted(candidate)
@@ -126,7 +175,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			if errors.Is(err, keypool.ErrNoKeyAvailable) {
 				s.metrics.ObserveUpstreamError(provider.ID, "429")
 				wait := s.keyRetryAfter(provider.ID, tried)
-				return nil, &retryAfterError{wait: wait, err: err}
+				return nil, &retryAfterError{wait: wait, status: lastKeyStatus, err: err}
 			}
 			return nil, err
 		}
@@ -176,6 +225,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				}
 				s.metrics.ObserveUpstreamError(provider.ID, "timeout")
 				s.breakerFailure(provider.ID)
+				delete(tried, key.ID)
 				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 			}
 		}
@@ -210,6 +260,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		}
 
 		if retriableKeyStatus(resp.StatusCode) {
+			lastKeyStatus = resp.StatusCode
 			if resp.StatusCode == http.StatusTooManyRequests {
 				s.metrics.ObserveUpstreamError(provider.ID, "429")
 			} else {
@@ -227,10 +278,12 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			resp.Body.Close()
 			s.metrics.ObserveUpstreamError(provider.ID, "5xx")
 			s.breakerFailure(provider.ID)
+			delete(tried, key.ID)
+			message := fmt.Sprintf("router: upstream %s returned %d", provider.Name, resp.StatusCode)
 			if trimmed := strings.TrimSpace(string(detail)); trimmed != "" {
-				return nil, fmt.Errorf("router: upstream %s returned %d: %s", provider.Name, resp.StatusCode, trimmed)
+				message += ": " + trimmed
 			}
-			return nil, fmt.Errorf("router: upstream %s returned %d", provider.Name, resp.StatusCode)
+			return nil, &upstreamStatusError{status: resp.StatusCode, msg: message}
 		}
 
 		s.keys.Report(provider.ID, key.ID, resp.StatusCode, resp.Header)
@@ -254,6 +307,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 				} else {
 					s.metrics.ObserveUpstreamError(provider.ID, "timeout")
 					s.breakerFailure(provider.ID)
+					delete(tried, key.ID)
 				}
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
 			}
@@ -315,8 +369,9 @@ func (s *Server) keyRetryAfter(providerID int64, tried map[int64]bool) time.Dura
 
 // retryAfterError carries the nearest cooldown end for a 429 response.
 type retryAfterError struct {
-	wait time.Duration
-	err  error
+	wait   time.Duration
+	status int
+	err    error
 }
 
 func (e *retryAfterError) Error() string { return e.err.Error() }

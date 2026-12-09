@@ -64,8 +64,32 @@ func (s *Server) handleAdminModelSync(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"added": result.Added, "updated": result.Updated,
-		"total": len(models), "full": full, "models": ids,
+		"total": len(models), "full": full, "models": ids, "missing": result.Missing,
 	})
+}
+
+func (s *Server) handleAdminModelsDeleteAll(w http.ResponseWriter, r *http.Request) {
+	if !s.adminDB(w, r) {
+		return
+	}
+	providerID, ok := adminID(w, r, "providerID")
+	if !ok {
+		return
+	}
+	scope := r.URL.Query().Get("scope")
+	if scope != "all" && scope != "missing" {
+		writeError(w, http.StatusBadRequest, "invalid_scope", "scope must be all or missing")
+		return
+	}
+	deleted, err := store.DeleteProviderModels(r.Context(), s.writeDB(), providerID, scope == "missing")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "model_delete_failed", "could not delete the models")
+		return
+	}
+	if !s.reloadAfterWrite(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted})
 }
 
 func (s *Server) handleAdminModelCurrencyReset(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +233,7 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			}
 		}
 		addIOModalities(set, inputs, outputs)
+		explicit := len(set) > 0
 		inputPrice, outputPrice := entry.InputPricePer1M, entry.OutputPricePer1M
 		if entry.PricingBasis != "" && !strings.EqualFold(strings.TrimSpace(entry.PricingBasis), "tokens") {
 			inputPrice, outputPrice = 0, 0
@@ -234,7 +259,8 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			contextLength = entry.Limit.Context
 		}
 		models = append(models, store.SyncedModel{
-			ModelID: id, Modalities: canonicalModalities(set),
+			ModelID: id, Modalities: canonicalModalities(set), ModalitiesExplicit: explicit,
+			Input: normalizeModalityNames(inputs), Output: normalizeModalityNames(outputs),
 			InputPrice: inputPrice, OutputPrice: outputPrice,
 			ContextLength: contextLength,
 		})
@@ -258,7 +284,10 @@ func (s *Server) fetchUpstreamModels(ctx context.Context, provider domain.Provid
 			}
 		}
 		addIOModalities(set, entry.InputModalities, entry.OutputModalities)
-		models = append(models, store.SyncedModel{ModelID: name, Modalities: canonicalModalities(set)})
+		models = append(models, store.SyncedModel{
+			ModelID: name, Modalities: canonicalModalities(set), ModalitiesExplicit: len(set) > 0,
+			Input: normalizeModalityNames(entry.InputModalities), Output: normalizeModalityNames(entry.OutputModalities),
+		})
 	}
 	return models, nil
 }
@@ -334,6 +363,22 @@ func addIOModalities(set map[domain.Modality]bool, inputs, outputs []string) {
 	if hasTextIn && hasTextOut {
 		set[domain.ModalityChat] = true
 	}
+}
+
+// normalizeModalityNames lowercases and deduplicates the upstream's names for
+// display, keeping their order.
+func normalizeModalityNames(raw []string) []string {
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, name := range raw {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
 }
 
 func parseRawPrice(raw json.RawMessage) float64 {

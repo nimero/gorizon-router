@@ -304,6 +304,7 @@ func New(d Deps) *Server {
 	mux.Post("/admin/providers/{providerID}/models", s.handleAdminModelCreate)
 	mux.Put("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelUpdate)
 	mux.Delete("/admin/providers/{providerID}/models/{modelID}", s.handleAdminModelDelete)
+	mux.Delete("/admin/providers/{providerID}/models", s.handleAdminModelsDeleteAll)
 	mux.Post("/admin/providers/{providerID}/models/sync", s.handleAdminModelSync)
 	mux.Post("/admin/providers/{providerID}/models/{modelID}/check", s.handleAdminModelCheck)
 	mux.Post("/admin/backup", s.handleAdminBackup)
@@ -631,11 +632,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		return
 	}
 
-	delivery, tries, err := s.dispatch(r, body, shape, attempts)
+	delivery, tries, trail, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
 		s.setDispatchDiagnostics(w, tries)
-		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, modality, shape.Stream, nil, status, false, 0, 0, 0, withTrail(err.Error(), trail), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}

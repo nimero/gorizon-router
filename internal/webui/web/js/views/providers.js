@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { el, cell, formatDateTime, formatDecimal, remaining } from '../utils.js'
+import { el, cell, badge, formatDateTime, formatDecimal, remaining } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
 import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
@@ -305,14 +305,14 @@ export function openProviderKeyDrawer(provider, key) {
     })
   })
 }
-function resetCurrencyItem(provider, scope, labelKey) {
+function resetCurrencyItem(provider) {
   return {
-    label: t(labelKey),
+    label: t('providers.resetCurrencyAll'),
     confirmLabel: t('common.confirmOverwrite'),
     action: async () => {
       const result = await api('/admin/providers/' + provider.ID + '/models/reset-currency', {
         method: 'POST',
-        body: JSON.stringify({ scope }),
+        body: JSON.stringify({ scope: 'all' }),
       })
       if (!result.ok) {
         showApiNotice('providers', result)
@@ -322,6 +322,42 @@ function resetCurrencyItem(provider, scope, labelKey) {
       loadProviders()
     },
   }
+}
+
+function deleteModelsItem(provider, scope, labelKey) {
+  return {
+    label: t(labelKey),
+    confirmLabel: t('common.confirmDelete'),
+    danger: true,
+    action: async () => {
+      const result = await api('/admin/providers/' + provider.ID + '/models?scope=' + scope, { method: 'DELETE' })
+      if (!result.ok) {
+        showApiNotice('providers', result)
+        return
+      }
+      showNotice('providers', 'providers.modelsDeleted', false, { deleted: result.data.deleted })
+      loadProviders()
+    },
+  }
+}
+
+function missingNames(missing) {
+  const shown = missing.slice(0, 3).join(', ')
+  return missing.length > 3 ? shown + '...' : shown
+}
+
+function modelIO(model) {
+  const io = model.UpstreamIO || {}
+  if (!io.in?.length && !io.out?.length) return ''
+  return (io.in || []).join(', ') + ' → ' + (io.out || []).join(', ')
+}
+
+function modelNameCell(model) {
+  const node = el('td')
+  node.append(el('span', '', model.ModelID))
+  const io = modelIO(model)
+  if (io) node.append(el('small', 'model-io', io))
+  return node
 }
 
 export function renderModels(provider, term) {
@@ -347,9 +383,12 @@ export function renderModels(provider, term) {
         showApiNotice('providers', result)
         return
       }
-      showNotice('providers', 'providers.syncDone', false, {
+      const missing = result.data.missing || []
+      showNotice('providers', missing.length ? 'providers.syncDoneMissing' : 'providers.syncDone', false, {
         added: result.data.added,
         total: result.data.total,
+        missing: missing.length,
+        names: missingNames(missing),
       })
       loadProviders()
     }),
@@ -367,16 +406,22 @@ export function renderModels(provider, term) {
             showApiNotice('providers', result)
             return
           }
-          showNotice('providers', 'providers.fullSyncDone', false, {
+          const missing = result.data.missing || []
+          showNotice('providers', missing.length ? 'providers.fullSyncDoneMissing' : 'providers.fullSyncDone', false, {
             added: result.data.added,
             updated: result.data.updated,
             total: result.data.total,
+            missing: missing.length,
+            names: missingNames(missing),
           })
           loadProviders()
         },
       },
-      resetCurrencyItem(provider, 'sync', 'providers.resetCurrencySync'),
-      resetCurrencyItem(provider, 'all', 'providers.resetCurrencyAll'),
+      resetCurrencyItem(provider),
+      ...(allModels.some((model) => model.UpstreamMissing)
+        ? [deleteModelsItem(provider, 'missing', 'providers.deleteMissing')]
+        : []),
+      ...(allModels.length ? [deleteModelsItem(provider, 'all', 'providers.deleteAllModels')] : []),
     ]),
   )
   head.append(actions)
@@ -397,6 +442,7 @@ export function renderModels(provider, term) {
   for (const model of models) {
     const row = el('tr', 'model-row')
     const state = statusBadge(model.Enabled ? 'ok' : 'muted', model.Enabled ? 'status.enabled' : 'status.off')
+    if (model.UpstreamMissing) state.append(' ', badge(t('providers.modelMissing'), 'warn'))
     const effectiveCurrency = model.EffectiveCurrency || model.Currency || '-'
     const currencyLabel = effectiveCurrency + (model.Currency ? ' *' : '')
     const currencyCell = cell(currencyLabel)
@@ -422,7 +468,7 @@ export function renderModels(provider, term) {
       },
     ]))
     row.append(
-      cell(model.ModelID),
+      modelNameCell(model),
       cell(model.Alias || '-'),
       cellNode(modalityIcons(modelModalities(model))),
       cell(formatDecimal(model.InputPrice, 2) + ' ' + effectiveCurrency),

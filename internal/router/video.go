@@ -56,10 +56,10 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 		return
 	}
 
-	delivery, _, err := s.dispatch(r, body, shape, attempts)
+	delivery, _, trail, err := s.dispatch(r, body, shape, attempts)
 	if err != nil {
 		status := statusForError(err)
-		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, nil, status, false, 0, 0, 0, err.Error(), start)
+		s.logEvent(requestid.From(r.Context()), key, clientip.String(r.Context()), shape.Model, "video", shape.Stream, nil, status, false, 0, 0, 0, withTrail(err.Error(), trail), start)
 		s.writeDispatchError(w, err, status)
 		return
 	}

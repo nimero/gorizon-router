@@ -106,6 +106,18 @@ function announceLiveChange() {
   window.dispatchEvent(new CustomEvent('gorizon:live-changed'))
 }
 
+function modelCell(entry) {
+  const node = cellNode(el('span', '', entry.ModelRequested || '-'))
+  if (entry.FallbackTrail) node.append(' ', badge(t('logs.fallback'), 'warn'))
+  return node
+}
+
+function fallbackTrailNode(trail) {
+  const list = el('div', 'fallback-trail')
+  for (const step of trail.split('; ')) list.append(el('div', '', step))
+  return list
+}
+
 export function renderRow(entry, withDetails) {
   const row = document.createElement('tr')
   const time = formatClock(entry.CreatedAt)
@@ -120,7 +132,7 @@ export function renderRow(entry, withDetails) {
     cell(entry.RequestID || '-'),
     cell(entry.ClientKeyName || '-'),
     cell(entry.ClientIP || '-'),
-    cell(entry.ModelRequested || '-'),
+    modelCell(entry),
     cell(entry.ProviderKeyName || '-'),
     cell(entry.Modality || '-'),
     cell(latencySummary(entry)),
@@ -179,6 +191,7 @@ export function openLogDetail(entry, trigger) {
       [t('logs.modelRequested'), entry.ModelRequested || '-'],
       [t('logs.modelUsed'), entry.ModelUsed || '-'],
       [t('logs.routeReason'), entry.RouteReason || '-'],
+      ...(entry.FallbackTrail ? [[t('logs.fallbackTrail'), fallbackTrailNode(entry.FallbackTrail)]] : []),
       [t('logs.proxyUsed'), entry.ProxyUsed || '-'],
     ])
     addSection('logs.sectionUsage', [

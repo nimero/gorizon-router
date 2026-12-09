@@ -162,17 +162,42 @@ func modelModalities(primary string, raw sql.NullString) []domain.Modality {
 
 // SyncedModel is one upstream entry with the modalities the provider exposed.
 type SyncedModel struct {
-	ModelID       string
-	Modalities    []domain.Modality
+	ModelID    string
+	Modalities []domain.Modality
+	// ModalitiesExplicit is true when the upstream said what the model does;
+	// otherwise Modalities holds only the chat default.
+	ModalitiesExplicit bool
+	// Input and Output are the upstream's own modality names, such as text or image.
+	Input         []string
+	Output        []string
 	InputPrice    float64
 	OutputPrice   float64
 	ContextLength int
+}
+
+// UpstreamIO is the input and output modality set stored for display.
+type UpstreamIO struct {
+	In  []string `json:"in,omitempty"`
+	Out []string `json:"out,omitempty"`
+}
+
+func encodeUpstreamIO(model SyncedModel) string {
+	if len(model.Input) == 0 && len(model.Output) == 0 {
+		return ""
+	}
+	raw, err := json.Marshal(UpstreamIO{In: model.Input, Out: model.Output})
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 // SyncResult reports the outcome of one model synchronization.
 type SyncResult struct {
 	Added   int
 	Updated int
+	// Missing lists configured models the upstream no longer returns.
+	Missing []string
 }
 
 // UpsertSyncedModels adds upstream models that are not configured yet and
@@ -192,8 +217,8 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 	defer tx.Rollback()
 
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO models (provider_id, model_id, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, price_source)
-		VALUES (?, ?, ?, ?, ?, ?, '', ?, 1, 'sync')
+		INSERT INTO models (provider_id, model_id, modality, modalities_json, input_price, output_price, currency, context_length, is_enabled, price_source, upstream_io_json)
+		VALUES (?, ?, ?, ?, ?, ?, '', ?, 1, 'sync', ?)
 		ON CONFLICT(provider_id, model_id) DO NOTHING
 	`)
 	if err != nil {
@@ -233,9 +258,9 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		    output_price = CASE WHEN price_source = 'manual' THEN output_price
 		                        WHEN ? > 0 THEN ? ELSE output_price END,
 		    context_length = CASE WHEN ? > 0 THEN ? ELSE context_length END,
-		    modality = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
+		    modality = CASE WHEN (? AND price_source != 'manual') OR modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
 		                    THEN ? ELSE modality END,
-		    modalities_json = CASE WHEN modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
+		    modalities_json = CASE WHEN (? AND price_source != 'manual') OR modalities_json IS NULL OR modalities_json = '' OR modalities_json = '["chat"]'
 		                           THEN ? ELSE modalities_json END,
 		    price_source = CASE WHEN price_source = 'manual' THEN 'manual'
 		                        WHEN ? > 0 OR ? > 0 THEN 'sync' ELSE price_source END
@@ -246,7 +271,17 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 	}
 	defer fullRefresh.Close()
 
+	ioRefresh, err := tx.PrepareContext(ctx, `
+		UPDATE models SET upstream_io_json = ?
+		WHERE provider_id = ? AND model_id = ? AND ? != ''
+	`)
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("store: prepare io refresh: %w", err)
+	}
+	defer ioRefresh.Close()
+
 	result := SyncResult{}
+	listed := make(map[string]bool, len(models))
 	for _, model := range models {
 		modelID := strings.TrimSpace(model.ModelID)
 		if modelID == "" {
@@ -279,8 +314,10 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 		if contextLength > 0 {
 			contextValue = contextLength
 		}
+		listed[modelID] = true
+		upstreamIO := encodeUpstreamIO(model)
 		insert, err := stmt.ExecContext(ctx, providerID, modelID, string(normalized[0]), encoded,
-			inputPrice, outputPrice, contextValue)
+			inputPrice, outputPrice, contextValue, nullIfEmpty(upstreamIO))
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("store: sync model %q: %w", modelID, err)
 		}
@@ -288,10 +325,13 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 			result.Added++
 			continue
 		}
+		if _, err := ioRefresh.ExecContext(ctx, upstreamIO, providerID, modelID, upstreamIO); err != nil {
+			return SyncResult{}, fmt.Errorf("store: refresh io for %q: %w", modelID, err)
+		}
 		if full {
 			updated, err := fullRefresh.ExecContext(ctx,
 				inputPrice, inputPrice, outputPrice, outputPrice, contextLength, contextLength,
-				string(normalized[0]), encoded, inputPrice, outputPrice,
+				model.ModalitiesExplicit, string(normalized[0]), model.ModalitiesExplicit, encoded, inputPrice, outputPrice,
 				providerID, modelID)
 			if err != nil {
 				return SyncResult{}, fmt.Errorf("store: full sync %q: %w", modelID, err)
@@ -317,10 +357,90 @@ func SyncModels(ctx context.Context, conn *sql.DB, providerID int64, models []Sy
 			result.Updated++
 		}
 	}
+	if len(listed) > 0 {
+		missing, err := markMissingModels(ctx, tx, providerID, listed)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		result.Missing = missing
+	}
 	if err := tx.Commit(); err != nil {
 		return SyncResult{}, fmt.Errorf("store: commit model sync: %w", err)
 	}
 	return result, nil
+}
+
+func nullIfEmpty(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+// markMissingModels flags configured models the upstream list omits and
+// clears the flag on those it returns.
+func markMissingModels(ctx context.Context, tx *sql.Tx, providerID int64, listed map[string]bool) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, model_id, upstream_missing FROM models WHERE provider_id = ?`, providerID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list models for sync: %w", err)
+	}
+	type flag struct {
+		id      int64
+		missing bool
+	}
+	var flags []flag
+	var missing []string
+	for rows.Next() {
+		var (
+			id      int64
+			modelID string
+			stored  int
+		)
+		if err := rows.Scan(&id, &modelID, &stored); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("store: scan model for sync: %w", err)
+		}
+		absent := !listed[modelID]
+		if absent {
+			missing = append(missing, modelID)
+		}
+		if absent != (stored == 1) {
+			flags = append(flags, flag{id: id, missing: absent})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("store: iterate models for sync: %w", err)
+	}
+	rows.Close()
+	for _, f := range flags {
+		value := 0
+		if f.missing {
+			value = 1
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE models SET upstream_missing = ? WHERE id = ?`, value, f.id); err != nil {
+			return nil, fmt.Errorf("store: flag missing model: %w", err)
+		}
+	}
+	return missing, nil
+}
+
+// DeleteProviderModels removes every model of a provider, or only those the
+// upstream stopped listing. It reports how many rows went.
+func DeleteProviderModels(ctx context.Context, conn *sql.DB, providerID int64, onlyMissing bool) (int64, error) {
+	query := `DELETE FROM models WHERE provider_id = ?`
+	if onlyMissing {
+		query += ` AND upstream_missing = 1`
+	}
+	result, err := conn.ExecContext(ctx, query, providerID)
+	if err != nil {
+		return 0, fmt.Errorf("store: delete provider models: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: delete provider models rows: %w", err)
+	}
+	return affected, nil
 }
 
 // ErrProviderNotFound reports an id no provider owns.

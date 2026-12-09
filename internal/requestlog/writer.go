@@ -30,6 +30,7 @@ type Event struct {
 	ModelRequested   string
 	ModelUsed        string
 	RouteReason      string
+	FallbackTrail    string
 	Modality         string
 	Stream           bool
 	StatusCode       int
@@ -221,10 +222,10 @@ func (w *Writer) insert(ctx context.Context, batch []Event) error {
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO request_logs (
 			request_id, created_at, client_key_id, client_key_name, client_ip, provider_id, provider_key_id,
-			provider_key_name, sub_provider, model_requested, model_used, route_reason, modality, is_stream, status_code,
+			provider_key_name, sub_provider, model_requested, model_used, route_reason, fallback_trail, modality, is_stream, status_code,
 			is_cache_hit, ttft_ms, duration_ms, prompt_tokens, completion_tokens,
 			saved_tokens, cost_in_base_currency, saved_cost, proxy_used, error_message
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
@@ -235,7 +236,7 @@ func (w *Writer) insert(ctx context.Context, batch []Event) error {
 		if _, err := stmt.ExecContext(ctx,
 			nullString(e.RequestID), e.CreatedAt.Unix(), nullableID(e.ClientKeyID), nullString(e.ClientKeyName), nullString(e.ClientIP),
 			nullableID(e.ProviderID), nullableID(e.ProviderKeyID), nullString(e.ProviderKeyName),
-			nullString(e.SubProvider), e.ModelRequested, e.ModelUsed, nullString(e.RouteReason), e.Modality, boolInt(e.Stream), e.StatusCode,
+			nullString(e.SubProvider), e.ModelRequested, e.ModelUsed, nullString(e.RouteReason), nullString(e.FallbackTrail), e.Modality, boolInt(e.Stream), e.StatusCode,
 			boolInt(e.CacheHit), e.TTFTms, e.DurationMs, e.PromptTokens, e.CompletionTokens, e.SavedTokens,
 			e.Cost, e.SavedCost, nullString(e.ProxyUsed), nullString(e.ErrorMessage),
 		); err != nil {

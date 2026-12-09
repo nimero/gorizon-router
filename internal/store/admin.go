@@ -70,6 +70,8 @@ type ModelAdmin struct {
 	ContextLength     int
 	Enabled           bool
 	Upstream          domain.UpstreamConfig
+	UpstreamIO        UpstreamIO
+	UpstreamMissing   bool
 }
 
 // ClientKeyAdmin is one client key without its hash.
@@ -265,7 +267,8 @@ func attachProviderKeys(ctx context.Context, conn *sql.DB, providers []ProviderA
 func attachProviderModels(ctx context.Context, conn *sql.DB, providers []ProviderAdmin, byID map[int64]int, baseCurrency string) error {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, provider_id, model_id, alias, modality, modalities_json, input_price,
-		       output_price, currency, context_length, is_enabled, upstream_config_json
+		       output_price, currency, context_length, is_enabled, upstream_config_json,
+		       upstream_io_json, upstream_missing
 		FROM models
 		ORDER BY provider_id, model_id
 	`)
@@ -283,14 +286,22 @@ func attachProviderModels(ctx context.Context, conn *sql.DB, providers []Provide
 			context    sql.NullInt64
 			enabled    int
 			upstreamJS sql.NullString
+			ioJSON     sql.NullString
+			missing    int
 		)
 		if err := rows.Scan(&m.ID, &provider, &m.ModelID, &alias, &m.Modality, &modsJSON,
-			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled, &upstreamJS); err != nil {
+			&m.InputPrice, &m.OutputPrice, &m.Currency, &context, &enabled, &upstreamJS, &ioJSON, &missing); err != nil {
 			return fmt.Errorf("store: scan model for admin: %w", err)
 		}
 		m.Alias = alias.String
 		m.ContextLength = int(context.Int64)
 		m.Enabled = enabled == 1
+		m.UpstreamMissing = missing == 1
+		if ioJSON.Valid && ioJSON.String != "" {
+			if err := json.Unmarshal([]byte(ioJSON.String), &m.UpstreamIO); err != nil {
+				m.UpstreamIO = UpstreamIO{}
+			}
+		}
 		m.Modalities = modelModalities(m.Modality, modsJSON)
 		if i, ok := byID[provider]; ok {
 			m.EffectiveCurrency = m.Currency

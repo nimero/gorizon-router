@@ -6,6 +6,21 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Request history shows the path a fallback took: which targets were skipped or
+  failed, and why (breaker open, no usable key, timeout, upstream status).
+- Model sync records each model's input and output modalities from `/v1/models`
+  and flags models the upstream no longer lists. A full sync overwrites the
+  modalities of synced models.
+- Delete all models of a provider, or only those missing from the upstream list.
+
+### Changed
+
+- A 5xx or a timeout on one model no longer blocks the other models of the same
+  provider in a combo; the next step is tried before the chain moves on.
+- One "reset currency" action per provider instead of two.
+
 ## 0.1.0 - 2026-12-09
 
 First public release.
