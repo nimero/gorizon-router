@@ -167,15 +167,13 @@ type SyncedModel struct {
 	// ModalitiesExplicit is true when the upstream said what the model does;
 	// otherwise Modalities holds only the chat default.
 	ModalitiesExplicit bool
-	// Input and Output are the upstream's own modality names, such as text or image.
-	Input         []string
-	Output        []string
-	InputPrice    float64
-	OutputPrice   float64
-	ContextLength int
+	Input              []string
+	Output             []string
+	InputPrice         float64
+	OutputPrice        float64
+	ContextLength      int
 }
 
-// UpstreamIO is the input and output modality set stored for display.
 type UpstreamIO struct {
 	In  []string `json:"in,omitempty"`
 	Out []string `json:"out,omitempty"`
@@ -196,7 +194,6 @@ func encodeUpstreamIO(model SyncedModel) string {
 type SyncResult struct {
 	Added   int
 	Updated int
-	// Missing lists configured models the upstream no longer returns.
 	Missing []string
 }
 
@@ -377,8 +374,6 @@ func nullIfEmpty(value string) any {
 	return value
 }
 
-// markMissingModels flags configured models the upstream list omits and
-// clears the flag on those it returns.
 func markMissingModels(ctx context.Context, tx *sql.Tx, providerID int64, listed map[string]bool) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, model_id, upstream_missing FROM models WHERE provider_id = ?`, providerID)
 	if err != nil {
@@ -425,8 +420,7 @@ func markMissingModels(ctx context.Context, tx *sql.Tx, providerID int64, listed
 	return missing, nil
 }
 
-// DeleteProviderModels removes every model of a provider, or only those the
-// upstream stopped listing. It reports how many rows went.
+// DeleteProviderModels removes a provider's models, or only those the upstream stopped listing.
 func DeleteProviderModels(ctx context.Context, conn *sql.DB, providerID int64, onlyMissing bool) (int64, error) {
 	query := `DELETE FROM models WHERE provider_id = ?`
 	if onlyMissing {

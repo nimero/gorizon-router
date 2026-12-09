@@ -91,7 +91,6 @@ func (s *Server) cost(model domain.Model, prompt, completion int64) float64 {
 	return money.Convert(amount, model.Currency)
 }
 
-// withTrail appends the failed attempts to an error message for the log only.
 func withTrail(message, trail string) string {
 	if trail == "" {
 		return message

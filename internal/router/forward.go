@@ -97,8 +97,6 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 	return nil, triedProviders, trail.String(), lastErr
 }
 
-// attemptTrail lists the targets a request skipped or failed on before the
-// one that answered, so a log entry can explain a fallback.
 type attemptTrail []string
 
 func (t *attemptTrail) add(provider domain.Provider, model domain.Model, reason string) {
@@ -107,7 +105,6 @@ func (t *attemptTrail) add(provider domain.Provider, model domain.Model, reason 
 
 func (t attemptTrail) String() string { return strings.Join(t, "; ") }
 
-// upstreamStatusError is a 5xx answer; the status stays readable for the trail.
 type upstreamStatusError struct {
 	status int
 	msg    string
@@ -115,8 +112,7 @@ type upstreamStatusError struct {
 
 func (e *upstreamStatusError) Error() string { return e.msg }
 
-// describeAttemptError names a failed attempt without echoing upstream text,
-// which can carry hosts or request details.
+// describeAttemptError never echoes upstream text, which can carry hosts or request details.
 func describeAttemptError(err error) string {
 	var status *upstreamStatusError
 	var retry *retryAfterError

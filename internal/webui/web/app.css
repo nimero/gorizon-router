@@ -522,7 +522,7 @@ table.grid.fixed-cols td { overflow: hidden; text-overflow: ellipsis; }
 .key-label { font-weight: 700; }
 .key-sub { display: block; margin-top: 3px; font-size: 10px; }
 .model-sources { font-size: 11px; padding: 0 4px; }
-.model-io { display: block; color: var(--text-muted); font-size: 10px; letter-spacing: 0.03em; }
+.model-io { display: block; color: var(--text-muted); font-size: 10px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 .fallback-trail { display: flex; flex-direction: column; gap: 4px; }
 td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920px; }
 .client-cell { white-space: normal; min-width: 130px; }

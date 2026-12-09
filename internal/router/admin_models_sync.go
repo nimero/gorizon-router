@@ -365,8 +365,6 @@ func addIOModalities(set map[domain.Modality]bool, inputs, outputs []string) {
 	}
 }
 
-// normalizeModalityNames lowercases and deduplicates the upstream's names for
-// display, keeping their order.
 func normalizeModalityNames(raw []string) []string {
 	seen := make(map[string]bool, len(raw))
 	out := make([]string, 0, len(raw))
