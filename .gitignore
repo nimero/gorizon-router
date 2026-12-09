@@ -13,7 +13,6 @@ coverage.*
 .DS_Store
 Thumbs.db
 landing_page.html
-site/
 docs/*
 !docs/BENCHMARK.md
 !docs/ARCHITECTURE.md

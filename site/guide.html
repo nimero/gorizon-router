@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ru" data-mode="dark" data-title-ru="Gorizon: инструкция" data-title-en="Gorizon: guide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gorizon: инструкция</title>
+  <meta name="description" content="How to install Gorizon, connect providers, issue client keys, build combos and connect Claude Code, Codex or the OpenAI SDK.">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script>
+    (() => {
+      const get = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+      const d = document.documentElement
+      d.dataset.mode = get('gorizon-site-mode') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      d.lang = get('gorizon-site-lang') || ((navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en')
+    })()
+  </script>
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="32" height="32">
+        <span>GORIZON <small>ROUTER</small></span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="index.html#compare"><span data-l="ru">Сравнение</span><span data-l="en">Benchmarks</span></a>
+        <a href="index.html#features"><span data-l="ru">Возможности</span><span data-l="en">Features</span></a>
+        <a href="guide.html" aria-current="page"><span data-l="ru">Инструкция</span><span data-l="en">Guide</span></a>
+        <a href="https://github.com/nimero/gorizon-router">GitHub</a>
+      </nav>
+      <div class="tools">
+        <button class="btn" type="button" data-set-lang="ru" aria-pressed="false" title="Русский">RU</button>
+        <button class="btn" type="button" data-set-lang="en" aria-pressed="false" title="English">EN</button>
+        <button class="btn" type="button" data-set-mode="dark" aria-pressed="false"><span data-l="ru">Тёмная</span><span data-l="en">Dark</span></button>
+        <button class="btn" type="button" data-set-mode="light" aria-pressed="false"><span data-l="ru">Светлая</span><span data-l="en">Light</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap doc">
+    <nav class="panel toc" aria-label="Contents">
+      <ol>
+        <li><a href="#install"><span data-l="ru">Установка</span><span data-l="en">Install</span></a></li>
+        <li><a href="#login"><span data-l="ru">Первый вход</span><span data-l="en">First login</span></a></li>
+        <li><a href="#providers"><span data-l="ru">Провайдеры и ключи</span><span data-l="en">Providers and keys</span></a></li>
+        <li><a href="#models"><span data-l="ru">Модели</span><span data-l="en">Models</span></a></li>
+        <li><a href="#client-keys"><span data-l="ru">Клиентские ключи</span><span data-l="en">Client keys</span></a></li>
+        <li><a href="#combos"><span data-l="ru">Умные комбо</span><span data-l="en">Smart combos</span></a></li>
+        <li><a href="#proxies"><span data-l="ru">Прокси-пулы</span><span data-l="en">Proxy pools</span></a></li>
+        <li><a href="#cache"><span data-l="ru">Кэш ответов</span><span data-l="en">Response cache</span></a></li>
+        <li><a href="#watch"><span data-l="ru">Обзор, квоты, логи</span><span data-l="en">Overview, quotas, logs</span></a></li>
+        <li><a href="#clients"><span data-l="ru">Подключение клиентов</span><span data-l="en">Connecting clients</span></a></li>
+        <li><a href="#errors"><span data-l="ru">Ошибки</span><span data-l="en">Errors</span></a></li>
+        <li><a href="#ops"><span data-l="ru">Обновление и бэкап</span><span data-l="en">Updates and backups</span></a></li>
+        <li><a href="#security"><span data-l="ru">Безопасность и ограничения</span><span data-l="en">Security and limitations</span></a></li>
+      </ol>
+    </nav>
+
+    <div class="doc-body">
+      <p class="eyebrow"><span data-l="ru">Инструкция</span><span data-l="en">Guide</span></p>
+      <h1 style="margin-bottom:24px"><span data-l="ru">Работа с Gorizon</span><span data-l="en">Working with Gorizon</span></h1>
+
+      <section id="install">
+        <h2>01. <span data-l="ru">Установка</span><span data-l="en">Install</span></h2>
+        <div data-l="ru">
+          <p>Gorizon запускается одним процессом и хранит всё в SQLite. Ему нужен только мастер-ключ: 64 hex-символа, которыми шифруются ключи провайдеров и адреса прокси. Ключ нигде не сохраняется, поэтому положите его в менеджер секретов до первого запуска.</p>
+          <h3>Docker</h3>
+<pre>export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
+  -e GORIZON_MASTER_KEY \
+  -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:latest</pre>
+          <p><code>latest</code> это последний релиз, <code>edge</code> это сборка из ветки <code>main</code>, она может меняться. Порт выше открыт только на <code>127.0.0.1</code>; для доступа извне поставьте перед Gorizon TLS-прокси и включите <code>GORIZON_COOKIE_SECURE=true</code>.</p>
+          <h3>Бинарник или исходники</h3>
+<pre>export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+./gorizon serve                 # собранный бинарник
+go run ./cmd/gorizon            # из исходников, нужен Go 1.27</pre>
+          <h3>Переменные, которые чаще всего меняют</h3>
+          <table class="grid">
+            <thead><tr><th>Переменная</th><th>По умолчанию</th><th>Что делает</th></tr></thead>
+            <tbody>
+              <tr><td><code>GORIZON_PORT</code></td><td>8080</td><td>порт HTTP</td></tr>
+              <tr><td><code>GORIZON_LISTEN_ADDR</code></td><td>0.0.0.0</td><td><code>127.0.0.1</code> закрывает сервер от локальной сети</td></tr>
+              <tr><td><code>GORIZON_DATA_DIR</code></td><td>./data</td><td>где лежит база</td></tr>
+              <tr><td><code>GORIZON_ADMIN_PASSWORD</code></td><td></td><td>пароль администратора на первом запуске вместо ссылки из лога</td></tr>
+              <tr><td><code>GORIZON_TRUSTED_PROXIES</code></td><td>loopback</td><td>от кого принимать <code>X-Forwarded-For</code></td></tr>
+              <tr><td><code>GORIZON_CORS_ALLOWED_ORIGINS</code></td><td>*</td><td>сузьте до своих доменов, если API открыт наружу</td></tr>
+            </tbody>
+          </table>
+          <p>Полный список переменных есть в README.</p>
+        </div>
+        <div data-l="en">
+          <p>Gorizon runs as one process and keeps everything in SQLite. The only thing it needs is a master key: 64 hex characters that encrypt provider keys and proxy addresses. The key is not stored anywhere, so put it in a secret manager before the first start.</p>
+          <h3>Docker</h3>
+<pre>export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
+  -e GORIZON_MASTER_KEY \
+  -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:latest</pre>
+          <p><code>latest</code> is the newest release and <code>edge</code> is the build from <code>main</code>, which may change. The port above listens on <code>127.0.0.1</code> only. To expose it, put a TLS proxy in front and set <code>GORIZON_COOKIE_SECURE=true</code>.</p>
+          <h3>Binary or source</h3>
+<pre>export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+./gorizon serve                 # a built binary
+go run ./cmd/gorizon            # from source, needs Go 1.27</pre>
+          <h3>Variables people change most</h3>
+          <table class="grid">
+            <thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GORIZON_PORT</code></td><td>8080</td><td>HTTP port</td></tr>
+              <tr><td><code>GORIZON_LISTEN_ADDR</code></td><td>0.0.0.0</td><td><code>127.0.0.1</code> hides the server from the local network</td></tr>
+              <tr><td><code>GORIZON_DATA_DIR</code></td><td>./data</td><td>where the database lives</td></tr>
+              <tr><td><code>GORIZON_ADMIN_PASSWORD</code></td><td></td><td>admin password on first start instead of the link in the log</td></tr>
+              <tr><td><code>GORIZON_TRUSTED_PROXIES</code></td><td>loopback</td><td>who may send <code>X-Forwarded-For</code></td></tr>
+              <tr><td><code>GORIZON_CORS_ALLOWED_ORIGINS</code></td><td>*</td><td>narrow it to your domains when the API is public</td></tr>
+            </tbody>
+          </table>
+          <p>The full list is in the README.</p>
+        </div>
+      </section>
+
+      <section id="login">
+        <h2>02. <span data-l="ru">Первый вход</span><span data-l="en">First login</span></h2>
+        <div data-l="ru">
+          <p>Без <code>GORIZON_ADMIN_PASSWORD</code> сервер печатает в лог одноразовую ссылку <code>/admin/setup?token=…</code>. Она действует 30 минут. Откройте её, задайте пароль, и админка откроется по адресу <code>/admin/</code>.</p>
+          <p>Пять неудачных попыток входа с одного IP за 5 минут блокируют вход с него на время. Пароль меняется в «Настройках», в группе «Аккаунт».</p>
+          <p>Там же включается двухфакторная аутентификация: отсканируйте QR-код приложением-аутентификатором, введите код и сохраните резервные коды. Если потеряны и приложение, и коды, выполните на сервере <code>gorizon disable-2fa</code>.</p>
+        </div>
+        <div data-l="en">
+          <p>Without <code>GORIZON_ADMIN_PASSWORD</code> the server prints a one-time link <code>/admin/setup?token=…</code> to the log. It works for 30 minutes. Open it, set a password, and the admin panel lives at <code>/admin/</code>.</p>
+          <p>Five failed logins from one IP within 5 minutes lock that IP out for a while. Change the password under Settings → Account.</p>
+          <p>Two-factor authentication is turned on there too: scan the QR code with an authenticator app, enter a code and save the recovery codes. If both the app and the codes are lost, run <code>gorizon disable-2fa</code> on the server.</p>
+        </div>
+      </section>
+
+      <section id="providers">
+        <h2>03. <span data-l="ru">Провайдеры и ключи</span><span data-l="en">Providers and keys</span></h2>
+        <div data-l="ru">
+          <p>Провайдер в Gorizon это один API-адрес и пул ключей к нему. Нажмите «Добавить провайдера» и выберите пресет: Anthropic, OpenAI, Gemini, Mistral, DeepSeek, OpenRouter, OpenCode Go, Groq, Ollama или Custom для любого OpenAI-совместимого API. Пресет заполнит адрес, схему авторизации и протокол.</p>
+          <p>В поле ключей вставьте их по одному в строке. Каждый станет отдельной строкой в таблице ключей с весом, статусом и паузой. Ротация и прокси-пул задаются в окне провайдера, оно открывается пунктом «Изменить» в меню «⋮» карточки.</p>
+          <p>Поиск над списком находит провайдеров по имени, адресу и ключам, а также по моделям. Если совпала только модель, карточка раскрывает список моделей и оставляет в нём найденные, в заголовке видно, сколько найдено из всех.</p>
+          <h3>Ротация</h3>
+          <table class="grid">
+            <thead><tr><th>Режим</th><th>Как выбирается ключ</th></tr></thead>
+            <tbody>
+              <tr><td>Круговая</td><td>по очереди с учётом весов; ключ с весом 2 получает вдвое больше запросов</td></tr>
+              <tr><td>Наименее занятый</td><td>тот, через который прошло меньше всего запросов</td></tr>
+              <tr><td>Основной с резервом</td><td>первый ключ, остальные только когда он на паузе</td></tr>
+            </tbody>
+          </table>
+          <p>На 429 ключ уходит на паузу до времени из <code>Retry-After</code> или <code>x-ratelimit-reset</code>, по умолчанию на 60 секунд и не больше 30 минут. Ключ, получивший 401 или 402, помечается исчерпанным и ждёт ручного сброса в меню «⋮» его строки.</p>
+          <h3>Совместимость</h3>
+          <p>Блок «Совместимость» в окне провайдера правит запросы под API, которые отличаются от OpenAI: убирает или переименовывает поля, меняет роли, добавляет заголовки. Для OpenCode Go выберите одноимённый пресет: он отправляет <code>x-opencode-session</code>, стабильный для каждого диалога, так что клиенту этот заголовок не нужен.</p>
+          <div class="callout">Не кладите ключи в JSON совместимости: он хранится открытым текстом. Ключам место в таблице ключей, она зашифрована мастер-ключом.</div>
+          <figure class="shot"><img data-shot="providers" src="assets/shots/ru-dark-providers.png" width="2880" height="1800" alt="Раздел провайдеров" loading="lazy"></figure>
+        </div>
+        <div data-l="en">
+          <p>A provider in Gorizon is one API address plus a pool of keys for it. Press Add provider and pick a preset: Anthropic, OpenAI, Gemini, Mistral, DeepSeek, OpenRouter, OpenCode Go, Groq, Ollama, or Custom for any OpenAI-compatible API. The preset fills in the address, the auth scheme and the protocol.</p>
+          <p>Paste keys one per line. Each becomes its own row in the key table with a weight, a status and a pause timer. Rotation and the proxy pool are set in the provider drawer, opened with Edit in the card's ⋮ menu.</p>
+          <p>The search above the list matches providers by name, address and keys, and by their models. When only a model matches, the card opens its model list and keeps just the matches, with the found and total counts in the heading.</p>
+          <h3>Rotation</h3>
+          <table class="grid">
+            <thead><tr><th>Mode</th><th>How a key is picked</th></tr></thead>
+            <tbody>
+              <tr><td>Round robin</td><td>in turn, by weight; a key with weight 2 gets twice the requests</td></tr>
+              <tr><td>Least used</td><td>the one that has served the fewest requests</td></tr>
+              <tr><td>Primary with backup</td><td>the first key; the rest only while it is paused</td></tr>
+            </tbody>
+          </table>
+          <p>On a 429 the key pauses until the time in <code>Retry-After</code> or <code>x-ratelimit-reset</code>: 60 seconds by default, 30 minutes at most. A key that got a 401 or 402 is marked exhausted and waits for a manual reset in its row's ⋮ menu.</p>
+          <h3>Compatibility</h3>
+          <p>The Compatibility block in the provider drawer adjusts requests for APIs that differ from OpenAI: it drops or renames fields, maps roles and adds headers. For OpenCode Go pick the preset of that name. It sends an <code>x-opencode-session</code> that stays the same for each conversation, so clients do not need to send it.</p>
+          <div class="callout">Do not put keys in the compatibility JSON: it is stored as plain text. Keys belong in the key table, which the master key encrypts.</div>
+          <figure class="shot"><img data-shot="providers" src="assets/shots/en-dark-providers.png" width="2880" height="1800" alt="Providers section" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section id="models">
+        <h2>04. <span data-l="ru">Модели</span><span data-l="en">Models</span></h2>
+        <div data-l="ru">
+          <p>Раскройте «Модели» в карточке провайдера и нажмите «Синхронизировать с API»: Gorizon заберёт список из <code>/models</code> провайдера. Модель можно добавить и вручную.</p>
+          <p>Псевдоним задаёт имя, под которым модель видят клиенты, а провайдеру уходит её настоящий ID. Цены указываются за миллион токенов в валюте провайдера, Gorizon переводит их в базовую валюту по курсам из «Настроек» (группа «Валюта»: курсы вручную или источник курсов с автообновлением). Полная синхронизация и сброс валют лежат в меню «⋮» над таблицей моделей: они перезаписывают данные и просят подтверждения. Если у провайдера включена автосинхронизация, новые модели добавляются раз в сутки (<code>model_sync_hours</code>, <code>0</code> отключает).</p>
+        </div>
+        <div data-l="en">
+          <p>Open Models in a provider card and press Sync from API: Gorizon reads the provider's <code>/models</code>. You can also add a model by hand.</p>
+          <p>An alias is the name clients use; the provider still receives the real model ID. Prices are per million tokens in the provider's currency, and Gorizon converts them to the base currency with the rates under Settings → Currency, typed by hand or pulled from a rate source. Full sync and currency resets sit in the ⋮ menu above the model table: they overwrite data and ask for confirmation. With auto sync on for a provider, new models are added once a day (<code>model_sync_hours</code>, <code>0</code> turns it off).</p>
+        </div>
+      </section>
+
+      <section id="client-keys">
+        <h2>05. <span data-l="ru">Клиентские ключи</span><span data-l="en">Client keys</span></h2>
+        <div data-l="ru">
+          <p>Приложения ходят в Gorizon со своими ключами <code>sk-grzn-…</code>, а не с ключами провайдеров. Ключ показывается один раз при выпуске, в базе остаётся только его хеш.</p>
+          <p>Панель «Адрес API» вверху раздела показывает базовые адреса этого сервера для формата OpenAI (<code>…/v1</code>) и Anthropic, каждый копируется одной кнопкой.</p>
+          <table class="grid">
+            <thead><tr><th>Поле</th><th>Что ограничивает</th></tr></thead>
+            <tbody>
+              <tr><td>RPM, RPD, TPM</td><td>запросы в минуту и за сутки, токены в минуту; 0 значит без лимита</td></tr>
+              <tr><td>Бюджет и сброс</td><td>расход в базовой валюте, обнуляется раз в день или месяц; исчерпанный бюджет даёт 402</td></tr>
+              <tr><td>Модели</td><td>пустой список разрешает все модели и комбо</td></tr>
+              <tr><td>IP</td><td>адреса или подсети, с которых ключ принимается</td></tr>
+              <tr><td>Кэш</td><td>кэшировать ответы этого ключа при любой температуре</td></tr>
+            </tbody>
+          </table>
+          <p>Поле «Действует до» задаёт последний день работы ключа, после него приходит 401. Бюджет проверяется в памяти, поэтому при параллельных запросах возможен небольшой перерасход: до числа одновременных запросов, умноженного на цену одного.</p>
+        </div>
+        <div data-l="en">
+          <p>Apps call Gorizon with their own <code>sk-grzn-…</code> keys, never with provider keys. A key is shown once when issued; the database keeps only its hash.</p>
+          <p>The API address panel at the top of the section shows this server's base URLs for the OpenAI format (<code>…/v1</code>) and for Anthropic, each with a copy button.</p>
+          <table class="grid">
+            <thead><tr><th>Field</th><th>What it limits</th></tr></thead>
+            <tbody>
+              <tr><td>RPM, RPD, TPM</td><td>requests per minute and per day, tokens per minute; 0 means no limit</td></tr>
+              <tr><td>Budget and reset</td><td>spend in the base currency, reset daily or monthly; an exhausted budget returns 402</td></tr>
+              <tr><td>Models</td><td>an empty list allows every model and combo</td></tr>
+              <tr><td>IPs</td><td>addresses or subnets the key is accepted from</td></tr>
+              <tr><td>Cache</td><td>cache this key's answers at any temperature</td></tr>
+            </tbody>
+          </table>
+          <p>"Valid until" sets the last day a key works; after it the answer is 401. The budget is checked in memory, so parallel requests can overshoot slightly: by up to the number of concurrent requests times the price of one.</p>
+        </div>
+      </section>
+
+      <section id="combos">
+        <h2>06. <span data-l="ru">Умные комбо</span><span data-l="en">Smart combos</span></h2>
+        <div data-l="ru">
+          <p>Комбо это виртуальная модель: клиент просит её по имени, а Gorizon выбирает одну из целей. Каждый шаг комбо это провайдер и его модель, поэтому одну и ту же модель разных провайдеров можно поставить отдельными шагами в нужном порядке. Шаг без провайдера, сохранённый в старых версиях, отправляет запрос всем провайдерам с такой моделью; чтобы закрепить провайдеров, откройте комбо и сохраните его заново.</p>
+          <table class="grid">
+            <thead><tr><th>Стратегия</th><th>Порядок целей</th></tr></thead>
+            <tbody>
+              <tr><td>Фоллбэк</td><td>по списку; следующая цель только при ошибке предыдущей</td></tr>
+              <tr><td>Взвешенный RR</td><td>по весам шагов</td></tr>
+              <tr><td>Сначала дешёвые</td><td>по цене модели</td></tr>
+              <tr><td>Мин. задержка</td><td>по скользящей средней задержке провайдера</td></tr>
+              <tr><td>Условная</td><td>длинный контекст и картинки уходят на отдельные модели</td></tr>
+            </tbody>
+          </table>
+          <p>Gorizon переходит к следующей цели, когда провайдер недоступен или не может ответить:</p>
+          <ul>
+            <li>сетевая ошибка при соединении, DNS или TLS, либо нет заголовков ответа дольше таймаута;</li>
+            <li>ответ 5xx;</li>
+            <li>ответ 401, 402 или 429, когда все ключи провайдера уже перебраны: сначала берётся следующий ключ того же провайдера;</li>
+            <li>в потоковом запросе нет первого байта за 3 секунды (для последней цели это правило не действует);</li>
+            <li>у всех ключей провайдера пауза после 429 или исчерпана квота: такая цель пропускается сразу, без запроса;</li>
+            <li>провайдер отключён размыкателем: пять сбоев за минуту выводят его из работы минимум на 30 секунд, при повторах до 10 минут. В это время его цели пропускаются без запроса.</li>
+          </ul>
+          <p>Остальные клиентские ошибки (400, 403, 404, 422) цель не переключают: ошибка в самом запросе, и другой провайдер её не исправит. Когда поток уже пошёл, обрыв посреди ответа на другую цель не переносится. Kill switch прерывает всю цепочку ответом 503.</p>
+          <figure class="shot"><img data-shot="combos" src="assets/shots/ru-dark-combos.png" width="2880" height="1800" alt="Раздел комбо" loading="lazy"></figure>
+        </div>
+        <div data-l="en">
+          <p>A combo is a virtual model: the client asks for it by name and Gorizon picks one of its targets. Each step is a provider and one of its models, so the same model from different providers can sit in separate steps in the order you want. A step saved by an older version has no provider and goes to every provider with that model; open the combo and save it again to pin the providers.</p>
+          <table class="grid">
+            <thead><tr><th>Strategy</th><th>Target order</th></tr></thead>
+            <tbody>
+              <tr><td>Fallback</td><td>down the list; the next target only when the previous one fails</td></tr>
+              <tr><td>Weighted RR</td><td>by step weights</td></tr>
+              <tr><td>Cheapest first</td><td>by model price</td></tr>
+              <tr><td>Least latency</td><td>by the provider's moving average latency</td></tr>
+              <tr><td>Conditional</td><td>long contexts and images go to dedicated models</td></tr>
+            </tbody>
+          </table>
+          <p>Gorizon moves to the next target when a provider is unreachable or cannot answer:</p>
+          <ul>
+            <li>a network error while connecting, in DNS or in TLS, or no response headers within the timeout;</li>
+            <li>a 5xx answer;</li>
+            <li>a 401, 402 or 429 once every key of the provider has been tried: the next key of the same provider goes first;</li>
+            <li>in a streamed request, no first byte within 3 seconds (the last target is exempt);</li>
+            <li>every key of the provider is paused after a 429 or out of quota: that target is skipped at once, without a request;</li>
+            <li>the provider's circuit breaker is open: five failures within a minute take it out for at least 30 seconds, longer on repeats, up to 10 minutes. Its targets are skipped without a request meanwhile.</li>
+          </ul>
+          <p>Other client errors (400, 403, 404, 422) do not switch targets: the request itself is wrong, and another provider will not fix it. Once a stream has started, a cut mid-answer is not moved to another target. The kill switch ends the whole chain with a 503.</p>
+          <figure class="shot"><img data-shot="combos" src="assets/shots/en-dark-combos.png" width="2880" height="1800" alt="Combos section" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section id="proxies">
+        <h2>07. <span data-l="ru">Прокси-пулы</span><span data-l="en">Proxy pools</span></h2>
+        <div data-l="ru">
+          <p>Пул это набор HTTP или SOCKS5 прокси с общей стратегией. Gorizon проверяет каждый прокси с интервалом пула (по умолчанию 60 секунд) по адресу проверки, а без него по TCP. Пул назначается провайдеру, отдельный прокси можно закрепить за ключом. Тогда запросы с этим ключом идут с одного адреса.</p>
+          <p>Kill switch (пункт «Включить строгий IP lock» в меню «⋮» карточки провайдера) запрещает прямой выход. Если у пула нет живых прокси, запрос получает 503 <code>proxy_pool_exhausted</code>, а не уходит с IP сервера. Включить kill switch можно только у провайдера с назначенным пулом.</p>
+        </div>
+        <div data-l="en">
+          <p>A pool is a set of HTTP or SOCKS5 proxies with one strategy. Gorizon checks each proxy at the pool interval (60 seconds by default) against the check URL, or over TCP without one. A pool is assigned to a provider, and a single proxy can be pinned to a key. Requests with that key then leave from one address.</p>
+          <p>The kill switch (Turn on strict IP lock in the provider card's ⋮ menu) forbids a direct exit. When the pool has no live proxy, the request gets a 503 <code>proxy_pool_exhausted</code> instead of leaving from the server's IP. The kill switch can only be turned on for a provider that has a pool.</p>
+        </div>
+      </section>
+
+      <section id="cache">
+        <h2>08. <span data-l="ru">Кэш ответов</span><span data-l="en">Response cache</span></h2>
+        <div data-l="ru">
+          <p>Gorizon кэширует непотоковые ответы чата в трёх случаях: температура 0, у клиентского ключа включён кэш или запрос пришёл с заголовком <code>X-Gorizon-Cache: true</code>. Ключом служит хеш нормализованного тела, поэтому порядок полей в JSON не важен. В ответе стоит <code>X-Gorizon-Cache: hit</code> или <code>miss</code>.</p>
+          <p>Срок жизни задаёт параметр <code>cache_ttl_seconds</code> в «Настройках → Дополнительные параметры», новые записи получают его сразу. Потоковые ответы мимо кэша идут всегда.</p>
+        </div>
+        <div data-l="en">
+          <p>Gorizon caches non-streamed chat answers in three cases: temperature 0, caching on for the client key, or a request with <code>X-Gorizon-Cache: true</code>. The cache key is a hash of the normalized body, so JSON field order does not matter. The answer carries <code>X-Gorizon-Cache: hit</code> or <code>miss</code>.</p>
+          <p>The lifetime is <code>cache_ttl_seconds</code> under Settings → Advanced settings; new entries pick it up at once. Streamed answers always bypass the cache.</p>
+        </div>
+      </section>
+
+      <section id="watch">
+        <h2>09. <span data-l="ru">Обзор, квоты, логи</span><span data-l="en">Overview, quotas, logs</span></h2>
+        <div data-l="ru">
+          <p>«Обзор» показывает запросы в реальном времени слева и квоты по провайдерам справа: окна запросов и токенов, остатки из заголовков и балансы. На телефоне эти две части переключаются кнопками.</p>
+          <p>Вкладка «Журнал» в «Логах и истории» хранит каждый запрос 7 дней: модель, провайдер, ключ, TTFT, токены, стоимость, IP клиента. После этого записи сворачиваются в суточные суммы. Новые запросы появляются в журнале сразу, пока включён переключатель LIVE и не задан фильтр. На паузе или с фильтром журнал копит счётчик новых запросов, кнопка с ним подгружает их. Вкладка «Статистика» показывает расход по ключам и моделям за выбранный период.</p>
+          <p>Если Gorizon стоит за обратным прокси, в журнале будет IP самого прокси, пока его адрес не указан в <code>GORIZON_TRUSTED_PROXIES</code>, например <code>127.0.0.1/32,::1/128,10.0.0.5/32</code>. Прокси должен передавать <code>X-Forwarded-For</code> или <code>X-Real-IP</code>. Переменная окружения важнее параметра <code>trusted_proxies</code> в «Настройках».</p>
+          <figure class="shot"><img data-shot="overview" src="assets/shots/ru-dark-overview.png" width="2880" height="1800" alt="Обзор и квоты" loading="lazy"></figure>
+        </div>
+        <div data-l="en">
+          <p>Overview shows live requests on the left and per-provider quotas on the right: request and token windows, remaining limits from headers, and balances. On a phone two buttons switch between them.</p>
+          <p>The Journal tab under Logs and history keeps each request for 7 days: model, provider, key, TTFT, tokens, cost and client IP. After that the rows roll up into daily totals. New requests appear at once while the LIVE toggle is on and no filter is set. When paused or filtered, the journal counts new requests, and the button with the count loads them. The Usage tab shows spend by key and by model for a chosen period.</p>
+          <p>Behind a reverse proxy the journal shows the proxy's own IP until its address is listed in <code>GORIZON_TRUSTED_PROXIES</code>, for example <code>127.0.0.1/32,::1/128,10.0.0.5/32</code>. The proxy must send <code>X-Forwarded-For</code> or <code>X-Real-IP</code>. The environment variable wins over the <code>trusted_proxies</code> setting.</p>
+          <figure class="shot"><img data-shot="overview" src="assets/shots/en-dark-overview.png" width="2880" height="1800" alt="Overview and quotas" loading="lazy"></figure>
+        </div>
+        <div data-l="ru">
+          <h3>Откуда берутся квоты</h3>
+          <p>Остатки читаются из заголовков ответа провайдера. Если их нет, Gorizon считает расход сам в скользящем окне. Балансы API опрашиваются пробником, он настраивается в окне провайдера.</p>
+        </div>
+        <div data-l="en">
+          <h3>Where quotas come from</h3>
+          <p>Remaining quota is read from the provider's response headers. Without them Gorizon counts usage itself in a sliding window. API balances are polled by a probe configured in the provider form.</p>
+        </div>
+      </section>
+
+      <section id="clients">
+        <h2>10. <span data-l="ru">Подключение клиентов</span><span data-l="en">Connecting clients</span></h2>
+        <div data-l="ru">
+          <p>Везде нужны два значения: базовый URL Gorizon и клиентский ключ. Имя модели это псевдоним модели или имя комбо.</p>
+        </div>
+        <div data-l="en">
+          <p>Every client needs two values: the Gorizon base URL and a client key. The model name is a model alias or a combo name.</p>
+        </div>
+        <h3>Claude Code</h3>
+<pre>export ANTHROPIC_BASE_URL=http://127.0.0.1:8080
+export ANTHROPIC_AUTH_TOKEN=sk-grzn-...
+export ANTHROPIC_MODEL=my-combo
+claude</pre>
+        <p data-l="ru">Claude Code говорит на протоколе Anthropic. Если за комбо стоят OpenAI-совместимые провайдеры, Gorizon переводит запрос и поток ответа сам.</p>
+        <p data-l="en">Claude Code speaks the Anthropic protocol. If the combo points at OpenAI-compatible providers, Gorizon translates the request and the streamed answer.</p>
+        <h3>OpenAI SDK</h3>
+<pre>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="sk-grzn-...")
+reply = client.chat.completions.create(
+    model="my-combo",
+    messages=[{"role": "user", "content": "hello"}],
+)
+print(reply.choices[0].message.content)</pre>
+        <h3>curl</h3>
+<pre>curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer sk-grzn-..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"my-combo","messages":[{"role":"user","content":"ping"}]}' -i</pre>
+        <p data-l="ru">С ключом <code>-i</code> видны диагностические заголовки: <code>X-Gorizon-Provider</code> (кто ответил), <code>X-Gorizon-Attempts</code> (сколько целей перебрано), <code>X-Gorizon-Cache</code>, <code>X-Gorizon-Cost</code> и <code>X-Request-Id</code> для поиска в логах. Отключаются они переменной <code>GORIZON_DIAGNOSTIC_HEADERS=false</code>.</p>
+        <p data-l="en">With <code>-i</code> you see the diagnostic headers: <code>X-Gorizon-Provider</code> (who answered), <code>X-Gorizon-Attempts</code> (how many targets were tried), <code>X-Gorizon-Cache</code>, <code>X-Gorizon-Cost</code>, and <code>X-Request-Id</code> for finding the request in logs. Turn them off with <code>GORIZON_DIAGNOSTIC_HEADERS=false</code>.</p>
+        <div data-l="ru">
+          <h3>Протоколы</h3>
+          <p>Chat Completions, Responses и Anthropic Messages с переводом форматов, эмбеддинги, аудио, картинки, видеозадачи и сквозные маршруты <code>/custom/*</code>.</p>
+        </div>
+        <div data-l="en">
+          <h3>Protocols</h3>
+          <p>Chat Completions, Responses and Anthropic Messages with format translation, embeddings, audio, images, video tasks and <code>/custom/*</code> pass-through routes.</p>
+        </div>
+      </section>
+
+      <section id="errors">
+        <h2>11. <span data-l="ru">Ошибки</span><span data-l="en">Errors</span></h2>
+        <div data-l="ru">
+          <p>Ошибки Gorizon приходят в формате OpenAI, код лежит в <code>error.code</code>.</p>
+          <table class="grid">
+            <thead><tr><th>Ответ</th><th>Причина</th><th>Что делать</th></tr></thead>
+            <tbody>
+              <tr><td>401 <code>invalid_api_key</code></td><td>клиентский ключ неверный или отключён</td><td>проверьте ключ в «Клиентских ключах»</td></tr>
+              <tr><td>402 <code>budget_exhausted</code></td><td>бюджет ключа исчерпан</td><td>поднимите лимит или дождитесь сброса</td></tr>
+              <tr><td>403 <code>model_not_allowed</code>, <code>ip_not_allowed</code></td><td>модели или IP нет в списке ключа</td><td>добавьте их в ключ</td></tr>
+              <tr><td>404 <code>model_not_found</code></td><td>нет модели или комбо с таким именем</td><td>сверьте имя с псевдонимом</td></tr>
+              <tr><td>429 <code>rate_limit_exceeded</code></td><td>сработал RPM, RPD или TPM клиентского ключа</td><td>подождите или поднимите лимит</td></tr>
+              <tr><td>429 <code>no_upstream_key</code></td><td>все ключи провайдеров на паузе после их собственных 429</td><td>подождите <code>Retry-After</code> или добавьте ключи и провайдеров в комбо</td></tr>
+              <tr><td>503 <code>proxy_pool_exhausted</code></td><td>сработал kill switch, живых прокси нет</td><td>проверьте пул в «Прокси-пулах»</td></tr>
+              <tr><td>503 <code>server_busy</code></td><td>сервер держит слишком много тел запросов в памяти</td><td>повторите через секунду, при постоянной нагрузке поднимите <code>GORIZON_MAX_INFLIGHT_BODY_MB</code></td></tr>
+              <tr><td>400 от провайдера</td><td>провайдер отклонил запрос</td><td>текст ошибки провайдера передаётся как есть; для OpenCode Go с <code>MissingSessionID</code> примените пресет OpenCode Go</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div data-l="en">
+          <p>Gorizon errors use the OpenAI format; the code is in <code>error.code</code>.</p>
+          <table class="grid">
+            <thead><tr><th>Response</th><th>Cause</th><th>What to do</th></tr></thead>
+            <tbody>
+              <tr><td>401 <code>invalid_api_key</code></td><td>the client key is wrong or disabled</td><td>check it under Client keys</td></tr>
+              <tr><td>402 <code>budget_exhausted</code></td><td>the key's budget is spent</td><td>raise the limit or wait for the reset</td></tr>
+              <tr><td>403 <code>model_not_allowed</code>, <code>ip_not_allowed</code></td><td>the model or IP is not on the key's list</td><td>add it to the key</td></tr>
+              <tr><td>404 <code>model_not_found</code></td><td>no model or combo has that name</td><td>check the name against the alias</td></tr>
+              <tr><td>429 <code>rate_limit_exceeded</code></td><td>the client key hit its RPM, RPD or TPM</td><td>wait or raise the limit</td></tr>
+              <tr><td>429 <code>no_upstream_key</code></td><td>every provider key is paused after the provider's own 429</td><td>wait for <code>Retry-After</code>, or add keys and providers to the combo</td></tr>
+              <tr><td>503 <code>proxy_pool_exhausted</code></td><td>the kill switch fired: no live proxy</td><td>check the pool under Proxy pools</td></tr>
+              <tr><td>503 <code>server_busy</code></td><td>too many request bodies held in memory</td><td>retry after a second; under steady load raise <code>GORIZON_MAX_INFLIGHT_BODY_MB</code></td></tr>
+              <tr><td>400 from the provider</td><td>the provider rejected the request</td><td>its error text is passed through; for OpenCode Go with <code>MissingSessionID</code>, apply the OpenCode Go preset</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="ops">
+        <h2>12. <span data-l="ru">Обновление и бэкап</span><span data-l="en">Updates and backups</span></h2>
+        <div data-l="ru">
+          <p>Обновление образа: скачайте новый тег и пересоздайте контейнер с тем же volume и тем же мастер-ключом. Миграции базы применяются при старте.</p>
+<pre>docker pull ghcr.io/nimero/gorizon-router:latest
+docker rm -f gorizon
+docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
+  -e GORIZON_MASTER_KEY -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:latest</pre>
+          <p>В «Настройках», в группе «Данные», можно скачать копию базы или перенести настройки на другой сервер: «Экспорт» создаёт файл, зашифрованный паролем администратора, «Импорт» принимает его на сервере без провайдеров, ключей, комбо и пулов.</p>
+          <p>Бэкап: остановите контейнер, чтобы WAL не менялся, и упакуйте volume.</p>
+<pre>docker stop gorizon
+docker run --rm -v gorizon-data:/data:ro -v "$PWD:/backup" \
+  alpine tar czf /backup/gorizon-$(date +%F).tar.gz -C /data .
+docker start gorizon</pre>
+          <div class="callout">Храните мастер-ключ отдельно от архива. Без него архив открывается, но ключи провайдеров и адреса прокси в нём не расшифровать.</div>
+        </div>
+        <div data-l="en">
+          <p>Settings → Data can download a database copy or move the configuration to another server: Export writes a file encrypted with the admin password, Import accepts it on a server without providers, keys, combos or pools.</p>
+          <p>To update the image, pull the new tag and recreate the container with the same volume and master key. Database migrations run on start.</p>
+<pre>docker pull ghcr.io/nimero/gorizon-router:latest
+docker rm -f gorizon
+docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
+  -e GORIZON_MASTER_KEY -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:latest</pre>
+          <p>To back up, stop the container so the WAL stays still, then archive the volume.</p>
+<pre>docker stop gorizon
+docker run --rm -v gorizon-data:/data:ro -v "$PWD:/backup" \
+  alpine tar czf /backup/gorizon-$(date +%F).tar.gz -C /data .
+docker start gorizon</pre>
+          <div class="callout">Keep the master key apart from the archive. Without it the archive opens, but the provider keys and proxy addresses inside cannot be decrypted.</div>
+        </div>
+      </section>
+
+      <section id="security">
+        <h2>13. <span data-l="ru">Безопасность и ограничения</span><span data-l="en">Security and limitations</span></h2>
+        <div data-l="ru">
+          <p>Мастер-ключом зашифрованы ключи провайдеров, адреса прокси, секрет сессий и секрет 2FA; контрольная метка в базе не даёт запуститься с чужим ключом. Клиентские ключи хранятся только хешем SHA-256.</p>
+          <p>Сессия админки живёт в HttpOnly-cookie, изменения принимаются только с того же Origin или из <code>GORIZON_TRUSTED_ORIGINS</code>. Вход ограничен 5 попытками на IP за 5 минут и 30 в минуту на весь сервер, а после 10 неверных кодов 2FA проверка закрыта на 15 минут.</p>
+          <h3>Известные ограничения</h3>
+          <ul>
+            <li>Состояние ключей, окна квот и лимиты клиентских ключей пишутся в базу раз в 15 секунд и при остановке. После аварии теряются последние секунды, а окно квоты восстанавливается суммой без истории.</li>
+            <li>Условные комбо, выбор по цене и сжатие контекста оценивают размер как <code>байты / 4</code>. Так же оцениваются токены, если провайдер не прислал <code>usage</code>.</li>
+            <li><code>/custom/*</code> меняет ключ на 401, 402 и 429, только если тело не больше 1 МиБ и его длина известна заранее. Ошибки 5xx и обрывы не повторяются: операция могла выполниться.</li>
+          </ul>
+        </div>
+        <div data-l="en">
+          <p>The master key encrypts provider keys, proxy addresses, the session secret and the 2FA secret; a canary in the database refuses a different key. Client keys are stored only as SHA-256 hashes.</p>
+          <p>The admin session lives in an HttpOnly cookie, and changes are accepted only from the same Origin or <code>GORIZON_TRUSTED_ORIGINS</code>. Sign-in is limited to 5 attempts per IP in 5 minutes and 30 per minute for the server, and after 10 wrong 2FA codes the check is closed for 15 minutes.</p>
+          <h3>Known limitations</h3>
+          <ul>
+            <li>Key state, quota windows and client key limits are written every 15 seconds and on shutdown. A crash loses the last seconds, and a quota window comes back as a total without its history.</li>
+            <li>Conditional combos, cost routing and context compression estimate size as <code>bytes / 4</code>. Tokens are estimated the same way when a provider sends no <code>usage</code>.</li>
+            <li><code>/custom/*</code> switches keys on 401, 402 and 429 only for a body of known length up to 1 MiB. 5xx and broken connections are not retried: the operation may have run.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span>GORIZON // gorizon-router · MIT</span>
+      <span><a href="index.html"><span data-l="ru">Главная</span><span data-l="en">Home</span></a> · <a href="https://github.com/nimero/gorizon-router">GitHub</a></span>
+    </div>
+  </footer>
+</body>
+</html>

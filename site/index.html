@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ru" data-mode="dark" data-title-ru="Gorizon: шлюз для LLM-провайдеров, ключей и квот" data-title-en="Gorizon: a gateway for LLM providers, keys and quotas">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gorizon: шлюз для LLM-провайдеров, ключей и квот</title>
+  <meta name="description" content="Gorizon is a single-binary gateway in Go: one OpenAI and Anthropic compatible endpoint in front of many providers, with key rotation, combos, quotas, a response cache and an admin panel.">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/landing.css">
+  <script>
+    (() => {
+      const get = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+      const d = document.documentElement
+      d.dataset.mode = get('gorizon-site-mode') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      d.lang = get('gorizon-site-lang') || ((navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en')
+    })()
+  </script>
+  <script src="assets/site.js" defer></script>
+  <script src="assets/landing.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wide-wrap" style="display:flex;align-items:center;gap:16px;min-height:60px">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.svg" alt="" width="32" height="32">
+        <span>GORIZON <small>AI GATEWAY // QUOTA ENGINE</small></span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#compare">01. <span data-l="ru">Замеры</span><span data-l="en">Benchmarks</span></a>
+        <a href="#simulator">02. <span data-l="ru">Симулятор</span><span data-l="en">Simulator</span></a>
+        <a href="#features">03. <span data-l="ru">Возможности</span><span data-l="en">Features</span></a>
+        <a href="#screens">04. <span data-l="ru">Интерфейс</span><span data-l="en">Interface</span></a>
+        <a href="guide.html"><span data-l="ru">Инструкция</span><span data-l="en">Guide</span></a>
+      </nav>
+      <div class="tools">
+        <button class="btn" type="button" data-set-lang="ru" aria-pressed="false" title="Русский">RU</button>
+        <button class="btn" type="button" data-set-lang="en" aria-pressed="false" title="English">EN</button>
+        <button class="btn" type="button" data-set-mode="dark" aria-pressed="false"><span data-l="ru">Тёмная</span><span data-l="en">Dark</span></button>
+        <button class="btn" type="button" data-set-mode="light" aria-pressed="false"><span data-l="ru">Светлая</span><span data-l="en">Light</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track">
+      <span class="live">/v1/models 0.34 ms p50</span><span class="sep">//</span>
+      <span>+0.03 ms per request</span><span class="sep">//</span>
+      <span>single binary</span><span class="sep">//</span>
+      <span>embedded sqlite wal</span><span class="sep">//</span>
+      <span>429 cooldown + combo failover</span><span class="sep">//</span>
+      <span>strict proxy kill switch</span><span class="sep">//</span>
+      <span>openai ⇄ anthropic</span><span class="sep">//</span>
+      <span class="live">/v1/models 0.34 ms p50</span><span class="sep">//</span>
+      <span>+0.03 ms per request</span><span class="sep">//</span>
+      <span>single binary</span><span class="sep">//</span>
+      <span>embedded sqlite wal</span><span class="sep">//</span>
+      <span>429 cooldown + combo failover</span><span class="sep">//</span>
+      <span>strict proxy kill switch</span><span class="sep">//</span>
+      <span>openai ⇄ anthropic</span><span class="sep">//</span>
+    </div>
+  </div>
+
+  <main class="wide-wrap">
+    <div class="stage">
+      <div class="panel hero-main lift">
+        <div style="display:flex;flex-direction:column;gap:22px">
+          <p class="eyebrow"><span data-l="ru">Шлюз для LLM на Go, один бинарник</span><span data-l="en">An LLM gateway in Go, one binary</span></p>
+          <h1 class="hero-title">
+            <span data-l="ru">Единый контур<br>маршрутизации<br><span class="mark">AI-трафика и квот</span></span>
+            <span data-l="en">One gateway<br>for<br><span class="mark">AI traffic and quotas</span></span>
+          </h1>
+          <p class="lead" data-l="ru">Принимает запросы в форматах OpenAI и Anthropic и передаёт их любому совместимому провайдеру, переводя формат при необходимости. Ротация ключей, запасные цепочки и учёт расходов.</p>
+          <p class="lead" data-l="en">Accepts requests in OpenAI and Anthropic formats and sends them to any compatible provider, translating between formats when needed. Key rotation, fallback chains and spend tracking.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:18px">
+          <div>
+            <div class="cmd-label"><span>quick deploy // docker</span><span class="copied" data-copy-label hidden><span data-l="ru">скопировано</span><span data-l="en">copied</span></span></div>
+            <div class="cmd">
+              <pre id="install-cmd">export GORIZON_MASTER_KEY=$(openssl rand -hex 32)
+docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
+  -e GORIZON_MASTER_KEY -v gorizon-data:/app/data \
+  ghcr.io/nimero/gorizon-router:latest</pre>
+              <button class="btn" type="button" data-copy="install-cmd"><span data-l="ru">Копировать</span><span data-l="en">Copy</span></button>
+            </div>
+          </div>
+          <div class="hero-actions">
+            <a class="btn accent" href="guide.html"><span data-l="ru">Инструкция по запуску</span><span data-l="en">Setup guide</span></a>
+            <a class="btn" href="#simulator"><span data-l="ru">Как он ведёт себя при сбоях</span><span data-l="en">How it handles failures</span></a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel instrument lift">
+        <div class="instrument-head">
+          <b>topology // live dispatcher</b>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            <span class="chip"><span data-l="ru">схема</span><span data-l="en">diagram</span></span>
+            <span class="chip ok" id="topo-mode">quota balance</span>
+          </span>
+        </div>
+        <div class="topo-box">
+          <svg class="topo" viewBox="0 0 420 250" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="topo-title">
+            <title id="topo-title">Client requests enter Gorizon and fan out to three providers</title>
+            <defs>
+              <pattern id="small-grid" width="16" height="16" patternUnits="userSpaceOnUse"><path class="grid-line" d="M 16 0 L 0 0 0 16" fill="none" stroke-width="1"/></pattern>
+            </defs>
+            <rect width="420" height="250" fill="url(#small-grid)"/>
+            <line class="axis" x1="0" y1="125" x2="420" y2="125" stroke-width="1"/>
+
+            <path class="track" d="M 78 125 L 154 125"/>
+            <path class="track" d="M 200 125 L 228 45 L 256 45"/>
+            <path class="track" d="M 200 125 L 256 125"/>
+            <path class="track" d="M 200 125 L 228 205 L 256 205"/>
+
+            <path class="packet fast in" d="M 78 125 L 154 125"/>
+            <path id="p1" class="packet ok" d="M 200 125 L 228 45 L 256 45"/>
+            <path id="p2" class="packet fast ok" d="M 200 125 L 228 125 L 256 125"/>
+            <path id="p3" class="packet in" d="M 200 125 L 228 205 L 256 205" style="opacity:0.15"/>
+
+            <g transform="translate(8, 89)">
+              <rect class="box in" width="70" height="72"/>
+              <text class="t muted" x="35" y="20" font-size="8.5" text-anchor="middle">INGRESS</text>
+              <text class="t" x="35" y="39" font-size="11" font-weight="700" text-anchor="middle">/v1/*</text>
+              <text class="t accent" x="35" y="56" font-size="7.5" font-weight="700" text-anchor="middle">OPENAI·ANTH</text>
+            </g>
+            <g transform="translate(87, 96)">
+              <rect class="box" width="56" height="19"/>
+              <text class="t ok" x="28" y="13" font-size="8" font-weight="700" text-anchor="middle">CACHE·ACL</text>
+            </g>
+            <g transform="translate(177, 125)">
+              <rect class="core-ring" x="-27" y="-27" width="54" height="54"/>
+              <rect class="core" x="-22" y="-22" width="44" height="44"/>
+              <g transform="translate(-16, -16)">
+                <path class="logo" d="M23 7H9V25H23V16H16"/>
+                <rect class="logo-dot" x="13.5" y="13.5" width="5" height="5"/>
+              </g>
+              <text class="t" x="0" y="38" font-size="8" font-weight="700" text-anchor="middle">GORIZON</text>
+            </g>
+
+            <g transform="translate(256, 14)">
+              <rect id="n1-box" class="box ok" width="156" height="62"/>
+              <text class="t" x="9" y="18" font-size="9" font-weight="700">CLAUDE SUB #1</text>
+              <text id="n1-status" class="t ok" x="147" y="18" font-size="8" font-weight="700" text-anchor="end">ACTIVE</text>
+              <text id="n1-quota" class="t muted" x="9" y="35" font-size="8.5">5h: 12 / 45</text>
+              <rect class="bar-bg" x="9" y="45" width="138" height="7" stroke-width="1"/>
+              <rect id="n1-bar" class="bar" x="9" y="45" width="37" height="7"/>
+            </g>
+            <g transform="translate(256, 94)">
+              <rect class="box ok" width="156" height="62"/>
+              <text class="t" x="9" y="18" font-size="9" font-weight="700">OPENCODE GO</text>
+              <text class="t ok" x="147" y="18" font-size="8" font-weight="700" text-anchor="end">ACTIVE</text>
+              <text class="t muted" x="9" y="35" font-size="8.5">SOCKS5 // pinned</text>
+              <rect class="bar-bg" x="9" y="45" width="138" height="7" stroke-width="1"/>
+              <rect class="bar" x="9" y="45" width="95" height="7"/>
+            </g>
+            <g transform="translate(256, 174)">
+              <rect id="n3-box" class="box" width="156" height="62"/>
+              <text class="t" x="9" y="18" font-size="9" font-weight="700">DEEPSEEK API</text>
+              <text id="n3-status" class="t warn" x="147" y="18" font-size="8" font-weight="700" text-anchor="end">STANDBY</text>
+              <text class="t muted" x="9" y="35" font-size="8.5">FALLBACK TARGET</text>
+              <rect class="bar-bg" x="9" y="45" width="138" height="7" stroke-width="1"/>
+              <rect class="bar accent" x="9" y="45" width="138" height="7"/>
+            </g>
+          </svg>
+          <div id="topo-event" class="event-line ok" aria-live="polite"><time id="topo-time"></time><span id="topo-text"></span></div>
+        </div>
+        <dl class="meters">
+          <div><dt><span data-l="ru">память</span><span data-l="en">memory</span></dt><dd>15 MB</dd></div>
+          <div><dt>/v1/models</dt><dd>0.34 ms</dd></div>
+          <div><dt><span data-l="ru">зависимости</span><span data-l="en">deps</span></dt><dd><span data-l="ru">нет</span><span data-l="en">none</span></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="repo-row">
+      <div class="panel gh-card lift" aria-label="GitHub repository">
+        <div class="gh-head">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <a href="https://github.com/nimero/gorizon-router">nimero / gorizon-router</a>
+        </div>
+        <p class="gh-desc" data-l="ru">Маршрутизация AI-трафика и квот. Go, SQLite, лицензия MIT.</p>
+        <p class="gh-desc" data-l="en">Routing for AI traffic and quotas. Go, SQLite, MIT license.</p>
+        <div id="gh-live" hidden>
+          <dl class="gh-stats">
+            <div><dt><span data-l="ru">Звёзды</span><span data-l="en">Stars</span></dt><dd id="gh-stars">0</dd></div>
+            <div><dt><span data-l="ru">Форки</span><span data-l="en">Forks</span></dt><dd id="gh-forks">0</dd></div>
+            <div><dt><span data-l="ru">Задачи</span><span data-l="en">Issues</span></dt><dd id="gh-issues">0</dd></div>
+          </dl>
+          <p class="gh-meta">
+            <span><span data-l="ru">обновлён</span><span data-l="en">updated</span> <b id="gh-pushed"></b></span>
+            <span id="gh-release" hidden><span data-l="ru">релиз</span><span data-l="en">release</span> <b></b></span>
+          </p>
+        </div>
+        <p class="gh-meta" id="gh-static"><span>Go 1.27</span><span>MIT</span><span>linux / macOS / windows</span><span>amd64 / arm64</span></p>
+        <a class="btn" href="https://github.com/nimero/gorizon-router"><span data-l="ru">Открыть репозиторий</span><span data-l="en">Open the repository</span></a>
+      </div>
+      <dl class="panel facts lift">
+        <div><dt><span data-l="ru">Добавляет к запросу</span><span data-l="en">Added per request</span></dt><dd>0.03 <small>ms p50</small></dd></div>
+        <div><dt><span data-l="ru">RPS, 50 клиентов</span><span data-l="en">RPS, 50 clients</span></dt><dd>13 408</dd></div>
+        <div><dt><span data-l="ru">Память после старта</span><span data-l="en">Memory after start</span></dt><dd>15 <small>MB</small></dd></div>
+        <div><dt><span data-l="ru">Пик под нагрузкой</span><span data-l="en">Peak under load</span></dt><dd>79 <small>MB</small></dd></div>
+      </dl>
+    </div>
+
+    <section id="compare">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">// 01. <span data-l="ru">производительность</span><span data-l="en">performance</span></p>
+          <h2><span data-l="ru">Gorizon против 9router и LiteLLM</span><span data-l="en">Gorizon vs 9router and LiteLLM</span></h2>
+        </div>
+        <div class="bench-tabs" role="tablist">
+          <button class="btn" type="button" role="tab" data-bench="latency" aria-selected="true"><span data-l="ru">Задержка</span><span data-l="en">Latency</span></button>
+          <button class="btn" type="button" role="tab" data-bench="load" aria-selected="false"><span data-l="ru">Нагрузка</span><span data-l="en">Load</span></button>
+          <button class="btn" type="button" role="tab" data-bench="memory" aria-selected="false"><span data-l="ru">Память</span><span data-l="en">Memory</span></button>
+        </div>
+      </div>
+      <div class="panel bench lift">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th scope="col"><span data-l="ru">Параметр</span><span data-l="en">Metric</span></th>
+              <th scope="col" class="ours">Gorizon (Go)</th>
+              <th scope="col">9router (Node.js)</th>
+              <th scope="col">LiteLLM (Python)</th>
+            </tr>
+          </thead>
+          <tbody id="bench-rows"></tbody>
+        </table>
+      </div>
+      <p class="bench-hint" id="bench-hint"></p>
+    </section>
+
+    <section id="simulator">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">// 02</p>
+          <h2><span data-l="ru">Симулятор пайплайна запроса</span><span data-l="en">Request pipeline simulator</span></h2>
+        </div>
+      </div>
+      <div class="panel sim">
+        <div class="sim-controls">
+          <span class="sim-label"><span data-l="ru">1. Сценарий трафика</span><span data-l="en">1. Traffic scenario</span></span>
+          <div class="sim-buttons">
+            <button class="sim-btn" type="button" data-scenario="normal" aria-pressed="true"><span><b>POST /v1/chat/completions</b> <span data-l="ru">с учётом квот</span><span data-l="en">quota-aware</span></span><span class="tagline ok">200 OK</span></button>
+            <button class="sim-btn" type="button" data-scenario="rate_limit" aria-pressed="false"><span><b>429</b> <span data-l="ru">пауза ключа и переход по комбо</span><span data-l="en">key cooldown and combo failover</span></span><span class="tagline warn">FAILOVER</span></button>
+            <button class="sim-btn" type="button" data-scenario="cache_hit" aria-pressed="false"><span><b><span data-l="ru">Повтор запроса</span><span data-l="en">Repeated request</span></b> <span data-l="ru">из кэша</span><span data-l="en">from cache</span></span><span class="tagline mute">HIT</span></button>
+            <button class="sim-btn" type="button" data-scenario="kill_switch" aria-pressed="false"><span><b><span data-l="ru">Прокси-пул упал</span><span data-l="en">Proxy pool down</span></b> + kill switch</span><span class="tagline bad">503</span></button>
+          </div>
+          <div class="pool">
+            <div class="pool-head"><span><span data-l="ru">Пул провайдеров</span><span data-l="en">Provider pool</span></span><span id="sim-badge" class="chip ok">PROXY</span></div>
+            <div><div class="acc-head"><span>acc-01 (Claude, 5h)</span><b id="acc1-label"></b></div><div class="acc-bar"><i id="acc1-bar"></i></div></div>
+            <div><div class="acc-head"><span>acc-02 (OpenCode Go)</span><b id="acc2-label"></b></div><div class="acc-bar"><i id="acc2-bar"></i></div></div>
+            <div><div class="acc-head"><span>fallback (DeepSeek API)</span><b id="acc3-label"></b></div><div class="acc-bar"><i id="acc3-bar"></i></div></div>
+          </div>
+        </div>
+        <div>
+          <div class="trace-head">
+            <span class="sim-label"><span data-l="ru">2. Трассировка</span><span data-l="en">2. Trace</span></span>
+            <strong id="sim-headline"></strong>
+          </div>
+          <div id="sim-trace" class="trace" aria-live="polite"></div>
+          <div class="sim-foot">
+            <span data-l="ru">Логи и списание бюджета пишутся в фоне и не задерживают ответ.</span>
+            <span data-l="en">Logs and budget charges are written in the background and never hold the answer.</span>
+            <button type="button" id="sim-reset"><span data-l="ru">Сбросить</span><span data-l="en">Reset</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">// 03</p>
+          <h2><span data-l="ru">Что он делает</span><span data-l="en">What it does</span></h2>
+        </div>
+      </div>
+      <div class="features">
+        <article class="panel feature wide lift">
+          <span class="tag">key pool &amp; failover</span>
+          <h3><span data-l="ru">Пул ключей с паузой по 429</span><span data-l="en">A key pool that pauses on 429</span></h3>
+          <p data-l="ru">Ключ, получивший 429, ждёт <code>Retry-After</code>, а запрос сразу уходит следующему ключу.</p>
+          <p data-l="en">A key that got a 429 waits out <code>Retry-After</code> while the request goes to the next key.</p>
+        </article>
+        <article class="panel feature lift">
+          <span class="tag">smart combos</span>
+          <h3><span data-l="ru">Цепочки моделей</span><span data-l="en">Model chains</span></h3>
+          <p data-l="ru">Одно имя модели, несколько целей: по порядку, по весам, по цене или по задержке.</p>
+          <p data-l="en">One model name, several targets: in order, by weight, by price or by latency.</p>
+        </article>
+        <article class="panel feature lift">
+          <span class="tag">quota engine</span>
+          <h3><span data-l="ru">Окна подписок</span><span data-l="en">Subscription windows</span></h3>
+          <p data-l="ru">Остатки из заголовков, скользящие окна вроде 45 запросов за 5 часов и балансы API.</p>
+          <p data-l="en">Limits from headers, rolling windows such as 45 requests per 5 hours, and API balances.</p>
+        </article>
+        <article class="panel feature lift">
+          <span class="tag">client keys</span>
+          <h3><span data-l="ru">Ключи для приложений</span><span data-l="en">Keys for your apps</span></h3>
+          <p data-l="ru">RPM, TPM, бюджет в любой валюте, списки моделей и IP на каждый ключ.</p>
+          <p data-l="en">RPM, TPM, a budget in any currency, allowed models and IPs per key.</p>
+        </article>
+        <article class="panel feature lift">
+          <span class="tag">network security</span>
+          <h3><span data-l="ru">Прокси и kill switch</span><span data-l="en">Proxies and a kill switch</span></h3>
+          <p data-l="ru">Прокси закреплён за ключом, а без живых прокси запрос получает 503 вместо выхода с IP сервера.</p>
+          <p data-l="en">A proxy is pinned to a key; with no live proxy the request gets a 503 instead of using the server IP.</p>
+        </article>
+        <article class="panel feature lift">
+          <span class="tag">response cache</span>
+          <h3><span data-l="ru">Кэш ответов</span><span data-l="en">Response cache</span></h3>
+          <p data-l="ru">Повтор запроса отдаётся из SQLite без похода к провайдеру и расхода квоты.</p>
+          <p data-l="en">A repeated request is served from SQLite without calling the provider or spending quota.</p>
+        </article>
+        <article class="panel feature wide lift">
+          <span class="tag">protocols</span>
+          <h3><span data-l="ru">OpenAI и Anthropic в обе стороны</span><span data-l="en">OpenAI and Anthropic both ways</span></h3>
+          <p data-l="ru">Chat Completions, Responses и Messages с переводом форматов: Claude Code работает через любого провайдера.</p>
+          <p data-l="en">Chat Completions, Responses and Messages with format translation: Claude Code works through any provider.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="screens">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">// 04</p>
+          <h2><span data-l="ru">Админка внутри бинарника</span><span data-l="en">The admin panel ships in the binary</span></h2>
+        </div>
+      </div>
+      <div class="shot-tabs" data-shot-tabs="main-shot">
+        <button class="btn" type="button" data-pick="overview" aria-pressed="true"><span data-l="ru">Обзор</span><span data-l="en">Overview</span></button>
+        <button class="btn" type="button" data-pick="providers" aria-pressed="false"><span data-l="ru">Провайдеры</span><span data-l="en">Providers</span></button>
+        <button class="btn" type="button" data-pick="combos" aria-pressed="false"><span data-l="ru">Комбо</span><span data-l="en">Combos</span></button>
+        <button class="btn" type="button" data-pick="client-keys" aria-pressed="false"><span data-l="ru">Клиентские ключи</span><span data-l="en">Client keys</span></button>
+        <button class="btn" type="button" data-pick="logs" aria-pressed="false"><span data-l="ru">Логи</span><span data-l="en">Logs</span></button>
+      </div>
+      <div class="shots single">
+        <figure class="shot"><img id="main-shot" data-shot="overview" src="assets/shots/ru-dark-overview.png" width="2880" height="1800" alt="Gorizon admin panel" loading="lazy"></figure>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">// 05</p>
+          <h2><span data-l="ru">Первый запрос за три шага</span><span data-l="en">First request in three steps</span></h2>
+        </div>
+        <a class="btn" href="guide.html"><span data-l="ru">Полная инструкция</span><span data-l="en">Full guide</span></a>
+      </div>
+      <div class="steps">
+        <div class="panel step lift">
+          <h3><span data-l="ru">Запустите</span><span data-l="en">Start it</span></h3>
+          <p data-l="ru">Командой выше или из исходников. При первом старте в лог выводится одноразовая ссылка для пароля администратора.</p>
+          <p data-l="en">With the command above or from source. On first start the log prints a one-time link for setting the admin password.</p>
+        </div>
+        <div class="panel step lift">
+          <h3><span data-l="ru">Добавьте провайдера</span><span data-l="en">Add a provider</span></h3>
+          <p data-l="ru">В админке выберите пресет, вставьте ключи по одному в строке и синхронизируйте модели. Затем выпустите клиентский ключ.</p>
+          <p data-l="en">In the admin panel pick a preset, paste keys one per line and sync the models. Then issue a client key.</p>
+        </div>
+        <div class="panel step lift">
+          <h3><span data-l="ru">Отправьте запрос</span><span data-l="en">Send a request</span></h3>
+<pre>curl http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer sk-grzn-..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-4o-mini",
+       "messages":[{"role":"user",
+                    "content":"ping"}]}'</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wide-wrap" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-top:20px;padding-bottom:20px">
+      <span>GORIZON // gorizon-router · MIT</span>
+      <span>
+        <a href="guide.html"><span data-l="ru">Инструкция</span><span data-l="en">Guide</span></a> ·
+        <a href="https://github.com/nimero/gorizon-router">GitHub</a> ·
+        <a href="https://github.com/nimero/gorizon-router/blob/main/docs/BENCHMARK.md"><span data-l="ru">Методика замеров</span><span data-l="en">Benchmark method</span></a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>
