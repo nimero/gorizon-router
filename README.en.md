@@ -10,7 +10,7 @@
 
 Accepts requests in OpenAI and Anthropic formats and sends them to any compatible provider, translating between formats when needed. Key rotation, fallback chains and spend tracking.
 
-> Work in progress: the API, database schema and UI may change before the first stable release.
+> Version 0.x: the API, database schema and UI may still change between minor versions. Changes are listed in the [CHANGELOG](CHANGELOG.md).
 
 ![Overview: live requests and provider quotas](docs/screenshots/en-dark-overview.png)
 
@@ -55,7 +55,7 @@ docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
 docker logs gorizon | grep /admin/setup              # one-time link for the admin password
 ```
 
-`latest` is the stable release. The first release is not out yet; until then use `edge`, the development build, which may change.
+`latest` is the newest release. `edge` is the development build from `main` and may change.
 
 Then in the admin UI at `http://127.0.0.1:8080/admin/`:
 
@@ -69,7 +69,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"ping"}]}'
 ```
 
-Without Docker, from source: `go run ./cmd/gorizon` (Go 1.27). Binaries will come with the first release.
+Without Docker: download the archive for Linux, macOS or Windows from [Releases](https://github.com/nimero/gorizon-router/releases) or run from source with `go run ./cmd/gorizon` (Go 1.27).
 
 ## Connecting clients
 
@@ -142,7 +142,7 @@ Data lives in the `gorizon-data` volume and is removed only by `docker compose d
 | `edge` | development build, manual CI run |
 | `sha-<sha>` | every publication, to pin a commit |
 
-Platforms: `linux/amd64` and `linux/arm64`. While the repository is private, `docker login ghcr.io` is required.
+Platforms: `linux/amd64` and `linux/arm64`.
 
 Backup: stop the container so the WAL stays still, then archive the volume.
 
@@ -191,6 +191,7 @@ Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 go build ./...
 go test -race ./...
 node scripts/visual-check.mjs   # needs Node 22+ and Chrome or Edge
+node scripts/screenshots.mjs    # retakes the README and site screenshots
 ```
 
 Code layout and conventions: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

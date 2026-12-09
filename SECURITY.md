@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-There is no release yet: fixes land on `main`. After the first release, the
-latest released minor version receives security fixes and older minors are not
+The latest released minor version receives security fixes. Older minors are not
 supported.
 
 ## Reporting a vulnerability

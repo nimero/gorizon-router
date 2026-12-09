@@ -10,7 +10,7 @@
 
 Принимает запросы в форматах OpenAI и Anthropic и передаёт их любому совместимому провайдеру, переводя формат при необходимости. Ротация ключей, запасные цепочки и учёт расходов.
 
-> Проект в разработке: API, схема базы и интерфейс могут меняться до первого стабильного релиза.
+> Версия 0.x: API, схема базы и интерфейс ещё могут меняться между минорными версиями. Изменения перечислены в [CHANGELOG](CHANGELOG.md).
 
 ![Обзор: запросы в реальном времени и квоты провайдеров](docs/screenshots/ru-dark-overview.png)
 
@@ -55,7 +55,7 @@ docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
 docker logs gorizon | grep /admin/setup              # одноразовая ссылка для пароля администратора
 ```
 
-`latest` это стабильный релиз. Первый релиз ещё не вышел, до него берите `edge`: это сборка из ветки разработки, и она может меняться.
+`latest` это последний релиз. `edge` это сборка из ветки `main`, она может меняться.
 
 Дальше в админке на `http://127.0.0.1:8080/admin/`:
 
@@ -69,7 +69,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"ping"}]}'
 ```
 
-Без Docker, из исходников: `go run ./cmd/gorizon` (Go 1.27). Бинарники появятся вместе с первым релизом.
+Без Docker: скачайте архив для Linux, macOS или Windows на странице [Releases](https://github.com/nimero/gorizon-router/releases) или запустите из исходников командой `go run ./cmd/gorizon` (Go 1.27).
 
 ## Подключение клиентов
 
@@ -149,7 +149,7 @@ curl http://127.0.0.1:8080/healthz
 | `edge` | сборка из ветки разработки, ручной запуск CI |
 | `sha-<sha>` | каждая публикация, для привязки к коммиту |
 
-Платформы: `linux/amd64` и `linux/arm64`. Пока репозиторий приватный, нужен `docker login ghcr.io`.
+Платформы: `linux/amd64` и `linux/arm64`.
 
 Бэкап: остановите контейнер, чтобы WAL не менялся, и упакуйте volume.
 
@@ -189,6 +189,7 @@ cosign verify-blob \
 go build ./...
 go test -race ./...
 node scripts/visual-check.mjs   # нужны Node 22+ и Chrome или Edge
+node scripts/screenshots.mjs    # переснимает скриншоты README и сайта
 ```
 
 Устройство кода и соглашения: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
