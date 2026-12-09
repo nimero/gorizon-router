@@ -14,7 +14,7 @@ RUN target_os="${TARGETOS:-linux}" \
     -ldflags="-s -w -X gorizon-router/internal/buildinfo.Version=${VERSION}" \
     -o /out/gorizon-router ./cmd/gorizon
 
-FROM alpine:3.22
+FROM alpine:3.24
 RUN apk add --no-cache ca-certificates tzdata \
     && adduser -D -H -u 10001 gorizon
 WORKDIR /app
