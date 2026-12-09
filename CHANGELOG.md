@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-09
+
 ### Added
 
 - Request history shows the path a fallback took: which targets were skipped or
