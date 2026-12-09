@@ -26,16 +26,21 @@ function applyLang(lang) {
   renderRepo(lastRepo)
 }
 
-// Screenshots exist per language and theme, so the gallery follows both switches.
+// Screenshots exist per language and theme, and a phone gets the phone-sized set.
+const phone = matchMedia('(max-width: 640px)')
+
 function refreshShots() {
   const lang = root.lang === 'en' ? 'en' : 'ru'
   const mode = root.dataset.mode === 'light' ? 'light' : 'dark'
   for (const img of document.querySelectorAll('img[data-shot]')) {
-    const mobile = img.dataset.shot.startsWith('mobile-')
-    const name = mobile ? `en-${mode}-${img.dataset.shot}` : `${lang}-${mode}-${img.dataset.shot}`
-    img.src = `assets/shots/${name}.png`
+    const small = phone.matches || img.dataset.shot.startsWith('mobile-')
+    const shot = img.dataset.shot.replace(/^mobile-/, '')
+    img.src = `assets/shots/${lang}-${mode}-${small ? 'mobile-' : ''}${shot}.png`
+    img.width = small ? 780 : 2880
+    img.height = small ? 1688 : 1800
   }
 }
+phone.addEventListener('change', refreshShots)
 
 function initSwitches() {
   const mode = stored('gorizon-site-mode') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')

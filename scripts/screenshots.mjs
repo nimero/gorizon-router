@@ -16,7 +16,7 @@ const README_SHOTS = new Set([
 const DESKTOP = { width: 1440, height: 900, mobile: false }
 const MOBILE = { width: 390, height: 844, mobile: true }
 const DESKTOP_SECTIONS = ['overview', 'providers', 'combos', 'client-keys', 'logs']
-const MOBILE_SECTIONS = ['overview', 'providers', 'client-keys']
+const MOBILE_SECTIONS = ['overview', 'providers', 'combos', 'client-keys', 'logs']
 const READY = {
   overview: `document.getElementById('quotas-loading').hidden && !document.getElementById('quotas-list').hidden`,
   logs: `document.getElementById('history-loading').hidden && document.getElementById('history-rows').children.length > 0`,
@@ -353,14 +353,12 @@ async function main() {
           await openSection(cdp, section)
           await capture(cdp, `${lang}-${theme}-${section}`)
         }
-        if (lang === 'en') {
-          await setViewport(cdp, MOBILE)
-          for (const section of MOBILE_SECTIONS) {
-            await openSection(cdp, section)
-            await capture(cdp, `${lang}-${theme}-mobile-${section}`)
-          }
-          await setViewport(cdp, DESKTOP)
+        await setViewport(cdp, MOBILE)
+        for (const section of MOBILE_SECTIONS) {
+          await openSection(cdp, section)
+          await capture(cdp, `${lang}-${theme}-mobile-${section}`)
         }
+        await setViewport(cdp, DESKTOP)
       }
     }
   } finally {

@@ -186,7 +186,10 @@ table.grid .group td { background: var(--bg-terminal); color: var(--text-muted);
   .hero, .shots { grid-template-columns: minmax(0, 1fr); }
   .features, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .feature.wide { grid-column: span 2; }
-  .nav { display: none; }
+  .topbar .wrap { flex-wrap: wrap; gap: 0 16px; padding-top: 8px; }
+  .topbar .nav { order: 3; flex: 1 0 100%; margin: 8px 0 0; padding: 0; gap: 20px; overflow-x: auto; scrollbar-width: none; border-top: 1.5px solid var(--border-color); }
+  .topbar .nav::-webkit-scrollbar { display: none; }
+  .topbar .nav a { padding: 12px 0; }
   .tools { margin-left: auto; }
   .doc { grid-template-columns: minmax(0, 1fr); }
   .toc { position: static; }
@@ -197,6 +200,12 @@ table.grid .group td { background: var(--bg-terminal); color: var(--text-muted);
   .features, .steps { grid-template-columns: minmax(0, 1fr); }
   .feature.wide { grid-column: auto; }
   .brand small { display: none; }
+  .cmd { flex-direction: column; }
+  .cmd .btn { border-width: 1.5px 0 0; }
+  .toc ol { display: block; columns: 2; column-gap: 32px; }
+  .toc li { break-inside: avoid; margin-bottom: 6px; }
+  .doc-body table.grid th, .doc-body table.grid td { padding: 8px 10px; }
+  .doc-body table.grid code { font-size: 0.8em; padding: 0 2px; overflow-wrap: anywhere; }
   .btn { min-height: 44px; }
   .lead { font-size: 16px; }
   .tools .btn[aria-pressed="true"] { display: none; }

@@ -135,7 +135,14 @@
 .ticker-track .live { color: var(--text-main); }
 
 .nav a { white-space: nowrap; }
-@media (max-width: 1240px) { .topbar .nav { display: none; } .topbar .tools { margin-left: auto; } }
+.topbar .wide-wrap { display: flex; align-items: center; gap: 16px; min-height: 60px; }
+@media (max-width: 1240px) {
+  .topbar .wide-wrap { flex-wrap: wrap; row-gap: 0; padding-top: 8px; }
+  .topbar .nav { order: 3; flex: 1 0 100%; margin: 8px 0 0; padding: 0; gap: 20px; overflow-x: auto; scrollbar-width: none; border-top: 1.5px solid var(--border-color); }
+  .topbar .nav::-webkit-scrollbar { display: none; }
+  .topbar .nav a { padding: 12px 0; }
+  .topbar .tools { margin-left: auto; }
+}
 
 .shots.single { grid-template-columns: minmax(0, 1fr); }
 
@@ -165,4 +172,4 @@
 @media (prefers-reduced-motion: reduce) { .meter i, .event-line span { transition: none; } }
 @media (max-height: 760px) and (min-width: 1101px) { .meters { display: none; } }
 @media (max-width: 1100px) { .stage { height: auto; max-height: none; } .topo { flex: none; aspect-ratio: 420 / 250; } }
-@media (max-width: 640px) { .bench-table th, .bench-table td { padding: 12px; font-size: 12px; } .bench-table td.cell b { font-size: 14px; } }
+@media (max-width: 640px) { .bench-table th, .bench-table td { padding: 10px 8px; font-size: 12px; } .bench-table td.cell b { font-size: 14px; white-space: nowrap; } .bench-table thead th { font-size: 10px; } }
