@@ -87,27 +87,17 @@ function initShotTabs() {
 
 let lastRepo = null
 const number = (n) => new Intl.NumberFormat(root.lang === 'ru' ? 'ru-RU' : 'en-US').format(n)
-const day = (iso) => new Intl.DateTimeFormat(root.lang === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium' }).format(new Date(iso))
 
 function renderRepo(repo) {
-  const box = document.getElementById('gh-live')
-  if (!box) return
-  box.hidden = !repo
-  document.getElementById('gh-static').hidden = Boolean(repo)
-  if (!repo) return
-  document.getElementById('gh-stars').textContent = number(repo.stars)
-  document.getElementById('gh-forks').textContent = number(repo.forks)
-  document.getElementById('gh-issues').textContent = number(repo.issues)
-  document.getElementById('gh-pushed').textContent = day(repo.pushed)
-  const release = document.getElementById('gh-release')
-  release.hidden = !repo.release
-  if (repo.release) release.querySelector('b').textContent = repo.release
+  const stars = document.getElementById('gh-stars')
+  if (!stars || !repo) return
+  stars.hidden = false
+  document.getElementById('gh-stars-count').textContent = number(repo.stars)
+  document.getElementById('gh-chip').setAttribute('aria-label', `GitHub, ${number(repo.stars)} ${root.lang === 'ru' ? 'звёзд' : 'stars'}`)
 }
 
-// The public API allows 60 calls per hour per visitor IP, so a fetched card is
-// reused for an hour. A private or missing repo keeps the static card.
 async function initRepoCard() {
-  if (!document.getElementById('gh-live')) return
+  if (!document.getElementById('gh-stars')) return
   const cached = stored('gorizon-site-repo')
   if (cached) {
     try {
@@ -122,14 +112,10 @@ async function initRepoCard() {
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { Accept: 'application/vnd.github+json' } })
     if (!res.ok) return
-    const data = await res.json()
-    let release = ''
-    const rel = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
-    if (rel.ok) release = (await rel.json()).tag_name || ''
-    lastRepo = { stars: data.stargazers_count, forks: data.forks_count, issues: data.open_issues_count, pushed: data.pushed_at, release }
+    lastRepo = { stars: (await res.json()).stargazers_count }
     store('gorizon-site-repo', JSON.stringify({ at: Date.now(), repo: lastRepo }))
     renderRepo(lastRepo)
-  } catch { /* offline or blocked: the static card stays */ }
+  } catch { /* offline or blocked: only the icon stays */ }
 }
 
 initSwitches()

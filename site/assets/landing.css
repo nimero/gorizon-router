@@ -73,8 +73,6 @@
 .meters dt { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .meters dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; }
 
-.repo-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; }
-.repo-row .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: center; }
 
 .sim { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; padding: 26px; }
 .sim-controls { display: flex; flex-direction: column; gap: 18px; padding-right: 24px; border-right: 1.5px solid var(--border-color); }
@@ -121,13 +119,12 @@
 }
 
 @media (max-width: 1100px) {
-  .stage, .repo-row, .sim { grid-template-columns: minmax(0, 1fr); }
+  .stage, .sim { grid-template-columns: minmax(0, 1fr); }
   .stage { min-height: 0; }
   .sim-controls { padding-right: 0; border-right: 0; padding-bottom: 20px; border-bottom: 1.5px solid var(--border-color); }
 }
 @media (max-width: 640px) {
   .wide-wrap { padding: 0 14px; }
-  .repo-row .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sim { padding: 16px; }
   .meters dd { font-size: 14px; }
 }

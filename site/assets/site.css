@@ -122,24 +122,15 @@ section { padding: 56px 0 0; }
 .cmd-label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
 .copied { color: var(--ok-color); }
 
-.gh-card { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-.gh-head { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13px; }
-.gh-head svg { width: 20px; height: 20px; flex: none; }
-.gh-head a { color: var(--text-main); font-weight: 700; text-decoration: none; }
-.gh-head a:hover { color: var(--accent-ink); }
-.gh-desc { margin: 0; color: var(--text-muted); font-size: 14px; }
-.gh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1.5px solid var(--border-color); }
-.gh-stats div { padding: 10px; border-right: 1.5px solid var(--border-color); }
-.gh-stats div:last-child { border-right: 0; }
-.gh-stats dt { font-family: var(--mono); font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.gh-stats dd { margin: 2px 0 0; font-family: var(--mono); font-size: 18px; font-weight: 700; }
-.gh-meta { font-family: var(--mono); font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px 16px; }
-
-.facts { padding: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
-.facts div { padding: 12px; border: 1.5px solid var(--border-color); margin: -0.75px; }
-.facts dt { font-family: var(--mono); font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.facts dd { margin: 4px 0 0; font-family: var(--mono); font-size: 20px; font-weight: 700; }
-.facts dd small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.gh-chip {
+  display: inline-flex; align-items: center; gap: 10px; min-height: var(--ctl-h); padding: 0 10px;
+  font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text-main);
+  background: var(--bg-elevated); border: 1.5px solid var(--border-color); text-decoration: none;
+}
+.gh-chip:hover { border-color: var(--accent); }
+.gh-chip svg { width: 16px; height: 16px; flex: none; }
+.gh-stars { display: inline-flex; align-items: center; gap: 5px; }
+.gh-stars svg { width: 14px; height: 14px; color: var(--accent-ink); }
 
 .table-wrap { overflow-x: auto; }
 table.grid { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
@@ -205,7 +196,6 @@ table.grid .group td { background: var(--bg-terminal); color: var(--text-muted);
   .hero-main { padding: 22px; }
   .features, .steps { grid-template-columns: minmax(0, 1fr); }
   .feature.wide { grid-column: auto; }
-  .facts { grid-template-columns: 1fr 1fr; padding: 14px; }
   .brand small { display: none; }
   .btn { min-height: 44px; }
   .lead { font-size: 16px; }
