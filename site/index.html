@@ -1,10 +1,37 @@
 <!DOCTYPE html>
-<html lang="ru" data-mode="dark" data-title-ru="Gorizon: шлюз для LLM-провайдеров, ключей и квот" data-title-en="Gorizon: a gateway for LLM providers, keys and quotas">
+<html lang="en" data-mode="dark" data-title-ru="Gorizon: шлюз для LLM на Go, альтернатива LiteLLM" data-title-en="Gorizon: self-hosted LLM gateway in Go, a LiteLLM alternative">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gorizon: шлюз для LLM-провайдеров, ключей и квот</title>
-  <meta name="description" content="Gorizon is a single-binary gateway in Go: one OpenAI and Anthropic compatible endpoint in front of many providers, with key rotation, combos, quotas, a response cache and an admin panel.">
+  <title>Gorizon: self-hosted LLM gateway in Go, a LiteLLM alternative</title>
+  <meta name="description" content="Lightweight LiteLLM alternative in Go. Self-hosted OpenAI and Anthropic proxy for Claude Code, with key rotation, fallback chains and quotas.">
+  <link rel="canonical" href="https://nimero.github.io/gorizon-router/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Gorizon">
+  <meta property="og:url" content="https://nimero.github.io/gorizon-router/">
+  <meta property="og:title" content="Gorizon: self-hosted LLM gateway in Go, a LiteLLM alternative">
+  <meta property="og:description" content="Lightweight LiteLLM alternative in Go. Self-hosted OpenAI and Anthropic proxy for Claude Code, with key rotation, fallback chains and quotas.">
+  <meta property="og:image" content="https://nimero.github.io/gorizon-router/assets/shots/en-dark-overview.png">
+  <meta property="og:image:width" content="2880">
+  <meta property="og:image:height" content="1800">
+  <meta property="og:image:alt" content="Gorizon admin panel: live requests and provider quotas">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Gorizon",
+    "description": "Lightweight LiteLLM alternative in Go. Self-hosted OpenAI and Anthropic proxy for Claude Code, with key rotation, fallback chains and quotas.",
+    "url": "https://nimero.github.io/gorizon-router/",
+    "image": "https://nimero.github.io/gorizon-router/assets/shots/en-dark-overview.png",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, Windows, macOS, Docker",
+    "license": "https://opensource.org/license/mit",
+    "downloadUrl": "https://github.com/nimero/gorizon-router/releases",
+    "sameAs": "https://github.com/nimero/gorizon-router",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/site.css">
@@ -67,7 +94,7 @@
     <div class="stage">
       <div class="panel hero-main lift">
         <div style="display:flex;flex-direction:column;gap:22px">
-          <p class="eyebrow"><span data-l="ru">Шлюз для LLM на Go, один бинарник</span><span data-l="en">An LLM gateway in Go, one binary</span></p>
+          <p class="eyebrow"><span data-l="ru">Шлюз для LLM на Go, один бинарник</span><span data-l="en">A lightweight LiteLLM alternative in Go</span></p>
           <h1 class="hero-title">
             <span data-l="ru">Единый контур<br>маршрутизации<br><span class="mark">AI-трафика и квот</span></span>
             <span data-l="en">One gateway<br>for<br><span class="mark">AI traffic and quotas</span></span>
@@ -287,7 +314,7 @@ docker run -d --name gorizon -p 127.0.0.1:8080:8080 \
         </article>
         <article class="panel feature wide lift">
           <span class="tag">protocols</span>
-          <h3><span data-l="ru">OpenAI и Anthropic в обе стороны</span><span data-l="en">OpenAI and Anthropic both ways</span></h3>
+          <h3><span data-l="ru">OpenAI и Anthropic в обе стороны</span><span data-l="en">OpenAI to Anthropic proxy, both ways</span></h3>
           <p data-l="ru">Chat Completions, Responses и Messages с переводом форматов: Claude Code работает через любого провайдера.</p>
           <p data-l="en">Chat Completions, Responses and Messages with format translation: Claude Code works through any provider.</p>
         </article>

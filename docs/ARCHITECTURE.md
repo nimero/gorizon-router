@@ -1,6 +1,6 @@
 # Gorizon: how it works
 
-A reference for people who read or change the code. How to use the router is described in the [README](../README.en.md).
+A reference for people who read or change the code. How to use the router is described in the [README](../README.md).
 
 ## Layout
 

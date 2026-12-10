@@ -37,7 +37,7 @@ archives:
           - zip
     files:
       - README.md
-      - README.en.md
+      - README.ru.md
       - CHANGELOG.md
       - LICENSE
 
