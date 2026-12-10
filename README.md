@@ -1,4 +1,4 @@
-# Gorizon
+# Gorizon: self-hosted LLM gateway in Go
 
 [![CI](https://github.com/nimero/gorizon-router/actions/workflows/ci.yml/badge.svg)](https://github.com/nimero/gorizon-router/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-FFA200.svg)](LICENSE)
