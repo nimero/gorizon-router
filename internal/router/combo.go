@@ -20,9 +20,7 @@ func (s *Server) attemptsFor(model string, raw []byte) []domain.Model {
 	return s.findModels(model)
 }
 
-// findModels answers a plain public ID first, so a model whose own name
-// contains a slash keeps working, and only then reads the name as
-// "provider/model".
+// findModels tries a plain public ID first so model names that contain a slash keep working.
 func (s *Server) findModels(name string) []domain.Model {
 	if models := s.cache.FindModels(name); len(models) > 0 {
 		return models
@@ -31,8 +29,6 @@ func (s *Server) findModels(name string) []domain.Model {
 	return pinned
 }
 
-// allowsModel lets a client key call "provider/model" when it may call the
-// bare model or the full address.
 func (s *Server) allowsModel(key domain.ClientKey, name string) bool {
 	if key.AllowsModel(name) {
 		return true
@@ -90,8 +86,6 @@ func (s *Server) orderedAttempts(combo domain.Combo, first string) []domain.Mode
 	return out
 }
 
-// targetModels copies the matching models and stamps them with the step's
-// failover limits, falling back to the combo's own.
 func (s *Server) targetModels(combo domain.Combo, target domain.ComboTarget) []domain.Model {
 	timeout := target.TimeoutSeconds
 	if timeout == 0 {

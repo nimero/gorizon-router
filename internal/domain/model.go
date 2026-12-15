@@ -16,10 +16,8 @@ type Model struct {
 	Currency      string
 	ContextLength int
 	Upstream      UpstreamConfig
-	// FirstByte and Retries are set on the copies a combo hands to the
-	// dispatcher; zero means the router defaults.
-	FirstByte time.Duration
-	Retries   int
+	FirstByte     time.Duration
+	Retries       int
 }
 
 // PublicID returns the alias when set, otherwise the upstream model ID.

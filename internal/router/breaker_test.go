@@ -149,8 +149,6 @@ func TestFirstByteTimeoutIsASlowModelNotADeadProvider(t *testing.T) {
 		t.Fatalf("silent upstream calls = %d, want 2", got)
 	}
 
-	// A silent step is a slow model, not a dead provider: it must keep being
-	// tried and must not open the breaker.
 	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
 		strings.NewReader(`{"model":"smart","stream":true}`), "application/json")
 	readBody(t, resp)

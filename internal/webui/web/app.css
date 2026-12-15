@@ -255,6 +255,8 @@ html[lang="ru"] .settings-sheet h2.settings-group { font-family: var(--mono); }
 .settings-fold-body { padding: 8px 14px 14px; }
 .settings-fold-body textarea { width: 100%; }
 .rate-source-grid { padding: 0; }
+.failover-actions { padding: 12px 14px; }
+.failover-actions .chips { margin-left: auto; }
 .settings-fold-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .language-status { padding: 8px 14px; border-bottom: 1.5px solid var(--border-color); }
 .settings-fold-body .language-status { padding: 8px 0 0; border-bottom: 0; }
@@ -523,8 +525,10 @@ table.grid.fixed-cols td { overflow: hidden; text-overflow: ellipsis; }
 .key-sub { display: block; margin-top: 3px; font-size: 10px; }
 .model-sources { font-size: 11px; padding: 0 4px; }
 .model-flag { margin-left: 8px; color: var(--warn-color); font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; }
-.combo-step-group { display: flex; flex-direction: column; gap: 6px; }
-.step-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-left: 34px; }
+.limits-grid { display: grid; grid-template-columns: minmax(0, 1fr) 96px 96px; gap: 6px 10px; align-items: center; padding: 12px; border-top: 1.5px solid var(--border-color); }
+.limits-head { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
+.limit-name { font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.limits-grid .form-field input { width: 100%; min-width: 0; }
 .model-io { display: block; color: var(--text-muted); font-size: 10px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 .fallback-trail { display: flex; flex-direction: column; gap: 4px; }
 td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920px; }

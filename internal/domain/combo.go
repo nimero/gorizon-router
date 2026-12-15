@@ -26,11 +26,9 @@ func ParseComboStrategy(s string) (ComboStrategy, error) {
 // ComboTarget is one model inside a combo. A zero ProviderID matches the
 // model on every provider that serves it.
 type ComboTarget struct {
-	Model      string
-	ProviderID int64
-	Weight     int
-	// TimeoutSeconds and Retries override the combo's failover settings for
-	// this step; zero inherits them.
+	Model          string
+	ProviderID     int64
+	Weight         int
 	TimeoutSeconds int
 	Retries        int
 }
@@ -40,11 +38,8 @@ type ComboConfig struct {
 	ContextThreshold int64  `json:"context_threshold"`
 	LongContextModel string `json:"long_context_model"`
 	ImageModel       string `json:"image_model"`
-	// FirstByteSeconds is how long a step may stay silent before the combo
-	// moves on; Retries is how many more times a step is tried after a 5xx
-	// or a connection error. Zero uses the router defaults.
-	FirstByteSeconds int `json:"first_byte_seconds,omitempty"`
-	Retries          int `json:"retries,omitempty"`
+	FirstByteSeconds int    `json:"first_byte_seconds,omitempty"`
+	Retries          int    `json:"retries,omitempty"`
 }
 
 const (

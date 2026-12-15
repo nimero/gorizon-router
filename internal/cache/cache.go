@@ -170,9 +170,7 @@ func ProviderSlug(name string) string {
 	return strings.TrimRight(b.String(), "-")
 }
 
-// FindPinned resolves "provider/model": the text before the first slash names
-// a provider (by name or slug, any case) and the rest is a model public ID on
-// that provider. It returns that provider's models and the bare public ID.
+// FindPinned reads "provider/model" and returns that provider's model and the bare public ID.
 func (c *Cache) FindPinned(address string) ([]domain.Model, string, bool) {
 	prefix, rest, found := strings.Cut(address, "/")
 	if !found || prefix == "" || rest == "" {

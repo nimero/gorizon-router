@@ -8,8 +8,6 @@ import (
 	"gorizon-router/internal/store"
 )
 
-// routingOverrides are the timeouts and retry default saved in settings. Zero
-// means no override, so the startup value applies.
 type routingOverrides struct {
 	firstByte atomic.Int64
 	header    atomic.Int64
@@ -40,7 +38,6 @@ func (s *Server) streamIdleTimeout() time.Duration {
 
 func (s *Server) defaultRetries() int { return int(s.routing.retries.Load()) }
 
-// applyRoutingSettings loads the saved overrides and applies them without a restart.
 func (s *Server) applyRoutingSettings(ctx context.Context) error {
 	if s.db == nil {
 		return nil

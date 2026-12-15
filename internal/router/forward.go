@@ -69,7 +69,7 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 				if snapshot.RetryAfter > 0 && (nearestOpen == 0 || snapshot.RetryAfter < nearestOpen) {
 					nearestOpen = snapshot.RetryAfter
 				}
-				trail.add(provider, model, "breaker open, retry in "+snapshot.RetryAfter.Round(time.Second).String())
+				trail.add(provider, model, "provider paused, retry in "+snapshot.RetryAfter.Round(time.Second).String())
 				continue
 			}
 		}
@@ -171,7 +171,7 @@ func describeAttemptError(err error) string {
 		}
 		return "no usable key"
 	case errors.As(err, &open):
-		return "breaker open"
+		return "provider paused"
 	case errors.Is(err, errFirstByteTimeout), errors.Is(err, context.DeadlineExceeded):
 		return "timed out waiting for the upstream"
 	case errors.Is(err, proxy.ErrKillSwitchTriggered):

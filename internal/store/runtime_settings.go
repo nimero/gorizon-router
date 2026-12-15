@@ -71,7 +71,6 @@ const (
 	BreakerMaxSetting        = "breaker_max_seconds"
 )
 
-// RoutingSettings: a zero value means the setting is absent and the startup default applies.
 type RoutingSettings struct {
 	FirstByte, HeaderTimeout, StreamIdle   time.Duration
 	Retries                                int

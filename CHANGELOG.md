@@ -21,7 +21,7 @@ Notable changes are listed here. The format follows
 
 - The default first-byte timeout is 10 seconds instead of 3.
 - A first-byte timeout no longer counts as a provider failure, so a slow model
-  does not open the circuit breaker for the provider's other models.
+  does not pause the provider's other models.
 - Models with the same name now follow provider priority and id, not the order
   they were created in.
 - The `NOT IN API` marker sits beside the model name, and modality lists show

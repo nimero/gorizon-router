@@ -67,11 +67,9 @@ type Snapshot struct {
 	OpenUntil  time.Time
 	RetryAfter time.Duration
 	Failures   int
-	// Reason is the most frequent failure kind behind the last trip; Tripped
-	// is how many failures that trip took and Window the span they fell in.
-	Reason  string
-	Tripped int
-	Window  time.Duration
+	Reason     string
+	Tripped    int
+	Window     time.Duration
 }
 
 type state struct {
@@ -143,7 +141,6 @@ func (b *Breaker) Config() Config {
 	return b.cfg
 }
 
-// Configure replaces the thresholds; counters and open penalties stay as they are.
 func (b *Breaker) Configure(cfg Config) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

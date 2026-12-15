@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { el, cell, badge, formatClock, formatDateTime, formatDecimal, remaining } from '../utils.js'
+import { el, cell, badge, formatClock, formatDateTime, formatDecimal, formatDuration, remaining } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
 import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
@@ -90,7 +90,7 @@ export function renderProvider(provider, term) {
       })
       : ''
     const label = provider.BreakerState === 'open'
-      ? t('providers.breakerOpen', { value: formatMs(provider.BreakerRetryAfter * 1000) }) + why
+      ? t('providers.breakerOpen', { value: formatDuration(provider.BreakerRetryAfter) }) + why
       : t('providers.breakerProbing') + why
     title.append(statusPill(provider.BreakerState === 'open' ? 'bad' : 'warn', label))
   }

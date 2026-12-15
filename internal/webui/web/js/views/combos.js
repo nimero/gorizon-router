@@ -54,6 +54,12 @@ export function renderCombo(combo) {
   if (combo.Config && combo.Config.image_model) {
     chips.append(chip(t('combos.image', { value: combo.Config.image_model })))
   }
+  if (combo.Config && combo.Config.first_byte_seconds) {
+    chips.append(chip(t('combos.timeoutValue', { value: combo.Config.first_byte_seconds })))
+  }
+  if (combo.Config && combo.Config.retries) {
+    chips.append(chip(t('combos.retriesValue', { value: combo.Config.retries })))
+  }
   chips.append(actionMenu([
     { label: t('common.edit'), action: () => openComboDrawer(combo) },
     {
@@ -90,9 +96,11 @@ export function renderCombo(combo) {
       modelCell,
     )
     if (combo.Strategy === 'weighted_round_robin') step.append(el('span', 'note mono', t('combos.weight', { value: target.Weight })))
-    if (target.TimeoutSeconds || target.Retries) {
-      step.append(el('span', 'note mono', t('combos.stepLimits', { timeout: target.TimeoutSeconds || '-', retries: target.Retries || '-' })))
-    }
+    const limits = [
+      target.TimeoutSeconds ? t('combos.timeoutValue', { value: target.TimeoutSeconds }) : '',
+      target.Retries ? t('combos.retriesValue', { value: target.Retries }) : '',
+    ].filter(Boolean)
+    if (limits.length) step.append(el('span', 'note mono', limits.join(' / ')))
     pipeline.append(step)
   })
   card.append(pipeline)
@@ -156,18 +164,48 @@ export function openComboDrawer(combo) {
     })
     body.append(stepsTitle, stepsBox, addStep)
 
-    const failoverBox = el('div', 'form-grid')
-    const firstByte = makeInput('number', combo && combo.Config && combo.Config.first_byte_seconds ? combo.Config.first_byte_seconds : '', t('combos.defaultValue'))
-    const retries = makeInput('number', combo && combo.Config && combo.Config.retries ? combo.Config.retries : '', t('combos.defaultValue'))
+    const firstByte = makeInput('number', combo && combo.Config && combo.Config.first_byte_seconds ? combo.Config.first_byte_seconds : '', '-')
+    const retries = makeInput('number', combo && combo.Config && combo.Config.retries ? combo.Config.retries : '', '-')
     firstByte.min = '0'
     firstByte.max = '600'
     retries.min = '0'
     retries.max = '5'
-    failoverBox.append(
-      formField(t('combos.firstByte'), firstByte),
-      formField(t('combos.retries'), retries),
-    )
-    body.append(failoverBox)
+    firstByte.setAttribute('aria-label', t('combos.limitsAll') + ' ' + t('combos.stepTimeout'))
+    retries.setAttribute('aria-label', t('combos.limitsAll') + ' ' + t('combos.retries'))
+    const limitsGrid = el('div', 'limits-grid')
+    const limitsFold = el('details', 'fold drawer-fold')
+    limitsFold.open = Boolean(firstByte.value || retries.value || steps.some((step) => step.timeout || step.retries))
+    limitsFold.append(el('summary', '', t('combos.limits')), limitsGrid)
+    body.append(limitsFold)
+
+    function limitInput(input) {
+      const field = el('div', 'form-field')
+      field.append(input)
+      return field
+    }
+
+    function renderLimits() {
+      limitsGrid.textContent = ''
+      limitsGrid.append(el('span'), el('span', 'limits-head', t('combos.stepTimeout')), el('span', 'limits-head', t('combos.retries')))
+      limitsGrid.append(el('span', 'limit-name', t('combos.limitsAll')), limitInput(firstByte), limitInput(retries))
+      steps.forEach((step, index) => {
+        const provider = adminProviders.find((item) => Number(item.ID) === Number(step.providerID))
+        const name = String(index + 1).padStart(2, '0') + ' ' + (provider ? provider.Name + ' / ' : '') + (step.model || '-')
+        const timeout = makeInput('number', step.timeout || '', '-')
+        const stepRetries = makeInput('number', step.retries || '', '-')
+        timeout.min = '0'
+        timeout.max = '600'
+        stepRetries.min = '0'
+        stepRetries.max = '5'
+        timeout.setAttribute('aria-label', name + ' ' + t('combos.stepTimeout'))
+        stepRetries.setAttribute('aria-label', name + ' ' + t('combos.retries'))
+        timeout.addEventListener('input', () => { step.timeout = Number(timeout.value) || 0 })
+        stepRetries.addEventListener('input', () => { step.retries = Number(stepRetries.value) || 0 })
+        const label = el('span', 'limit-name', name)
+        label.title = name
+        limitsGrid.append(label, limitInput(timeout), limitInput(stepRetries))
+      })
+    }
 
     const configBox = el('div', 'form-grid')
     const threshold = makeInput('number', combo && combo.Config ? combo.Config.context_threshold : '')
@@ -222,6 +260,7 @@ export function openComboDrawer(combo) {
         modelSelect.addEventListener('change', () => {
           step.model = modelSelect.value
           refreshConditionOptions()
+          renderLimits()
         })
         weight.addEventListener('input', () => { step.weight = Number(weight.value) || 1 })
         const actions = actionMenu([
@@ -258,24 +297,10 @@ export function openComboDrawer(combo) {
         wrapper.append(indexNode, providerSelect, modelSelect)
         if (weighted) wrapper.append(weight)
         wrapper.append(actions)
-        const limits = el('div', 'step-limits')
-        const stepTimeout = makeInput('number', step.timeout || '', t('combos.defaultValue'))
-        const stepRetries = makeInput('number', step.retries || '', t('combos.defaultValue'))
-        stepTimeout.min = '0'
-        stepTimeout.max = '600'
-        stepRetries.min = '0'
-        stepRetries.max = '5'
-        stepTimeout.addEventListener('input', () => { step.timeout = Number(stepTimeout.value) || 0 })
-        stepRetries.addEventListener('input', () => { step.retries = Number(stepRetries.value) || 0 })
-        limits.append(
-          formField(t('combos.stepTimeout'), stepTimeout),
-          formField(t('combos.retries'), stepRetries),
-        )
-        const group = el('div', 'combo-step-group')
-        group.append(wrapper, limits)
-        stepsBox.append(group)
+        stepsBox.append(wrapper)
       })
       refreshConditionOptions()
+      renderLimits()
     }
 
     strategy.addEventListener('change', () => {
