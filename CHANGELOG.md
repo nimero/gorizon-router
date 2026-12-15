@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-15
+
 ### Added
 
 - Failover settings in Settings: first-byte, response-header and stream-idle
