@@ -8,6 +8,11 @@ Notable changes are listed here. The format follows
 
 ## 0.1.2 - 2026-12-15
 
+### Security
+
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix the HTTP/2 issues
+  GO-2026-7051 and GO-2026-7052 in the standard library and `x/net`.
+
 ### Added
 
 - Failover settings in Settings: first-byte, response-header and stream-idle

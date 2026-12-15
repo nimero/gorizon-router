@@ -1,6 +1,6 @@
 # The admin UI is embedded static HTML/CSS/JS, so the Go build stage is the
 # only builder. The runtime image stays small and runs as a non-root user.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

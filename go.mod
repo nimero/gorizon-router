@@ -1,12 +1,12 @@
 module gorizon-router
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
 )
