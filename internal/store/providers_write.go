@@ -42,6 +42,7 @@ type ProviderInput struct {
 	APIProtocol       domain.APIProtocol
 	SupportsResponses *bool
 	Compat            domain.CompatConfig
+	Priority          int
 }
 
 // ProviderPatch carries the inline toggles in the provider card.
@@ -56,6 +57,9 @@ type ProviderPatch struct {
 func validateProviderInput(in *ProviderInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("provider name is required")
+	}
+	if in.Priority < 0 || in.Priority > 1000 {
+		return fmt.Errorf("priority must be from 0 to 1000")
 	}
 	if strings.TrimSpace(in.Type) == "" {
 		return fmt.Errorf("provider type is required")
@@ -174,11 +178,11 @@ func CreateProvider(ctx context.Context, conn *sql.DB, in ProviderInput) (int64,
 	result, err := conn.ExecContext(ctx, `
 		INSERT INTO providers (
 			name, type, base_url, price_currency, proxy_pool_id, kill_switch, key_rotation_strategy,
-			auto_sync_models, custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses, is_enabled
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			auto_sync_models, custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses, is_enabled, priority
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), in.PriceCurrency, nullableID(in.ProxyPoolID),
 		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, balanceProbe,
-		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled))
+		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled), in.Priority)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert provider: %w", err)
 	}
@@ -208,11 +212,11 @@ func UpdateProvider(ctx context.Context, conn *sql.DB, id int64, in ProviderInpu
 		UPDATE providers SET
 			name = ?, type = ?, base_url = ?, price_currency = ?, proxy_pool_id = ?, kill_switch = ?,
 			key_rotation_strategy = ?, auto_sync_models = ?, custom_headers_json = ?,
-			compat_json = ?, balance_probe_json = ?, api_protocol = ?, supports_responses = ?, is_enabled = ?
+			compat_json = ?, balance_probe_json = ?, api_protocol = ?, supports_responses = ?, is_enabled = ?, priority = ?
 		WHERE id = ?
 	`, in.Name, in.Type, strings.TrimRight(in.BaseURL, "/"), in.PriceCurrency, nullableID(in.ProxyPoolID),
 		boolInt(in.KillSwitch), string(in.KeyRotation), boolInt(in.AutoSyncModels), headers, compat, balanceProbe,
-		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled), id)
+		string(in.APIProtocol), boolInt(*in.SupportsResponses), boolInt(in.Enabled), in.Priority, id)
 	if err != nil {
 		return false, fmt.Errorf("store: update provider: %w", err)
 	}

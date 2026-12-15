@@ -16,7 +16,7 @@ import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
 import { loadUsage } from './views/usage.js'
 import { openBackupDrawer, openExportDrawer, openImportDrawer } from './views/backup.js'
 import { loadTwoFactorPanel, toggleTwoFactor } from './views/twofactor.js'
-import { loadSettings, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
+import { loadSettings, loadFailoverPanel, saveFailover, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
 
 export const login = $('login')
 
@@ -236,6 +236,7 @@ export async function bootstrap() {
     loadQuotas()
     loadCurrencyPanel()
     loadCurrencySource()
+    loadFailoverPanel()
     return
   }
   showLogin()
@@ -330,6 +331,7 @@ window.addEventListener('resize', markSidebarOverflow)
 markSidebarOverflow()
 
 $('currency-save').addEventListener('click', saveCurrency)
+$('failover-save').addEventListener('click', saveFailover)
 $('currency-sync-save').addEventListener('click', saveCurrencySource)
 $('currency-sync-now').addEventListener('click', syncCurrencyNow)
 $('currency-sync-format').addEventListener('change', toggleCurrencySyncMapping)
@@ -434,6 +436,7 @@ $('setup-form').addEventListener('submit', async (event) => {
   loadQuotas()
   loadCurrencyPanel()
   loadCurrencySource()
+  loadFailoverPanel()
 })
 
 $('login-form').addEventListener('submit', async (event) => {
@@ -473,6 +476,7 @@ $('login-form').addEventListener('submit', async (event) => {
   loadQuotas()
   loadCurrencyPanel()
   loadCurrencySource()
+  loadFailoverPanel()
 })
 
 $('logout').addEventListener('click', async () => {
@@ -514,6 +518,7 @@ document.querySelectorAll('.nav[data-section]').forEach((button) => {
     if (button.dataset.section === 'settings') {
       loadCurrencyPanel()
       loadCurrencySource()
+      loadFailoverPanel()
     }
     button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const loader = loaders[button.dataset.section]

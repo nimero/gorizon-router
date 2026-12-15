@@ -36,7 +36,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request, key dom
 		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
 		return
 	}
-	if !key.AllowsModel(shape.Model) {
+	if !s.allowsModel(key, shape.Model) {
 		s.logRejection(key, r, shape.Model, modality, shape.Stream, http.StatusForbidden, "this key may not call "+shape.Model, start)
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return

@@ -17,7 +17,31 @@ func (s *Server) attemptsFor(model string, raw []byte) []domain.Model {
 	if combo, ok := s.cache.Combo(model); ok {
 		return s.comboAttempts(combo, raw)
 	}
-	return s.cache.FindModels(model)
+	return s.findModels(model)
+}
+
+// findModels answers a plain public ID first, so a model whose own name
+// contains a slash keeps working, and only then reads the name as
+// "provider/model".
+func (s *Server) findModels(name string) []domain.Model {
+	if models := s.cache.FindModels(name); len(models) > 0 {
+		return models
+	}
+	pinned, _, _ := s.cache.FindPinned(name)
+	return pinned
+}
+
+// allowsModel lets a client key call "provider/model" when it may call the
+// bare model or the full address.
+func (s *Server) allowsModel(key domain.ClientKey, name string) bool {
+	if key.AllowsModel(name) {
+		return true
+	}
+	if len(s.cache.FindModels(name)) > 0 {
+		return false
+	}
+	_, bare, ok := s.cache.FindPinned(name)
+	return ok && key.AllowsModel(bare)
 }
 
 func (s *Server) comboAttempts(combo domain.Combo, raw []byte) []domain.Model {
@@ -54,28 +78,38 @@ func (s *Server) orderedAttempts(combo domain.Combo, first string) []domain.Mode
 	if first != "" {
 		for _, target := range combo.Targets {
 			if target.Model == first {
-				out = append(out, s.targetModels(target)...)
+				out = append(out, s.targetModels(combo, target)...)
 			}
 		}
 	}
 	for _, target := range combo.Targets {
 		if first == "" || target.Model != first {
-			out = append(out, s.targetModels(target)...)
+			out = append(out, s.targetModels(combo, target)...)
 		}
 	}
 	return out
 }
 
-func (s *Server) targetModels(target domain.ComboTarget) []domain.Model {
-	models := s.cache.FindModels(target.Model)
-	if target.ProviderID == 0 {
-		return models
+// targetModels copies the matching models and stamps them with the step's
+// failover limits, falling back to the combo's own.
+func (s *Server) targetModels(combo domain.Combo, target domain.ComboTarget) []domain.Model {
+	timeout := target.TimeoutSeconds
+	if timeout == 0 {
+		timeout = combo.Config.FirstByteSeconds
 	}
-	out := make([]domain.Model, 0, 1)
+	retries := target.Retries
+	if retries == 0 {
+		retries = combo.Config.Retries
+	}
+	models := s.cache.FindModels(target.Model)
+	out := make([]domain.Model, 0, len(models))
 	for _, model := range models {
-		if model.ProviderID == target.ProviderID {
-			out = append(out, model)
+		if target.ProviderID != 0 && model.ProviderID != target.ProviderID {
+			continue
 		}
+		model.FirstByte = time.Duration(timeout) * time.Second
+		model.Retries = retries
+		out = append(out, model)
 	}
 	return out
 }
@@ -123,7 +157,7 @@ func (s *Server) weightedAttempts(combo domain.Combo) []domain.Model {
 func (s *Server) attemptsForPrice(model string, raw []byte) []domain.Model {
 	combo, ok := s.cache.Combo(model)
 	if !ok {
-		return s.cache.FindModels(model)
+		return s.findModels(model)
 	}
 	if combo.Strategy == domain.ComboWeightedRoundRobin {
 		return s.attemptsPicked(combo, s.peekWeighted(combo))
@@ -132,10 +166,10 @@ func (s *Server) attemptsForPrice(model string, raw []byte) []domain.Model {
 }
 
 func (s *Server) attemptsPicked(combo domain.Combo, picked int) []domain.Model {
-	out := append([]domain.Model{}, s.targetModels(combo.Targets[picked])...)
+	out := append([]domain.Model{}, s.targetModels(combo, combo.Targets[picked])...)
 	for i, target := range combo.Targets {
 		if i != picked {
-			out = append(out, s.targetModels(target)...)
+			out = append(out, s.targetModels(combo, target)...)
 		}
 	}
 	return out

@@ -1,5 +1,5 @@
 import { t } from '../i18n.js'
-import { el, cell, badge, formatDateTime, formatDecimal, remaining } from '../utils.js'
+import { el, cell, badge, formatClock, formatDateTime, formatDecimal, remaining } from '../utils.js'
 import { api } from '../api.js'
 import { adminProviders, setAdminProviders, sectionData, sectionMatchers, sectionRenderers } from '../state.js'
 import { refreshSection, showSectionLoadError, renderStoredSection, makeInput, makeSelect, smallButton, actionMenu, toggleSwitch, statusBadge, statusPill, dataTable, formatMs, showApiNotice, showDrawerError, showApiDrawerError, closeDrawer, formField, drawerForm, openDrawer, keyStatus, cellNode, showNotice } from '../ui.js'
@@ -82,9 +82,16 @@ export function renderProvider(provider, term) {
   title.append(toggleSwitch(provider.Enabled, (on) => patchProvider(provider, { enabled: on })))
   if (provider.KillSwitch) title.append(statusPill('bad', t('providers.killSwitch')))
   if (provider.BreakerState && provider.BreakerState !== 'closed') {
+    const why = provider.BreakerReason
+      ? ' \u00b7 ' + t('providers.breakerWhy', {
+        reason: t('providers.reason.' + provider.BreakerReason),
+        count: provider.BreakerFailures,
+        window: provider.BreakerWindow,
+      })
+      : ''
     const label = provider.BreakerState === 'open'
-      ? t('providers.breakerOpen', { value: formatMs(provider.BreakerRetryAfter * 1000) })
-      : t('providers.breakerProbing')
+      ? t('providers.breakerOpen', { value: formatMs(provider.BreakerRetryAfter * 1000) }) + why
+      : t('providers.breakerProbing') + why
     title.append(statusPill(provider.BreakerState === 'open' ? 'bad' : 'warn', label))
   }
   titleBlock.append(title, providerMeta(provider))
@@ -162,7 +169,12 @@ export function renderProviderKeys(keys, provider) {
     if (key.StickyProxyID) nameCell.append(el('span', 'note key-sub', t('providers.stickyProxy') + ': ' + stickyLabel(key.StickyProxyID)))
     const statusCell = el('td')
     statusCell.append(keyStatus(key.Status))
-    if (key.Status === 'cooldown') statusCell.append(el('span', 'note key-sub', remaining(key.CooldownUntil)))
+    const outcome = keyOutcome(key)
+    if (key.Status === 'cooldown') {
+      statusCell.append(el('span', 'note key-sub', [outcome, remaining(key.CooldownUntil)].filter(Boolean).join(' \u00b7 ')))
+    } else if (outcome && !/^2/.test(key.LastResult)) {
+      statusCell.append(el('span', 'note key-sub', outcome + ' ' + formatClock(key.LastResultAt)))
+    }
     row.append(
       nameCell,
       cell(key.KeyHint),
@@ -184,6 +196,12 @@ export function renderProviderKeys(keys, provider) {
   table.append(body)
   wrap.append(table)
   return wrap
+}
+
+function keyOutcome(key) {
+  const result = key.LastResult
+  if (!result) return ''
+  return /^\d+$/.test(result) ? 'HTTP ' + result : t('providers.reason.' + result)
 }
 
 function stickyLabel(id) {
@@ -346,15 +364,25 @@ function missingNames(missing) {
   return missing.length > 3 ? shown + '...' : shown
 }
 
+function modalityKinds(names) {
+  const kinds = []
+  for (const name of names || []) {
+    const kind = name.includes('/') ? (name.startsWith('application/') ? name.split('/')[1] : name.split('/')[0]) : name
+    if (!kinds.includes(kind)) kinds.push(kind)
+  }
+  return kinds.length > 4 ? kinds.slice(0, 4).join(', ') + ' +' + (kinds.length - 4) : kinds.join(', ')
+}
+
 function modelIO(model) {
   const io = model.UpstreamIO || {}
   if (!io.in?.length && !io.out?.length) return ''
-  return (io.in || []).join(', ') + ' → ' + (io.out || []).join(', ')
+  return modalityKinds(io.in) + ' \u2192 ' + modalityKinds(io.out)
 }
 
 function modelNameCell(model) {
   const node = el('td')
   node.append(el('span', '', model.ModelID))
+  if (model.UpstreamMissing) node.append(el('span', 'model-flag', t('providers.modelMissing')))
   const io = modelIO(model)
   if (io) node.append(el('small', 'model-io', io))
   return node
@@ -442,7 +470,6 @@ export function renderModels(provider, term) {
   for (const model of models) {
     const row = el('tr', 'model-row')
     const state = statusBadge(model.Enabled ? 'ok' : 'muted', model.Enabled ? 'status.enabled' : 'status.off')
-    if (model.UpstreamMissing) state.append(' ', badge(t('providers.modelMissing'), 'warn'))
     const effectiveCurrency = model.EffectiveCurrency || model.Currency || '-'
     const currencyLabel = effectiveCurrency + (model.Currency ? ' *' : '')
     const currencyCell = cell(currencyLabel)

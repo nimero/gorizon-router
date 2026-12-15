@@ -112,7 +112,7 @@ Claude Code работает и через OpenAI-совместимых про�
 | `GORIZON_MAX_CUSTOM_BODY_MB` | `512` | предел тела для `/custom/*` |
 | `GORIZON_MAX_INFLIGHT_BODY_MB` | `512` | общий бюджет памяти на тела запросов; сверх него ответ 503 `server_busy` |
 | `GORIZON_DEFAULT_MAX_TOKENS` | `4096` | `max_tokens` для запроса OpenAI без лимита, который уходит в Anthropic |
-| `GORIZON_BREAKER_FAILURES` | `5` | сбоев подряд до отключения провайдера |
+| `GORIZON_BREAKER_FAILURES` | `5` | сбоев подряд до отключения провайдера; «Настройки → Failover» перекрывает четыре значения `GORIZON_BREAKER_*` |
 | `GORIZON_BREAKER_WINDOW` | `60` | окно подсчёта сбоев, секунды |
 | `GORIZON_BREAKER_BASE` | `30` | первая пауза провайдера, секунды; дальше удваивается |
 | `GORIZON_BREAKER_MAX` | `600` | потолок паузы, секунды |

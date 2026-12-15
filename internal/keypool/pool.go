@@ -135,6 +135,14 @@ func (p *Pool) Report(keyID int64, status int, h http.Header) {
 	}
 }
 
+func (p *Pool) Note(keyID int64, result string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if s := p.find(keyID); s != nil {
+		s.key.LastResult, s.key.LastResultAt = result, p.now()
+	}
+}
+
 func (p *Pool) find(keyID int64) *slot {
 	for i := range p.slots {
 		if p.slots[i].key.ID == keyID {
@@ -254,6 +262,7 @@ func (p *Pool) inherit(prev *Pool) {
 			continue
 		}
 		s.uses, s.current, s.lastUsed = old.uses, old.current, old.lastUsed
+		s.key.LastResult, s.key.LastResultAt = old.key.LastResult, old.key.LastResultAt
 		if s.key.Status == domain.KeyDisabled || old.key.Status == domain.KeyDisabled {
 			continue
 		}

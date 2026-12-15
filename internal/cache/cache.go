@@ -4,7 +4,9 @@ package cache
 
 import (
 	"slices"
+	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"gorizon-router/internal/domain"
 )
@@ -45,6 +47,12 @@ func NewSnapshot(models []domain.Model, clientKeys []domain.ClientKey, providerK
 	}
 	slices.SortFunc(s.models, func(a, b domain.Model) int {
 		if c := compareStrings(a.PublicID(), b.PublicID()); c != 0 {
+			return c
+		}
+		if c := compareInt64(int64(s.providers[a.ProviderID].Priority), int64(s.providers[b.ProviderID].Priority)); c != 0 {
+			return c
+		}
+		if c := compareInt64(a.ProviderID, b.ProviderID); c != 0 {
 			return c
 		}
 		return compareInt64(a.ID, b.ID)
@@ -143,6 +151,44 @@ func (c *Cache) Provider(id int64) (domain.Provider, bool) {
 // deterministic by provider order taken from the sorted snapshot.
 func (c *Cache) FindModels(publicID string) []domain.Model {
 	return c.snap.Load().modelsByPublicID[publicID]
+}
+
+func ProviderSlug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '_' {
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
+}
+
+// FindPinned resolves "provider/model": the text before the first slash names
+// a provider (by name or slug, any case) and the rest is a model public ID on
+// that provider. It returns that provider's models and the bare public ID.
+func (c *Cache) FindPinned(address string) ([]domain.Model, string, bool) {
+	prefix, rest, found := strings.Cut(address, "/")
+	if !found || prefix == "" || rest == "" {
+		return nil, "", false
+	}
+	snap := c.snap.Load()
+	for _, model := range snap.modelsByPublicID[rest] {
+		provider, ok := snap.providers[model.ProviderID]
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(provider.Name, prefix) || ProviderSlug(provider.Name) == strings.ToLower(prefix) {
+			return []domain.Model{model}, rest, true
+		}
+	}
+	return nil, "", false
 }
 
 func (c *Cache) Combo(name string) (domain.Combo, bool) {

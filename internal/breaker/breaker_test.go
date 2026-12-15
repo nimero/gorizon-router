@@ -127,3 +127,23 @@ func TestResetClosesOpenBreaker(t *testing.T) {
 		t.Errorf("snapshot after reset = %+v", snapshot)
 	}
 }
+
+func TestTripRemembersTheCommonCauseAndCanBeReconfigured(t *testing.T) {
+	clk := &clock{now: time.Unix(1_000, 0)}
+	b := breaker.New(breaker.Config{Failures: 3, Window: time.Minute, Base: 30 * time.Second, Max: 10 * time.Minute}, clk.Now)
+
+	b.RecordFailureReason(1, "5xx")
+	b.RecordFailureReason(1, "connect")
+	b.RecordFailureReason(1, "connect")
+	snapshot := b.Snapshot(1)
+	if snapshot.State != breaker.StateOpen || snapshot.Reason != "connect" || snapshot.Tripped != 3 || snapshot.Window != time.Minute {
+		t.Fatalf("snapshot = %+v, want an open breaker blaming connect after 3 failures in a minute", snapshot)
+	}
+
+	b.Reset(1)
+	b.Configure(breaker.Config{Failures: 1, Window: time.Minute, Base: time.Minute, Max: time.Hour})
+	b.RecordFailureReason(1, "timeout")
+	if got := b.Snapshot(1); got.State != breaker.StateOpen || got.RetryAfter != time.Minute {
+		t.Errorf("after Configure: %+v, want one failure to open for a minute", got)
+	}
+}

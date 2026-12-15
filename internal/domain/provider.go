@@ -15,4 +15,6 @@ type Provider struct {
 	APIProtocol       APIProtocol
 	SupportsResponses bool
 	Compat            CompatConfig
+	// Priority orders providers that serve the same model name; lower goes first.
+	Priority int
 }

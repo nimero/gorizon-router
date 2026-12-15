@@ -350,6 +350,27 @@
               </div>
             </details>
 
+            <h2 class="settings-group" data-i18n="settings.groupFailover">FAILOVER</h2>
+            <details class="fold settings-fold" open>
+              <summary data-i18n="settings.timeoutsTitle">TIMEOUTS AND RETRIES</summary>
+              <div class="settings-fold-body">
+                <div id="failover-timeouts" class="form-grid"></div>
+              </div>
+            </details>
+            <details class="fold settings-fold">
+              <summary data-i18n="settings.breakerTitle">PROVIDER PAUSE</summary>
+              <div class="settings-fold-body">
+                <div id="failover-breaker" class="form-grid"></div>
+              </div>
+            </details>
+            <div class="settings-row">
+              <h3 data-i18n="settings.failoverSave">APPLY WITHOUT RESTART</h3>
+              <div class="chips">
+                <button id="failover-save" class="btn accent" type="button" data-i18n="common.save">SAVE</button>
+              </div>
+            </div>
+            <p id="failover-status" class="note language-status" aria-live="polite" hidden></p>
+
             <h2 class="settings-group" data-i18n="settings.groupData">DATA</h2>
             <div class="settings-row">
               <div>
@@ -411,6 +432,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/main.js?v=7"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

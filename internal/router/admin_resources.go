@@ -60,6 +60,9 @@ func (s *Server) applyBreakerRuntime(providers []store.ProviderAdmin) {
 		providers[i].BreakerState = snapshot.State.String()
 		providers[i].BreakerTrips = snapshot.Trips
 		providers[i].BreakerRetryAfter = int64(snapshot.RetryAfter.Seconds())
+		providers[i].BreakerReason = snapshot.Reason
+		providers[i].BreakerFailures = snapshot.Tripped
+		providers[i].BreakerWindow = int64(snapshot.Window.Seconds())
 	}
 }
 
@@ -91,6 +94,11 @@ func (s *Server) applyKeyRuntime(providers []store.ProviderAdmin) {
 				continue
 			}
 			key.Status = string(live.Status)
+			key.LastResult = live.LastResult
+			if !live.LastResultAt.IsZero() {
+				at := live.LastResultAt
+				key.LastResultAt = &at
+			}
 			if live.CooldownUntil.IsZero() {
 				key.CooldownUntil = nil
 			} else {

@@ -67,6 +67,11 @@ type Snapshot struct {
 	OpenUntil  time.Time
 	RetryAfter time.Duration
 	Failures   int
+	// Reason is the most frequent failure kind behind the last trip; Tripped
+	// is how many failures that trip took and Window the span they fell in.
+	Reason  string
+	Tripped int
+	Window  time.Duration
 }
 
 type state struct {
@@ -75,6 +80,9 @@ type state struct {
 	openUntil   time.Time
 	trips       int
 	probing     bool
+	reasons     map[string]int
+	reason      string
+	tripped     int
 }
 
 // Breaker tracks per-provider state.
@@ -129,9 +137,26 @@ func (b *Breaker) RecordSuccess(providerID int64) {
 	st.probing = false
 }
 
+func (b *Breaker) Config() Config {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.cfg
+}
+
+// Configure replaces the thresholds; counters and open penalties stay as they are.
+func (b *Breaker) Configure(cfg Config) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.cfg = cfg.normalized()
+}
+
 // RecordFailure counts a connection error, timeout or 5xx. In the half-open
 // state it reopens the breaker with the next penalty.
 func (b *Breaker) RecordFailure(providerID int64) {
+	b.RecordFailureReason(providerID, "")
+}
+
+func (b *Breaker) RecordFailureReason(providerID int64, reason string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	st := b.stateLocked(providerID)
@@ -141,20 +166,40 @@ func (b *Breaker) RecordFailure(providerID int64) {
 			return
 		}
 		st.probing = false
+		st.noteLocked(reason)
 		b.tripLocked(st, now)
 		return
 	}
 	if st.windowStart.IsZero() || now.Sub(st.windowStart) > b.cfg.Window {
 		st.failures = 0
+		st.reasons = nil
 		st.windowStart = now
 	}
 	st.failures++
+	st.noteLocked(reason)
 	if st.failures >= b.cfg.Failures {
 		b.tripLocked(st, now)
 	}
 }
 
+func (st *state) noteLocked(reason string) {
+	if reason == "" {
+		return
+	}
+	if st.reasons == nil {
+		st.reasons = map[string]int{}
+	}
+	st.reasons[reason]++
+	if st.reason == "" || st.reasons[reason] >= st.reasons[st.reason] {
+		st.reason = reason
+	}
+}
+
 func (b *Breaker) tripLocked(st *state, now time.Time) {
+	st.tripped = st.failures
+	if st.tripped == 0 {
+		st.tripped = 1
+	}
 	st.trips++
 	penalty := b.cfg.Base
 	for i := 1; i < st.trips; i++ {
@@ -169,6 +214,7 @@ func (b *Breaker) tripLocked(st *state, now time.Time) {
 	}
 	st.openUntil = now.Add(penalty)
 	st.failures = 0
+	st.reasons = nil
 	st.windowStart = now
 	st.probing = false
 }
@@ -192,9 +238,12 @@ func (b *Breaker) Snapshot(providerID int64) Snapshot {
 			OpenUntil:  st.openUntil,
 			RetryAfter: st.openUntil.Sub(now),
 			Failures:   st.failures,
+			Reason:     st.reason,
+			Tripped:    st.tripped,
+			Window:     b.cfg.Window,
 		}
 	}
-	return Snapshot{State: StateHalfOpen, Trips: st.trips, RetryAfter: 0, Failures: st.failures}
+	return Snapshot{State: StateHalfOpen, Trips: st.trips, Failures: st.failures, Reason: st.reason, Tripped: st.tripped, Window: b.cfg.Window}
 }
 
 // Release abandons an admitted probe without treating it as a success or a

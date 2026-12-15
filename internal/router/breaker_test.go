@@ -102,7 +102,7 @@ func TestBreakerTripsAndGrowsThePenalty(t *testing.T) {
 	}
 }
 
-func TestFirstByteTimeoutTripsTheBreaker(t *testing.T) {
+func TestFirstByteTimeoutIsASlowModelNotADeadProvider(t *testing.T) {
 	var silentCalls atomic.Int64
 	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		silentCalls.Add(1)
@@ -149,16 +149,16 @@ func TestFirstByteTimeoutTripsTheBreaker(t *testing.T) {
 		t.Fatalf("silent upstream calls = %d, want 2", got)
 	}
 
-	// The provider answers 200 and then goes quiet. Headers alone must not
-	// reset the failure counter, or the breaker never opens.
+	// A silent step is a slow model, not a dead provider: it must keep being
+	// tried and must not open the breaker.
 	resp := f.request(t, http.MethodPost, srv.URL+"/v1/chat/completions",
 		strings.NewReader(`{"model":"smart","stream":true}`), "application/json")
 	readBody(t, resp)
-	if got := silentCalls.Load(); got != 2 {
-		t.Errorf("silent upstream calls = %d, want the tripped breaker to skip it", got)
+	if got := silentCalls.Load(); got != 3 {
+		t.Errorf("silent upstream calls = %d, want it tried on every request", got)
 	}
-	if snapshot := f.breaker.Snapshot(1); snapshot.State != breaker.StateOpen {
-		t.Errorf("breaker = %s after repeated first-byte timeouts, want open", snapshot.State)
+	if snapshot := f.breaker.Snapshot(1); snapshot.State != breaker.StateClosed {
+		t.Errorf("breaker = %s after first-byte timeouts, want closed", snapshot.State)
 	}
 }
 

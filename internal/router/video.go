@@ -43,7 +43,7 @@ func (s *Server) handleVideoCreate(w http.ResponseWriter, r *http.Request, key d
 		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
 		return
 	}
-	if !key.AllowsModel(shape.Model) {
+	if !s.allowsModel(key, shape.Model) {
 		s.logRejection(key, r, shape.Model, "video", shape.Stream, http.StatusForbidden, "this key may not call "+shape.Model, start)
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return

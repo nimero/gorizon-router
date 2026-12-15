@@ -44,6 +44,16 @@ func ValidateSetting(key, value string) error {
 		return validateNumber(key, value, 1, maxCacheTTLSeconds)
 	case "cache_max_bytes", "cache_max_rows":
 		return validateNumber(key, value, 1, math.MaxInt64)
+	case FirstByteTimeoutSetting:
+		return validateNumber(key, value, 1, 600)
+	case HeaderTimeoutSetting, StreamIdleTimeoutSetting, BreakerWindowSetting, BreakerBaseSetting:
+		return validateNumber(key, value, 1, 3600)
+	case BreakerMaxSetting:
+		return validateNumber(key, value, 1, 86400)
+	case FailoverRetriesSetting:
+		return validateNumber(key, value, 0, 5)
+	case BreakerFailuresSetting:
+		return validateNumber(key, value, 1, 1000)
 	case ModelSyncHoursSetting:
 		return validateNumber(key, value, 0, maxModelSyncHours)
 	case "ui_language":

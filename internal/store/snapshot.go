@@ -78,7 +78,7 @@ func LoadSnapshot(ctx context.Context, conn *sql.DB) (*cache.Snapshot, error) {
 func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT id, name, type, base_url, price_currency, proxy_pool_id, key_rotation_strategy,
-		       custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses
+		       custom_headers_json, compat_json, balance_probe_json, api_protocol, supports_responses, priority
 		FROM providers
 		WHERE is_enabled = 1
 	`)
@@ -100,7 +100,7 @@ func loadProviders(ctx context.Context, conn queryer) ([]domain.Provider, int, e
 			protocol  string
 			responses int
 		)
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.PriceCurrency, &poolID, &rotation, &headers, &compat, &probe, &protocol, &responses); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &p.PriceCurrency, &poolID, &rotation, &headers, &compat, &probe, &protocol, &responses, &p.Priority); err != nil {
 			return nil, 0, fmt.Errorf("store: scan provider: %w", err)
 		}
 		strategy, err := domain.ParseRotationStrategy(rotation)

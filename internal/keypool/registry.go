@@ -76,6 +76,12 @@ func (r *Registry) Report(providerID, keyID int64, status int, h http.Header) {
 	}
 }
 
+func (r *Registry) Note(providerID, keyID int64, result string) {
+	if pool := r.pool(providerID); pool != nil {
+		pool.Note(keyID, result)
+	}
+}
+
 func (r *Registry) pool(providerID int64) *Pool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

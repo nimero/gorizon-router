@@ -114,7 +114,7 @@ Responses carry diagnostic headers: `X-Gorizon-Provider`, `X-Gorizon-Attempts`, 
 | `GORIZON_MAX_CUSTOM_BODY_MB` | `512` | body limit for `/custom/*` |
 | `GORIZON_MAX_INFLIGHT_BODY_MB` | `512` | total memory budget for request bodies; above it the answer is 503 `server_busy` |
 | `GORIZON_DEFAULT_MAX_TOKENS` | `4096` | `max_tokens` for an OpenAI request without a limit that goes to Anthropic |
-| `GORIZON_BREAKER_FAILURES` | `5` | failures in a row before a provider is disabled |
+| `GORIZON_BREAKER_FAILURES` | `5` | failures in a row before a provider is disabled; Settings → Failover overrides the four `GORIZON_BREAKER_*` values |
 | `GORIZON_BREAKER_WINDOW` | `60` | failure counting window, seconds |
 | `GORIZON_BREAKER_BASE` | `30` | first provider pause, seconds; doubles after that |
 | `GORIZON_BREAKER_MAX` | `600` | pause ceiling, seconds |

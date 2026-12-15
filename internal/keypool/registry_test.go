@@ -194,3 +194,17 @@ func TestRegistryAcquireReportAndSyncAreRaceFree(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestNoteKeepsTheLastResultAcrossAReload(t *testing.T) {
+	clk := newClock()
+	providers := []domain.Provider{provider(1, domain.RotationRoundRobin)}
+	keys := []domain.ProviderKey{key(1, 10, 1)}
+	reg := registryFor(t, clk, providers, keys)
+
+	reg.Note(1, 10, "502")
+	reg.Sync(providers, keys)
+	got, ok := reg.State(1, 10)
+	if !ok || got.LastResult != "502" || got.LastResultAt.IsZero() {
+		t.Fatalf("state = %+v, %v, want the 502 to survive a reload", got, ok)
+	}
+}

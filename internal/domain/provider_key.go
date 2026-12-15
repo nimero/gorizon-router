@@ -14,6 +14,8 @@ type ProviderKey struct {
 	StickyProxyID *int64    // nil means no sticky proxy binding
 	Quota         QuotaRule // zero means no local rolling-window rule
 	LastUsedAt    time.Time // zero until the key serves its first request
+	LastResult    string    // status code, "timeout" or "connect"; runtime state only
+	LastResultAt  time.Time
 }
 
 // Available reports whether the key may serve at now. A cooldown ends at

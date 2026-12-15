@@ -26,7 +26,7 @@ var transferTables = []transferTable{
 	{name: "proxies", columns: []string{"id", "pool_id", "url", "protocol"}, secret: "url"},
 	{name: "providers", columns: []string{"id", "name", "type", "base_url", "icon_svg", "proxy_pool_id", "kill_switch",
 		"key_rotation_strategy", "auto_sync_models", "custom_headers_json", "is_enabled", "compat_json", "api_protocol",
-		"supports_responses", "price_currency", "balance_probe_json"}, secret: "custom_headers_json"},
+		"supports_responses", "price_currency", "balance_probe_json", "priority"}, secret: "custom_headers_json"},
 	{name: "provider_keys", columns: []string{"id", "provider_id", "name", "api_key_or_token", "sticky_proxy_id", "weight",
 		"status", "quota_config_json"}, secret: "api_key_or_token",
 		selects: map[string]string{"status": "CASE WHEN status = 'disabled' THEN 'disabled' ELSE 'active' END"}},

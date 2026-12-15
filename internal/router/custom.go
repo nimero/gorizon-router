@@ -143,7 +143,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		setProviderAuth(req.Header, provider, upstreamKey.APIKey.Reveal())
 
 		timedOut := &atomic.Bool{}
-		timer := time.AfterFunc(s.headerTimeout, func() {
+		timer := time.AfterFunc(s.headerTimeoutValue(), func() {
 			timedOut.Store(true)
 			cancel()
 		})
@@ -192,7 +192,7 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 		upstreamKey = next
 	}
 	defer cancel()
-	resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
+	resp.Body = newIdleBody(resp.Body, s.streamIdleTimeout(), cancel)
 	defer resp.Body.Close()
 
 	s.keys.Report(provider.ID, upstreamKey.ID, resp.StatusCode, resp.Header)
@@ -207,9 +207,9 @@ func (s *Server) handleCustom(w http.ResponseWriter, r *http.Request, key domain
 			wait := s.keyRetryAfter(provider.ID, map[int64]bool{upstreamKey.ID: true})
 			resp.Header.Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 		}
-		s.breakerFailure(provider.ID)
+		s.breakerFailure(provider.ID, "429")
 	case resp.StatusCode >= http.StatusInternalServerError:
-		s.breakerFailure(provider.ID)
+		s.breakerFailure(provider.ID, "5xx")
 	default:
 		s.breakerSuccess(provider.ID)
 	}

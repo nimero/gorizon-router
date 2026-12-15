@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // Model is a row of the models table as the hot path sees it: PublicID is
 // what clients request, ModelID is the upstream identifier.
 type Model struct {
@@ -14,6 +16,10 @@ type Model struct {
 	Currency      string
 	ContextLength int
 	Upstream      UpstreamConfig
+	// FirstByte and Retries are set on the copies a combo hands to the
+	// dispatcher; zero means the router defaults.
+	FirstByte time.Duration
+	Retries   int
 }
 
 // PublicID returns the alias when set, otherwise the upstream model ID.

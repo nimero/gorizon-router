@@ -522,6 +522,9 @@ table.grid.fixed-cols td { overflow: hidden; text-overflow: ellipsis; }
 .key-label { font-weight: 700; }
 .key-sub { display: block; margin-top: 3px; font-size: 10px; }
 .model-sources { font-size: 11px; padding: 0 4px; }
+.model-flag { margin-left: 8px; color: var(--warn-color); font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; }
+.combo-step-group { display: flex; flex-direction: column; gap: 6px; }
+.step-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-left: 34px; }
 .model-io { display: block; color: var(--text-muted); font-size: 10px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 .fallback-trail { display: flex; flex-direction: column; gap: 4px; }
 td.setting-value { white-space: pre-wrap; word-break: break-all; max-width: 920px; }

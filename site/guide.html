@@ -192,10 +192,12 @@ go run ./cmd/gorizon            # from source, needs Go 1.27</pre>
         <div data-l="ru">
           <p>Раскройте «Модели» в карточке провайдера и нажмите «Синхронизировать с API»: Gorizon заберёт список из <code>/models</code> провайдера. Модель можно добавить и вручную.</p>
           <p>Псевдоним задаёт имя, под которым модель видят клиенты, а провайдеру уходит её настоящий ID. Цены указываются за миллион токенов в валюте провайдера, Gorizon переводит их в базовую валюту по курсам из «Настроек» (группа «Валюта»: курсы вручную или источник курсов с автообновлением). Полная синхронизация и сброс валют лежат в меню «⋮» над таблицей моделей: они перезаписывают данные и просят подтверждения. Если у провайдера включена автосинхронизация, новые модели добавляются раз в сутки (<code>model_sync_hours</code>, <code>0</code> отключает).</p>
+          <p>Если одно имя модели есть у нескольких провайдеров, обратитесь к конкретному как <code>провайдер/модель</code>, например <code>opencode-go/deepseek-v4-pro</code> (имя провайдера без учёта регистра, пробелы заменяются дефисом). Без префикса запрос идёт по полю «Приоритет» провайдера: меньшее число раньше. Ключу клиента достаточно разрешить саму модель.</p>
         </div>
         <div data-l="en">
           <p>Open Models in a provider card and press Sync from API: Gorizon reads the provider's <code>/models</code>. You can also add a model by hand.</p>
           <p>An alias is the name clients use; the provider still receives the real model ID. Prices are per million tokens in the provider's currency, and Gorizon converts them to the base currency with the rates under Settings → Currency, typed by hand or pulled from a rate source. Full sync and currency resets sit in the ⋮ menu above the model table: they overwrite data and ask for confirmation. With auto sync on for a provider, new models are added once a day (<code>model_sync_hours</code>, <code>0</code> turns it off).</p>
+          <p>When several providers serve the same model name, address one as <code>provider/model</code>, for example <code>opencode-go/deepseek-v4-pro</code> (the provider name is case-insensitive and spaces become dashes). Without a prefix the request follows the provider Priority field: the lower number goes first. A client key only needs the model itself to be allowed.</p>
         </div>
       </section>
 
@@ -252,10 +254,11 @@ go run ./cmd/gorizon            # from source, needs Go 1.27</pre>
             <li>сетевая ошибка при соединении, DNS или TLS, либо нет заголовков ответа дольше таймаута;</li>
             <li>ответ 5xx;</li>
             <li>ответ 401, 402 или 429, когда все ключи провайдера уже перебраны: сначала берётся следующий ключ того же провайдера;</li>
-            <li>в потоковом запросе нет первого байта за 3 секунды (для последней цели это правило не действует);</li>
+            <li>в потоковом запросе нет первого байта за 10 секунд (для последней цели это правило не действует). Срок меняется в «Настройках» (группа «Failover»), на комбо и на отдельном шаге: моделям с долгим размышлением нужен запас. Такой таймаут не считается сбоем провайдера и не открывает размыкатель;</li>
             <li>у всех ключей провайдера пауза после 429 или исчерпана квота: такая цель пропускается сразу, без запроса;</li>
-            <li>провайдер отключён размыкателем: пять сбоев за минуту выводят его из работы минимум на 30 секунд, при повторах до 10 минут. В это время его цели пропускаются без запроса.</li>
+            <li>провайдер отключён размыкателем: пять сбоев (5xx, обрыв соединения, молчание дольше таймаута заголовков) за минуту выводят его из работы минимум на 30 секунд, при повторах до 10 минут. Порог и паузы меняются в «Настройках». В это время его цели пропускаются без запроса; в карточке провайдера видно причину и сколько осталось.</li>
           </ul>
+          <p>Перед переходом дальше шаг можно повторить: поле «Повторы» на комбо или шаге (до 5) работает для 5xx и ошибок соединения, но не для таймаута. В истории запроса блок «Путь фоллбэка» показывает, какие цели пропущены или упали и почему.</p>
           <p>Остальные клиентские ошибки (400, 403, 404, 422) цель не переключают: ошибка в самом запросе, и другой провайдер её не исправит. Когда поток уже пошёл, обрыв посреди ответа на другую цель не переносится. Kill switch прерывает всю цепочку ответом 503.</p>
           <figure class="shot"><img data-shot="combos" src="assets/shots/ru-dark-combos.png" width="2880" height="1800" alt="Раздел комбо" loading="lazy"></figure>
         </div>
@@ -276,10 +279,11 @@ go run ./cmd/gorizon            # from source, needs Go 1.27</pre>
             <li>a network error while connecting, in DNS or in TLS, or no response headers within the timeout;</li>
             <li>a 5xx answer;</li>
             <li>a 401, 402 or 429 once every key of the provider has been tried: the next key of the same provider goes first;</li>
-            <li>in a streamed request, no first byte within 3 seconds (the last target is exempt);</li>
+            <li>in a streamed request, no first byte within 10 seconds (the last target is exempt). Change it under Settings → Failover, per combo or per step: a model that thinks for a while needs more room. This timeout does not count as a provider failure and does not open the circuit breaker;</li>
             <li>every key of the provider is paused after a 429 or out of quota: that target is skipped at once, without a request;</li>
-            <li>the provider's circuit breaker is open: five failures within a minute take it out for at least 30 seconds, longer on repeats, up to 10 minutes. Its targets are skipped without a request meanwhile.</li>
+            <li>the provider's circuit breaker is open: five failures (5xx, a dropped connection, silence past the headers timeout) within a minute take it out for at least 30 seconds, longer on repeats, up to 10 minutes. The threshold and pauses are set under Settings. Its targets are skipped without a request meanwhile, and the provider card shows why and for how long.</li>
           </ul>
+          <p>A step can be tried again before the chain moves on: the Retries field on a combo or a step (up to 5) applies to 5xx and connection errors, not to a timeout. The request details in History list a Fallback path with the targets that were skipped or failed and why.</p>
           <p>Other client errors (400, 403, 404, 422) do not switch targets: the request itself is wrong, and another provider will not fix it. Once a stream has started, a cut mid-answer is not moved to another target. The kill switch ends the whole chain with a 503.</p>
           <figure class="shot"><img data-shot="combos" src="assets/shots/en-dark-combos.png" width="2880" height="1800" alt="Combos section" loading="lazy"></figure>
         </div>

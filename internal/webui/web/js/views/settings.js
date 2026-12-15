@@ -12,6 +12,8 @@ export function matchSettings(setting, term) {
 const panelKeys = new Set([
   'admin_password_hash', 'admin_jwt_secret', 'admin_session_epoch', 'master_key_canary',
   'ui_language', 'currency', 'currency_sync', 'currency_sync_at', 'model_sync_at',
+  'first_byte_timeout_seconds', 'header_timeout_seconds', 'stream_idle_timeout_seconds', 'failover_retries',
+  'breaker_failures', 'breaker_window_seconds', 'breaker_base_seconds', 'breaker_max_seconds',
 ])
 
 const editableSettings = (rows) => rows.filter((setting) => !panelKeys.has(setting.Key))
@@ -277,4 +279,60 @@ export async function syncCurrencyNow() {
   loadCurrencyPanel()
   loadCurrencySource()
   window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
+}
+
+const failoverFields = {
+  'failover-timeouts': [
+    ['first_byte_timeout_seconds', 'settings.firstByte', '10'],
+    ['header_timeout_seconds', 'settings.headerTimeout', '60'],
+    ['stream_idle_timeout_seconds', 'settings.streamIdle', '90'],
+    ['failover_retries', 'settings.failoverRetries', '0'],
+  ],
+  'failover-breaker': [
+    ['breaker_failures', 'settings.breakerFailures', '5'],
+    ['breaker_window_seconds', 'settings.breakerWindow', '60'],
+    ['breaker_base_seconds', 'settings.breakerBase', '30'],
+    ['breaker_max_seconds', 'settings.breakerMax', '600'],
+  ],
+}
+
+const failoverInputs = new Map()
+
+function buildFailoverFields() {
+  failoverInputs.clear()
+  for (const [containerId, fields] of Object.entries(failoverFields)) {
+    const container = $(containerId)
+    container.textContent = ''
+    for (const [key, label, fallback] of fields) {
+      const input = makeInput('number', '', fallback)
+      input.min = key === 'failover_retries' ? '0' : '1'
+      failoverInputs.set(key, input)
+      const field = el('label', 'form-field')
+      field.append(el('span', '', t(label)), input)
+      container.append(field)
+    }
+  }
+}
+
+export async function loadFailoverPanel() {
+  buildFailoverFields()
+  const result = await api('/admin/settings')
+  if (!result.ok) return
+  const stored = new Map((result.data.data || []).map((item) => [item.Key, item.Value]))
+  for (const [key, input] of failoverInputs) input.value = stored.get(key) || ''
+}
+
+export async function saveFailover() {
+  for (const [key, input] of failoverInputs) {
+    const value = input.value.trim()
+    const result = value
+      ? await api('/admin/settings/' + key, { method: 'PUT', body: JSON.stringify({ value }) })
+      : await api('/admin/settings/' + key, { method: 'DELETE' })
+    if (!result.ok && !(value === '' && result.status === 404)) {
+      showApiNotice('settings', result)
+      return
+    }
+  }
+  statusLine('failover-status', 'settings.failoverSaved', { tone: 'ok' })
+  loadSettings()
 }

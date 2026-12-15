@@ -295,6 +295,9 @@ export function openProviderDrawer(provider) {
     const enabled = makeCheckbox(t('providers.enabledLabel'), provider ? provider.Enabled : true)
     const autoSync = makeCheckbox(t('providers.autoSync'), provider ? provider.AutoSyncModels : true)
     const supportsResponses = makeCheckbox(t('providers.supportsResponses'), provider ? provider.SupportsResponses : false)
+    const priority = makeInput('number', provider ? provider.Priority || 0 : 0)
+    priority.min = '0'
+    priority.max = '1000'
     type.addEventListener('change', () => {
       if (!editing) supportsResponses.input.checked = type.value.trim() === 'openai'
     })
@@ -308,6 +311,7 @@ export function openProviderDrawer(provider) {
       formField(t('providers.apiProtocol'), protocol),
       formField(t('providers.priceCurrency'), priceCurrency),
       formField(t('providers.rotationLabel'), rotation),
+      formField(t('providers.priority'), priority),
       formField(t('providers.proxyPool'), pool),
       checks,
     )
@@ -463,6 +467,7 @@ export function openProviderDrawer(provider) {
         enabled: enabled.input.checked,
         auto_sync_models: autoSync.input.checked,
         supports_responses: supportsResponses.input.checked,
+        priority: Math.max(0, Math.min(1000, Number(priority.value) || 0)),
       }
       if (!createdID) {
         const result = await api('/admin/providers', { method: 'POST', body: JSON.stringify(payload) })

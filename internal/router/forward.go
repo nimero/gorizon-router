@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -74,8 +75,26 @@ func (s *Server) dispatch(r *http.Request, body io.ReadSeeker, shape requestShap
 		}
 		guardFirstByte := shape.Stream && i < len(attempts)-1
 		headerGuard := i < len(attempts)-1
+		firstByte := model.FirstByte
+		if firstByte <= 0 {
+			firstByte = s.firstByteTimeout()
+		}
+		retries := model.Retries
+		if retries == 0 {
+			retries = s.defaultRetries()
+		}
 		triedProviders++
-		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, tried)
+		d, err := s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, firstByte, tried)
+		for attempt := 1; err != nil && attempt <= retries && retryableFailure(err); attempt++ {
+			trail.add(provider, model, describeAttemptError(err)+", retry "+strconv.Itoa(attempt))
+			if !sleepContext(r.Context(), retryPause) {
+				break
+			}
+			for _, key := range s.cache.ProviderKeys(provider.ID) {
+				delete(tried, key.ID)
+			}
+			d, err = s.tryProvider(r, body, shape, provider, model, guardFirstByte, headerGuard, firstByte, tried)
+		}
 		if err != nil {
 			lastErr = err
 			trail.add(provider, model, describeAttemptError(err))
@@ -104,6 +123,32 @@ func (t *attemptTrail) add(provider domain.Provider, model domain.Model, reason 
 }
 
 func (t attemptTrail) String() string { return strings.Join(t, "; ") }
+
+type connectError struct{ err error }
+
+func (e *connectError) Error() string { return e.err.Error() }
+
+func (e *connectError) Unwrap() error { return e.err }
+
+const retryPause = 250 * time.Millisecond
+
+// retryableFailure excludes timeouts: waiting again only spends the request's time.
+func retryableFailure(err error) bool {
+	var status *upstreamStatusError
+	var connect *connectError
+	return errors.As(err, &status) || errors.As(err, &connect)
+}
+
+func sleepContext(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
 
 type upstreamStatusError struct {
 	status int
@@ -138,7 +183,7 @@ func describeAttemptError(err error) string {
 
 // tryProvider walks the provider's live keys. A rate-limited or rejected key
 // is reported and replaced with the next one before the next provider is tried.
-func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool, tried map[int64]bool) (*delivery, error) {
+func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestShape, provider domain.Provider, model domain.Model, guardFirstByte, headerGuard bool, firstByte time.Duration, tried map[int64]bool) (*delivery, error) {
 	body, shape, err := withUpstreamModel(body, shape, model.ModelID)
 	if err != nil {
 		return nil, err
@@ -192,9 +237,9 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		)
 		if shape.Stream {
 			ctx, cancel = context.WithCancel(r.Context())
-			timeout := s.headerTimeout
-			if guardFirstByte && s.firstByte < timeout {
-				timeout = s.firstByte
+			timeout := s.headerTimeoutValue()
+			if guardFirstByte && firstByte < timeout {
+				timeout = firstByte
 			}
 			timedOut = &atomic.Bool{}
 			timer = time.AfterFunc(timeout, func() {
@@ -205,7 +250,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			ctx, cancel = context.WithTimeout(r.Context(), s.upstream)
 			if headerGuard {
 				timedOut = &atomic.Bool{}
-				timer = time.AfterFunc(s.headerTimeout, func() {
+				timer = time.AfterFunc(s.headerTimeoutValue(), func() {
 					timedOut.Store(true)
 					cancel()
 				})
@@ -220,13 +265,19 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 					resp.Body.Close()
 				}
 				s.metrics.ObserveUpstreamError(provider.ID, "timeout")
-				s.breakerFailure(provider.ID)
+				s.keys.Note(provider.ID, key.ID, "timeout")
+				if guardFirstByte && firstByte < s.headerTimeoutValue() {
+					s.breakerAbort(provider.ID)
+				} else {
+					s.breakerFailure(provider.ID, "timeout")
+				}
 				delete(tried, key.ID)
 				return nil, fmt.Errorf("%w: waiting for upstream headers", errFirstByteTimeout)
 			}
 		}
 		if err != nil {
 			cancel()
+			unreachable := false
 			if r.Context().Err() != nil || errors.Is(err, context.Canceled) {
 				s.breakerAbort(provider.ID)
 			} else {
@@ -234,10 +285,17 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 					s.metrics.ObserveUpstreamError(provider.ID, "killswitch")
 				} else if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errFirstByteTimeout) {
 					s.metrics.ObserveUpstreamError(provider.ID, "timeout")
+					s.keys.Note(provider.ID, key.ID, "timeout")
+					s.breakerFailure(provider.ID, "timeout")
 				} else {
 					s.metrics.ObserveUpstreamError(provider.ID, "connect")
+					s.keys.Note(provider.ID, key.ID, "connect")
+					s.breakerFailure(provider.ID, "connect")
+					unreachable = true
 				}
-				s.breakerFailure(provider.ID)
+			}
+			if unreachable {
+				return nil, &connectError{err: err}
 			}
 			return nil, err
 		}
@@ -255,6 +313,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			continue
 		}
 
+		s.keys.Note(provider.ID, key.ID, strconv.Itoa(resp.StatusCode))
 		if retriableKeyStatus(resp.StatusCode) {
 			lastKeyStatus = resp.StatusCode
 			if resp.StatusCode == http.StatusTooManyRequests {
@@ -273,7 +332,7 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 			cancel()
 			resp.Body.Close()
 			s.metrics.ObserveUpstreamError(provider.ID, "5xx")
-			s.breakerFailure(provider.ID)
+			s.breakerFailure(provider.ID, "5xx")
 			delete(tried, key.ID)
 			message := fmt.Sprintf("router: upstream %s returned %d", provider.Name, resp.StatusCode)
 			if trimmed := strings.TrimSpace(string(detail)); trimmed != "" {
@@ -287,12 +346,12 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 		s.recordTTFT(provider.ID, time.Since(start))
 
 		if shape.Stream {
-			resp.Body = newIdleBody(resp.Body, s.streamIdle, cancel)
+			resp.Body = newIdleBody(resp.Body, s.streamIdleTimeout(), cancel)
 		}
 
 		var first []byte
 		if guardFirstByte {
-			first, err = readFirstByte(resp.Body, s.firstByte)
+			first, err = readFirstByte(resp.Body, firstByte)
 			if err != nil {
 				cancel()
 				// A concurrent Read is still inside the body: draining it here
@@ -302,7 +361,8 @@ func (s *Server) tryProvider(r *http.Request, body io.ReadSeeker, shape requestS
 					s.breakerAbort(provider.ID)
 				} else {
 					s.metrics.ObserveUpstreamError(provider.ID, "timeout")
-					s.breakerFailure(provider.ID)
+					s.keys.Note(provider.ID, key.ID, "timeout")
+					s.breakerAbort(provider.ID)
 					delete(tried, key.ID)
 				}
 				return nil, fmt.Errorf("%w: %v", errFirstByteTimeout, err)
@@ -394,9 +454,9 @@ func retriableKeyStatus(status int) bool {
 
 // breakerFailure counts an upstream fault. A request that never reached the
 // upstream must use breakerAbort, which leaves the history alone.
-func (s *Server) breakerFailure(providerID int64) {
+func (s *Server) breakerFailure(providerID int64, reason string) {
 	if s.breaker != nil {
-		s.breaker.RecordFailure(providerID)
+		s.breaker.RecordFailureReason(providerID, reason)
 	}
 }
 

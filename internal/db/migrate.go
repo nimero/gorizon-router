@@ -46,6 +46,7 @@ var migrations = []migration{
 	{version: 25, name: "0025_daily_model_stats.sql"},
 	{version: 26, name: "0026_request_log_fallback_trail.sql"},
 	{version: 27, name: "0027_model_upstream_info.sql"},
+	{version: 28, name: "0028_provider_priority.sql"},
 }
 
 // LatestVersion is the schema version a fully migrated database carries.

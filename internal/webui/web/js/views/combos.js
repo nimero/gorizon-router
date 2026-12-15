@@ -90,6 +90,9 @@ export function renderCombo(combo) {
       modelCell,
     )
     if (combo.Strategy === 'weighted_round_robin') step.append(el('span', 'note mono', t('combos.weight', { value: target.Weight })))
+    if (target.TimeoutSeconds || target.Retries) {
+      step.append(el('span', 'note mono', t('combos.stepLimits', { timeout: target.TimeoutSeconds || '-', retries: target.Retries || '-' })))
+    }
     pipeline.append(step)
   })
   card.append(pipeline)
@@ -120,11 +123,13 @@ export function openComboDrawer(combo) {
     providerID: target.ProviderID || providerForModel(target.Model),
     model: target.Model,
     weight: target.Weight || 1,
+    timeout: target.TimeoutSeconds || 0,
+    retries: target.Retries || 0,
   }))
   if (!steps.length && adminProviders.length) {
     const provider = adminProviders[0]
     const model = (provider.Models || [])[0]
-    steps.push({ providerID: provider.ID, model: model ? modelPublicName(model) : '', weight: 1 })
+    steps.push({ providerID: provider.ID, model: model ? modelPublicName(model) : '', weight: 1, timeout: 0, retries: 0 })
   }
   openDrawer(t(editing ? 'combos.editTitle' : 'combos.createTitle'), (body) => {
     const { form, actions, save } = drawerForm({ editing })
@@ -146,10 +151,23 @@ export function openComboDrawer(combo) {
     addStep.addEventListener('click', () => {
       const provider = adminProviders[0]
       const model = provider ? (provider.Models || [])[0] : null
-      steps.push({ providerID: provider ? provider.ID : 0, model: model ? modelPublicName(model) : '', weight: 1 })
+      steps.push({ providerID: provider ? provider.ID : 0, model: model ? modelPublicName(model) : '', weight: 1, timeout: 0, retries: 0 })
       renderSteps()
     })
     body.append(stepsTitle, stepsBox, addStep)
+
+    const failoverBox = el('div', 'form-grid')
+    const firstByte = makeInput('number', combo && combo.Config && combo.Config.first_byte_seconds ? combo.Config.first_byte_seconds : '', t('combos.defaultValue'))
+    const retries = makeInput('number', combo && combo.Config && combo.Config.retries ? combo.Config.retries : '', t('combos.defaultValue'))
+    firstByte.min = '0'
+    firstByte.max = '600'
+    retries.min = '0'
+    retries.max = '5'
+    failoverBox.append(
+      formField(t('combos.firstByte'), firstByte),
+      formField(t('combos.retries'), retries),
+    )
+    body.append(failoverBox)
 
     const configBox = el('div', 'form-grid')
     const threshold = makeInput('number', combo && combo.Config ? combo.Config.context_threshold : '')
@@ -240,7 +258,22 @@ export function openComboDrawer(combo) {
         wrapper.append(indexNode, providerSelect, modelSelect)
         if (weighted) wrapper.append(weight)
         wrapper.append(actions)
-        stepsBox.append(wrapper)
+        const limits = el('div', 'step-limits')
+        const stepTimeout = makeInput('number', step.timeout || '', t('combos.defaultValue'))
+        const stepRetries = makeInput('number', step.retries || '', t('combos.defaultValue'))
+        stepTimeout.min = '0'
+        stepTimeout.max = '600'
+        stepRetries.min = '0'
+        stepRetries.max = '5'
+        stepTimeout.addEventListener('input', () => { step.timeout = Number(stepTimeout.value) || 0 })
+        stepRetries.addEventListener('input', () => { step.retries = Number(stepRetries.value) || 0 })
+        limits.append(
+          formField(t('combos.stepTimeout'), stepTimeout),
+          formField(t('combos.retries'), stepRetries),
+        )
+        const group = el('div', 'combo-step-group')
+        group.append(wrapper, limits)
+        stepsBox.append(group)
       })
       refreshConditionOptions()
     }
@@ -257,7 +290,13 @@ export function openComboDrawer(combo) {
     save.addEventListener('click', async () => {
       const targets = steps
         .filter((step) => step.model)
-        .map((step) => ({ model: step.model, provider_id: Number(step.providerID) || 0, weight: Number(step.weight) || 1 }))
+        .map((step) => ({
+          model: step.model,
+          provider_id: Number(step.providerID) || 0,
+          weight: Number(step.weight) || 1,
+          timeout_seconds: Number(step.timeout) || 0,
+          retries: Number(step.retries) || 0,
+        }))
       if (!targets.length) {
         showDrawerError(t('combos.needStep'))
         return
@@ -267,11 +306,15 @@ export function openComboDrawer(combo) {
         name: name.value.trim(),
         strategy: strategy.value,
         targets,
-        config: strategy.value === 'conditional' ? {
-          context_threshold: Number(threshold.value) || 0,
-          long_context_model: longContext.value,
-          image_model: imageModel.value,
-        } : {},
+        config: {
+          first_byte_seconds: Number(firstByte.value) || 0,
+          retries: Number(retries.value) || 0,
+          ...(strategy.value === 'conditional' ? {
+            context_threshold: Number(threshold.value) || 0,
+            long_context_model: longContext.value,
+            image_model: imageModel.value,
+          } : {}),
+        },
       }
       const result = await api('/admin/combos' + (editing ? '/' + combo.ID : ''), {
         method: editing ? 'PUT' : 'POST',

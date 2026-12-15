@@ -47,7 +47,7 @@ import (
 )
 
 const (
-	defaultFirstByteTimeout      = 3 * time.Second
+	defaultFirstByteTimeout      = 10 * time.Second
 	defaultUpstreamTimeout       = 5 * time.Minute
 	defaultUpstreamHeaderTimeout = 60 * time.Second
 	defaultStreamIdleTimeout     = 90 * time.Second
@@ -124,6 +124,8 @@ type Server struct {
 	upstream            time.Duration
 	headerTimeout       time.Duration
 	streamIdle          time.Duration
+	routing             routingOverrides
+	breakerBase         breaker.Config
 	probeTimeout        time.Duration
 	customBody          int64
 	bodyLimiter         *bodyLimiter
@@ -225,6 +227,9 @@ func New(d Deps) *Server {
 		completionEWMA:      map[int64]float64{},
 	}
 	s.skippedRows.Store(int64(d.SkippedRows))
+	if s.breaker != nil {
+		s.breakerBase = s.breaker.Config()
+	}
 	if s.metrics == nil {
 		s.metrics = metrics.New()
 	}
@@ -349,6 +354,9 @@ func New(d Deps) *Server {
 	})
 	mux.Handle("/admin/*", http.StripPrefix("/admin/", webui.Handler()))
 	s.handler = s.corsMiddleware(s.resolveClientIP(mux))
+	if err := s.applyRoutingSettings(context.Background()); err != nil {
+		slog.Warn("router: routing settings unavailable, using defaults", "error", err)
+	}
 	return s
 }
 
@@ -424,6 +432,9 @@ func (s *Server) reload(ctx context.Context) error {
 	}
 	if s.budget != nil {
 		s.budget.Sync(cfg.ClientKeys)
+	}
+	if err := s.applyRoutingSettings(ctx); err != nil {
+		return err
 	}
 	if s.routes != nil {
 		routes, err := store.LoadCustomRoutes(ctx, s.db)
@@ -521,12 +532,23 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request, key domain
 		return
 	}
 	data := make([]modelObject, 0, len(models)+len(s.cache.ListCombos()))
+	shared := map[string]int{}
+	for _, m := range models {
+		shared[m.PublicID()]++
+	}
+	listed := map[string]bool{}
 	for _, m := range models {
 		owner := "provider"
 		if p, ok := s.cache.Provider(m.ProviderID); ok {
 			owner = p.Type
+			if shared[m.PublicID()] > 1 {
+				data = append(data, modelObject{ID: cache.ProviderSlug(p.Name) + "/" + m.PublicID(), Object: "model", OwnedBy: owner})
+			}
 		}
-		data = append(data, modelObject{ID: m.PublicID(), Object: "model", OwnedBy: owner})
+		if !listed[m.PublicID()] {
+			listed[m.PublicID()] = true
+			data = append(data, modelObject{ID: m.PublicID(), Object: "model", OwnedBy: owner})
+		}
 	}
 	for _, combo := range s.cache.ListCombos() {
 		if key.AllowsModel(combo.Name) {
@@ -584,7 +606,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, key domain.
 		writeError(w, http.StatusBadRequest, "invalid_request", "model is required")
 		return
 	}
-	if !key.AllowsModel(shape.Model) {
+	if !s.allowsModel(key, shape.Model) {
 		s.logRejection(key, r, shape.Model, modality, shape.Stream, http.StatusForbidden, "this key may not call "+shape.Model, start)
 		writeError(w, http.StatusForbidden, "model_not_allowed", "this key may not call "+shape.Model)
 		return

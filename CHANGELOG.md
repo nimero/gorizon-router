@@ -6,6 +6,27 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Failover settings in Settings: first-byte, response-header and stream-idle
+  timeouts, retries, and the provider pause thresholds. They apply without a
+  restart. The same timeout and a retry count can be set per combo and per step.
+- `provider/model` addressing, for example `opencode-go/deepseek-v4-pro`, and a
+  provider Priority that orders providers serving the same model name.
+  `/v1/models` lists the addressed form for shared names.
+- The provider pause shows its cause (timeout, 5xx, connection) and the failure
+  count; each key shows its last result, such as `HTTP 429`.
+
+### Changed
+
+- The default first-byte timeout is 10 seconds instead of 3.
+- A first-byte timeout no longer counts as a provider failure, so a slow model
+  does not open the circuit breaker for the provider's other models.
+- Models with the same name now follow provider priority and id, not the order
+  they were created in.
+- The `NOT IN API` marker sits beside the model name, and modality lists show
+  kinds (`image`, `audio`) instead of every MIME type.
+
 ## 0.1.1 - 2026-12-09
 
 ### Added

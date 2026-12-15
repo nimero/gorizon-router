@@ -14,11 +14,15 @@ type comboPayload struct {
 		Model      string `json:"model"`
 		ProviderID int64  `json:"provider_id"`
 		Weight     int    `json:"weight"`
+		Timeout    int    `json:"timeout_seconds"`
+		Retries    int    `json:"retries"`
 	} `json:"targets"`
 	Config struct {
 		ContextThreshold int64  `json:"context_threshold"`
 		LongContextModel string `json:"long_context_model"`
 		ImageModel       string `json:"image_model"`
+		FirstByteSeconds int    `json:"first_byte_seconds"`
+		Retries          int    `json:"retries"`
 	} `json:"config"`
 }
 
@@ -29,7 +33,10 @@ func (p comboPayload) input() (store.ComboInput, error) {
 	}
 	targets := make([]domain.ComboTarget, 0, len(p.Targets))
 	for _, target := range p.Targets {
-		targets = append(targets, domain.ComboTarget{Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight})
+		targets = append(targets, domain.ComboTarget{
+			Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight,
+			TimeoutSeconds: target.Timeout, Retries: target.Retries,
+		})
 	}
 	return store.ComboInput{
 		Name:     p.Name,
@@ -39,6 +46,8 @@ func (p comboPayload) input() (store.ComboInput, error) {
 			ContextThreshold: p.Config.ContextThreshold,
 			LongContextModel: p.Config.LongContextModel,
 			ImageModel:       p.Config.ImageModel,
+			FirstByteSeconds: p.Config.FirstByteSeconds,
+			Retries:          p.Config.Retries,
 		},
 	}, nil
 }

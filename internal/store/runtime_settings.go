@@ -60,6 +60,70 @@ func LoadCacheSettings(ctx context.Context, conn *sql.DB) (time.Duration, respon
 	return ttl, limits, nil
 }
 
+const (
+	FirstByteTimeoutSetting  = "first_byte_timeout_seconds"
+	HeaderTimeoutSetting     = "header_timeout_seconds"
+	StreamIdleTimeoutSetting = "stream_idle_timeout_seconds"
+	FailoverRetriesSetting   = "failover_retries"
+	BreakerFailuresSetting   = "breaker_failures"
+	BreakerWindowSetting     = "breaker_window_seconds"
+	BreakerBaseSetting       = "breaker_base_seconds"
+	BreakerMaxSetting        = "breaker_max_seconds"
+)
+
+// RoutingSettings: a zero value means the setting is absent and the startup default applies.
+type RoutingSettings struct {
+	FirstByte, HeaderTimeout, StreamIdle   time.Duration
+	Retries                                int
+	BreakerFailures                        int
+	BreakerWindow, BreakerBase, BreakerMax time.Duration
+}
+
+func LoadRoutingSettings(ctx context.Context, conn *sql.DB) (RoutingSettings, error) {
+	var out RoutingSettings
+	seconds := func(key string, limit int64) (time.Duration, error) {
+		value, ok, err := settingNumber(ctx, conn, key)
+		if err != nil || !ok || value <= 0 || value > limit {
+			return 0, err
+		}
+		return time.Duration(value) * time.Second, nil
+	}
+	var err error
+	if out.FirstByte, err = seconds(FirstByteTimeoutSetting, 600); err != nil {
+		return out, err
+	}
+	if out.HeaderTimeout, err = seconds(HeaderTimeoutSetting, 3600); err != nil {
+		return out, err
+	}
+	if out.StreamIdle, err = seconds(StreamIdleTimeoutSetting, 3600); err != nil {
+		return out, err
+	}
+	if out.BreakerWindow, err = seconds(BreakerWindowSetting, 3600); err != nil {
+		return out, err
+	}
+	if out.BreakerBase, err = seconds(BreakerBaseSetting, 3600); err != nil {
+		return out, err
+	}
+	if out.BreakerMax, err = seconds(BreakerMaxSetting, 86400); err != nil {
+		return out, err
+	}
+	retries, ok, err := settingNumber(ctx, conn, FailoverRetriesSetting)
+	if err != nil {
+		return out, err
+	}
+	if ok && retries > 0 && retries <= 5 {
+		out.Retries = int(retries)
+	}
+	failures, ok, err := settingNumber(ctx, conn, BreakerFailuresSetting)
+	if err != nil {
+		return out, err
+	}
+	if ok && failures > 0 && failures <= 1000 {
+		out.BreakerFailures = int(failures)
+	}
+	return out, nil
+}
+
 // LoadModelSyncSchedule returns the sync period (zero when off) and the time of
 // the last scheduled run.
 func LoadModelSyncSchedule(ctx context.Context, conn *sql.DB) (time.Duration, time.Time, error) {

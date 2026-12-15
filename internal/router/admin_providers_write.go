@@ -24,6 +24,7 @@ type providerPayload struct {
 	SupportsResponses *bool           `json:"supports_responses"`
 	Compat            json.RawMessage `json:"compat"`
 	BalanceProbe      json.RawMessage `json:"balance_probe"`
+	Priority          int             `json:"priority"`
 }
 
 func (p providerPayload) input() (store.ProviderInput, error) {
@@ -74,6 +75,7 @@ func (p providerPayload) input() (store.ProviderInput, error) {
 		SupportsResponses: p.SupportsResponses,
 		Compat:            compat,
 		BalanceProbe:      balanceProbe,
+		Priority:          p.Priority,
 	}, nil
 }
 

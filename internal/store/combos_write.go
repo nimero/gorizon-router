@@ -40,10 +40,16 @@ func validateComboInput(in ComboInput) error {
 		if in.Targets[i].Weight <= 0 {
 			in.Targets[i].Weight = 1
 		}
+		if err := validateFailover(in.Targets[i].TimeoutSeconds, in.Targets[i].Retries); err != nil {
+			return fmt.Errorf("target %q: %w", in.Targets[i].Model, err)
+		}
 		known[in.Targets[i].Model] = true
 	}
 	if in.Config.ContextThreshold < 0 {
 		return fmt.Errorf("context threshold must not be negative")
+	}
+	if err := validateFailover(in.Config.FirstByteSeconds, in.Config.Retries); err != nil {
+		return err
 	}
 	for field, model := range map[string]string{
 		"long_context_model": in.Config.LongContextModel,
@@ -56,16 +62,29 @@ func validateComboInput(in ComboInput) error {
 	return nil
 }
 
+func validateFailover(timeoutSeconds, retries int) error {
+	if timeoutSeconds < 0 || timeoutSeconds > domain.MaxFirstByteSeconds {
+		return fmt.Errorf("timeout must be from 0 to %d seconds", domain.MaxFirstByteSeconds)
+	}
+	if retries < 0 || retries > domain.MaxRetries {
+		return fmt.Errorf("retries must be from 0 to %d", domain.MaxRetries)
+	}
+	return nil
+}
+
 func comboJSON(in ComboInput) (string, any, error) {
 	targets := make([]comboTargetJSON, 0, len(in.Targets))
 	for _, target := range in.Targets {
-		targets = append(targets, comboTargetJSON{Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight})
+		targets = append(targets, comboTargetJSON{
+			Model: target.Model, ProviderID: target.ProviderID, Weight: target.Weight,
+			Timeout: target.TimeoutSeconds, Retries: target.Retries,
+		})
 	}
 	rawTargets, err := json.Marshal(targets)
 	if err != nil {
 		return "", nil, fmt.Errorf("store: encode combo targets: %w", err)
 	}
-	if in.Config.ContextThreshold == 0 && in.Config.LongContextModel == "" && in.Config.ImageModel == "" {
+	if in.Config == (domain.ComboConfig{}) {
 		return string(rawTargets), nil, nil
 	}
 	rawConfig, err := json.Marshal(in.Config)
