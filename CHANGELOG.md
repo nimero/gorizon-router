@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.1.3 - 2026-12-21
+
 ### Added
 
 - The footer shows the response cache size and entry count.
