@@ -337,6 +337,7 @@ func New(d Deps) *Server {
 	mux.Post("/admin/proxy-pools/{poolID}/proxies/import", s.handleAdminProxyImport)
 	mux.Put("/admin/proxy-pools/{poolID}/proxies/{proxyID}", s.handleAdminProxyUpdate)
 	mux.Delete("/admin/proxy-pools/{poolID}/proxies/{proxyID}", s.handleAdminProxyDelete)
+	mux.Delete("/admin/cache", s.handleAdminCacheClear)
 	mux.Get("/admin/settings", s.handleAdminSettings)
 	mux.Post("/admin/settings", s.handleAdminSettingCreate)
 	mux.Put("/admin/settings/ui_language", s.handleAdminLanguage)

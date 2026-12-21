@@ -1,7 +1,7 @@
 import { t } from '../i18n.js'
-import { $, el, cell, formatDateTime } from '../utils.js'
+import { $, el, cell, formatDateTime, formatMegabytes, formatNumber } from '../utils.js'
 import { api } from '../api.js'
-import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice, statusLine } from '../ui.js'
+import { loadSection, openDrawer, closeDrawer, drawerForm, formField, makeInput, showApiNotice, showApiDrawerError, showDrawerError, actionMenu, showNotice, statusLine, armConfirm, makeButton } from '../ui.js'
 
 export function matchSettings(setting, term) {
   return String(setting.Key + ' ' + setting.Value).toLowerCase().includes(term)
@@ -335,4 +335,28 @@ export async function saveFailover() {
   }
   statusLine('failover-status', 'settings.failoverSaved', { tone: 'ok' })
   loadSettings()
+}
+
+export async function loadCachePanel() {
+  const result = await api('/admin/status')
+  if (!result.ok) return
+  $('cache-usage').textContent = t('cache.usage', {
+    count: formatNumber(result.data.cache_entries || 0),
+    size: formatMegabytes(result.data.cache_bytes),
+  })
+  const button = makeButton(t('cache.clear'), { variant: 'danger', disabled: !result.data.cache_entries })
+  armConfirm(button, { confirmKey: 'common.confirmDelete' })
+  button.addEventListener('click', clearCache)
+  $('cache-actions').replaceChildren(button)
+}
+
+async function clearCache() {
+  const result = await api('/admin/cache', { method: 'DELETE' })
+  if (!result.ok) {
+    showApiNotice('settings', result)
+    return
+  }
+  showNotice('settings', 'cache.cleared', false, { count: formatNumber(result.data.removed) })
+  loadCachePanel()
+  window.dispatchEvent(new CustomEvent('gorizon:refresh-status'))
 }

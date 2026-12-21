@@ -396,3 +396,23 @@ func TestStoreRefreshesAnExistingEntry(t *testing.T) {
 		t.Errorf("hit_count = %d, want 2 preserved across refresh", hits)
 	}
 }
+
+func TestUsageAndClear(t *testing.T) {
+	conn := testDB(t)
+	cache := responsecache.New(conn, time.Hour, func() time.Time { return now })
+	ctx := context.Background()
+	for hash, body := range map[string]string{"a": "abc", "b": "de"} {
+		if err := cache.Store(ctx, responsecache.Entry{ClientKeyID: 1, Hash: hash, Model: "m", Modality: "chat", Body: []byte(body)}); err != nil {
+			t.Fatalf("Store: %v", err)
+		}
+	}
+	if entries, size, err := cache.Usage(ctx); err != nil || entries != 2 || size != 5 {
+		t.Fatalf("Usage = %d, %d, %v, want 2 entries and 5 bytes", entries, size, err)
+	}
+	if removed, err := cache.Clear(ctx); err != nil || removed != 2 {
+		t.Fatalf("Clear = %d, %v, want 2", removed, err)
+	}
+	if entries, size, err := cache.Usage(ctx); err != nil || entries != 0 || size != 0 {
+		t.Errorf("Usage after Clear = %d, %d, %v", entries, size, err)
+	}
+}

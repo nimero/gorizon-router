@@ -9,6 +9,7 @@ import (
 
 	"gorizon-router/internal/buildinfo"
 	"gorizon-router/internal/currency"
+	"gorizon-router/internal/procmem"
 	"gorizon-router/internal/store"
 )
 
@@ -35,6 +36,20 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	cacheHitRate := 0.0
 	if stats.Requests24h > 0 {
 		cacheHitRate = float64(stats.CacheHits24h) / float64(stats.Requests24h)
+	}
+
+	memory, resident := procmem.Resident()
+	if !resident {
+		memory = mem.Sys - mem.HeapReleased
+	}
+	var cacheEntries, cacheBytes int64
+	if s.responses != nil {
+		entries, size, err := s.responses.Usage(r.Context())
+		if err != nil {
+			slog.Warn("admin: response cache usage failed", "error", err)
+		} else {
+			cacheEntries, cacheBytes = entries, size
+		}
 	}
 
 	currencyCode := ""
@@ -70,7 +85,10 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":                 buildinfo.Version,
 		"uptime_seconds":          int64(time.Since(s.started).Seconds()),
-		"rss_bytes":               mem.Sys,
+		"rss_bytes":               memory,
+		"memory_resident":         resident,
+		"cache_entries":           cacheEntries,
+		"cache_bytes":             cacheBytes,
 		"goroutines":              runtime.NumGoroutine(),
 		"models":                  len(s.cache.ListModels()),
 		"combos":                  len(s.cache.ListCombos()),

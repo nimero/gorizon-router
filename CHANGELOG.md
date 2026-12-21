@@ -6,6 +6,18 @@ Notable changes are listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- The footer shows the response cache size and entry count.
+- Settings has a button that clears the response cache.
+
+### Fixed
+
+- The footer memory figure is now the process's resident memory on Linux and
+  Windows. It used to show everything the Go runtime had reserved, including
+  memory already returned to the system. On other systems it is labelled Go
+  memory.
+
 ## 0.1.2 - 2026-12-15
 
 ### Security

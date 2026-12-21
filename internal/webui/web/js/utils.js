@@ -2,6 +2,10 @@ import { t, locale } from './i18n.js'
 
 export const $ = (id) => document.getElementById(id)
 
+export function formatMegabytes(bytes) {
+  return ((Number(bytes) || 0) / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
 export function formatDuration(seconds) {
   const s = Math.max(0, Math.floor(seconds))
   if (s < 60) return s + t('time.sec')

@@ -373,6 +373,13 @@
             <h2 class="settings-group" data-i18n="settings.groupData">DATA</h2>
             <div class="settings-row">
               <div>
+                <h3 data-i18n="cache.panel">RESPONSE CACHE</h3>
+                <p id="cache-usage" class="note" role="status"></p>
+              </div>
+              <div id="cache-actions" class="chips"></div>
+            </div>
+            <div class="settings-row">
+              <div>
                 <h3 data-i18n="backup.panel">BACKUP</h3>
                 <p class="note" data-i18n="backup.summary">A copy of the database with providers, keys and logs.</p>
               </div>
@@ -412,7 +419,8 @@
     </div>
 
     <footer class="footer mono">
-      <span class="foot-tech"><span data-i18n="footer.rss">RSS</span>: <span id="foot-rss">-</span></span>
+      <span class="foot-tech"><span id="foot-memory-label" data-i18n="footer.memory">MEMORY</span>: <span id="foot-rss">-</span></span>
+      <span class="foot-tech"><span data-i18n="footer.cache">CACHE</span>: <span id="foot-cache">-</span></span>
       <span class="foot-tech" data-i18n="footer.sqlite">SQLITE: WAL</span>
       <span class="foot-tech"><span data-i18n="footer.goroutines">GOROUTINES</span>: <span id="foot-goroutines">-</span></span>
       <span class="foot-tech"><span data-i18n="footer.uptime">UPTIME</span>: <span id="foot-uptime">-</span></span>
@@ -431,6 +439,6 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
-  <script type="module" src="js/main.js?v=8"></script>
+  <script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>

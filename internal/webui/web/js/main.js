@@ -1,6 +1,6 @@
 import { lang, setLang, clearSectionData } from './state.js'
 import { t } from './i18n.js'
-import { $, formatNumber, formatDecimal, formatDuration } from './utils.js'
+import { $, formatNumber, formatDecimal, formatDuration, formatMegabytes } from './utils.js'
 import { api } from './api.js'
 import { startStream, stopStream, setStreamState, streamLive } from './ws.js'
 import { requestCloseDrawer, closeDrawer, makeSelect, refreshSelectLabels, renderStoredSection, statusLine } from './ui.js'
@@ -16,7 +16,7 @@ import { loadProxies, openProxyPoolDrawer } from './views/proxies.js'
 import { loadUsage } from './views/usage.js'
 import { openBackupDrawer, openExportDrawer, openImportDrawer } from './views/backup.js'
 import { loadTwoFactorPanel, toggleTwoFactor } from './views/twofactor.js'
-import { loadSettings, loadFailoverPanel, saveFailover, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
+import { loadSettings, loadCachePanel, loadFailoverPanel, saveFailover, loadCurrencyPanel, loadCurrencySource, saveCurrency, saveCurrencySource, syncCurrencyNow, toggleCurrencySyncMapping, openSettingDrawer, openPasswordDrawer } from './views/settings.js'
 
 export const login = $('login')
 
@@ -209,8 +209,11 @@ export async function refreshStatus() {
     line.textContent += ' // ' + t('overview.currencyStale')
   }
 
-  const mb = (status.rss_bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  $('foot-rss').textContent = mb
+  const memoryLabel = status.memory_resident ? 'footer.memory' : 'footer.memoryGo'
+  $('foot-memory-label').dataset.i18n = memoryLabel
+  $('foot-memory-label').textContent = t(memoryLabel)
+  $('foot-rss').textContent = formatMegabytes(status.rss_bytes)
+  $('foot-cache').textContent = formatMegabytes(status.cache_bytes) + ' / ' + formatNumber(status.cache_entries || 0)
   $('foot-goroutines').textContent = status.goroutines || 0
   $('foot-uptime').textContent = formatDuration(status.uptime_seconds)
   $('foot-version').textContent = status.version || '-'
@@ -237,6 +240,7 @@ export async function bootstrap() {
     loadCurrencyPanel()
     loadCurrencySource()
     loadFailoverPanel()
+    loadCachePanel()
     return
   }
   showLogin()
@@ -437,6 +441,7 @@ $('setup-form').addEventListener('submit', async (event) => {
   loadCurrencyPanel()
   loadCurrencySource()
   loadFailoverPanel()
+  loadCachePanel()
 })
 
 $('login-form').addEventListener('submit', async (event) => {
@@ -477,6 +482,7 @@ $('login-form').addEventListener('submit', async (event) => {
   loadCurrencyPanel()
   loadCurrencySource()
   loadFailoverPanel()
+  loadCachePanel()
 })
 
 $('logout').addEventListener('click', async () => {
@@ -519,6 +525,7 @@ document.querySelectorAll('.nav[data-section]').forEach((button) => {
       loadCurrencyPanel()
       loadCurrencySource()
       loadFailoverPanel()
+      loadCachePanel()
     }
     button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const loader = loaders[button.dataset.section]
